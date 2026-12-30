@@ -183,10 +183,15 @@ public class WirelessFrequency {
     @Nonnull
     public FrequencyAccessLevel getPlayerAccess(@Nonnull UUID uuid) {
         FrequencyMember member = members.get(uuid);
+        FrequencyAccessLevel storedAccess;
         if (member != null) {
-            return member.getAccessLevel();
+            storedAccess = member.getAccessLevel();
+        } else {
+            storedAccess = security == FrequencySecurityLevel.PUBLIC
+                    ? FrequencyAccessLevel.USER
+                    : FrequencyAccessLevel.BLOCKED;
         }
-        return security == FrequencySecurityLevel.PUBLIC ? FrequencyAccessLevel.USER : FrequencyAccessLevel.BLOCKED;
+        return WirelessFrequencyManager.applyFrequencySuperadminMode(uuid, storedAccess);
     }
 
     public boolean canPlayerAccess(@Nonnull Player player, @Nonnull String password) {

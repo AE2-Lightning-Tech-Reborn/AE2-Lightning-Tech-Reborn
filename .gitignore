@@ -18,13 +18,25 @@ archive/
 docs/
 !docs/
 docs/*
-!docs/wireless-io-alpha3-test-port.md
-!docs/tianshu-deferred-matrix-returns.md
-!docs/addon-api-alpha.md
-!docs/alpha-vs-main-2026-10-05.md
-!docs/io-simplification-20261015.md
-!docs/io-simplification-20261015.json
-!docs/provider-machine-adaptation.zh-CN.md
+!docs/README.md
+!docs/README_zh_CN.md
+!docs/API.md
+!docs/API_zh_CN.md
+!docs/images/
+!docs/api/
+docs/api/*
+!docs/api/*.md
+!docs/migration/
+docs/migration/*
+!docs/migration/*.md
+!docs/architecture/
+docs/architecture/**
+!docs/architecture/*/
+!docs/architecture/*/*.md
+!docs/scheduling/
+docs/scheduling/**
+!docs/scheduling/*/
+!docs/scheduling/*/*.md
 
 # Bundled source mirrors / references
 Source Code/
@@ -79,14 +91,13 @@ DevLog/
 CLAUDE.local.md
 /run-deferred-returns-gametest/
 
-!docs/overload-factory-borrowed-recipes.md
 run-overload-factory-gametest/
 run-overload-factory-client/
+run-large-factory-gametest/
+run-large-factory-client/
 run-wireless-gametest/
 run-cell-workbench-gametest/
 
 /run-pattern-migration-gametest/
 /run-pattern-migration-client/
-!docs/tianshu-pattern-migration.md
-!docs/tianshu-omniversal-tab-crash-2026-11-07.md
 /.lwjgl/

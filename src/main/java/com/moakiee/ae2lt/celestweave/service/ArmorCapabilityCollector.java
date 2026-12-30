@@ -63,7 +63,7 @@ public final class ArmorCapabilityCollector {
                 continue;
             }
 
-            for (ItemStack moduleStack : CelestweaveArmorState.loadModuleStacks(armor, player.level().registryAccess())) {
+            for (ItemStack moduleStack : CelestweaveArmorState.effectiveModules(armor, player.level().registryAccess())) {
                 if (!(moduleStack.getItem() instanceof OverloadDeviceModuleItem module)) {
                     continue;
                 }

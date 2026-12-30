@@ -34,6 +34,38 @@ class ExecutionInputAllocatorTest {
             C = new TestKey("third"), X = new TestKey("intermediate"), Y = new TestKey("final");
 
     @Test
+    void instantOrdersMatchCompetingSlotsAndProtectTheFinalStack() {
+        var inputs = stock(G, 20, C, 40, Q, 40);
+        var plan = tasks(pattern(X, input(G, C, Q)), 60, pattern(Y, input(G, C), input(X, Q)), 40);
+        var result = InstantCraftingBalance.calculate(inputs.list, stock(X, 20).list, plan, n -> n, null);
+        assertNotNull(result);
+        assertEquals(20, result.get(X));
+        assertEquals(40, result.get(Y));
+        assertEquals(0, result.get(G) + result.get(C) + result.get(Q));
+        assertNull(InstantCraftingBalance.calculate(inputs.list, stock(X, 21).list, plan, n -> n, null));
+        assertEquals(40, inputs.list.get(Q));
+    }
+
+    @Test
+    void instantOrdersSpendToolDurabilityWithoutExpandingTheNumberOfCrafts() {
+        var full = new TestKey("new", "tool");
+        var worn = new TestKey("worn", "tool");
+        var tool = new IPatternDetails.IInput() {
+            public GenericStack[] getPossibleInputs() { return new GenericStack[] {new GenericStack(full, 1)}; }
+            public long getMultiplier() { return 1; }
+            public boolean isValid(AEKey key, Level level) { return full.equals(key) || worn.equals(key); }
+            public AEKey getRemainingKey(AEKey key) { return full.equals(key) ? worn : null; }
+        };
+        var inputs = stock(full, Long.MAX_VALUE / 2 + 1);
+        var plan = tasks(pattern(Y, tool), Long.MAX_VALUE);
+        var result = InstantCraftingBalance.calculate(inputs.list, new KeyCounter(), plan, n -> n, null);
+        assertNotNull(result);
+        assertEquals(Long.MAX_VALUE, result.get(Y));
+        assertEquals(1, result.get(worn));
+        assertEquals(0, result.get(full));
+    }
+
+    @Test
     void singleDispatchPreservesQuartzForDependentExactRecipe() {
         var flexible = pattern(X, input(Q, G));
         var exact = pattern(Y, input(X), input(Q));

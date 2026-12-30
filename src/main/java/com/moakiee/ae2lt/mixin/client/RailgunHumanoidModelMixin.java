@@ -19,9 +19,9 @@ public class RailgunHumanoidModelMixin<T extends LivingEntity> {
     private void ae2lt$poseRailgun(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                                    float netHeadYaw, float headPitch, CallbackInfo ci) {
         InteractionHand hand = null;
-        if (entity.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(entity.getMainHandItem())) {
             hand = InteractionHand.MAIN_HAND;
-        } else if (entity.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem) {
+        } else if (ElectromagneticRailgunItem.active(entity.getOffhandItem())) {
             hand = InteractionHand.OFF_HAND;
         }
         if (hand == null) {

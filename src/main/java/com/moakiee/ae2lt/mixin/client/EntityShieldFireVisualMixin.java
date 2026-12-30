@@ -1,9 +1,8 @@
 package com.moakiee.ae2lt.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.world.entity.Entity;
 
@@ -11,10 +10,8 @@ import com.moakiee.ae2lt.client.equipment.CelestweaveShieldFireVisuals;
 
 @Mixin(Entity.class)
 public abstract class EntityShieldFireVisualMixin {
-    @Inject(method = "displayFireAnimation", at = @At("HEAD"), cancellable = true)
-    private void ae2lt$hideShieldedPlayerFire(CallbackInfoReturnable<Boolean> cir) {
-        if (CelestweaveShieldFireVisuals.shouldHideFire((Entity) (Object) this)) {
-            cir.setReturnValue(false);
-        }
+    @ModifyReturnValue(method = "displayFireAnimation", at = @At("RETURN"))
+    private boolean ae2lt$hideShieldedPlayerFire(boolean original) {
+        return original && !CelestweaveShieldFireVisuals.shouldHideFire((Entity) (Object) this);
     }
 }

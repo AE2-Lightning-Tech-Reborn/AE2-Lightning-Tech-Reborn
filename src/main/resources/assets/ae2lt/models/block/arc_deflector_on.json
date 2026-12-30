@@ -1,0 +1,7 @@
+{
+  "parent": "ae2lt:block/arc_deflector_template",
+  "textures": {
+    "frame": "ae2lt:block/arc_deflector_frame",
+    "coil": "ae2lt:block/arc_deflector_coil_on"
+  }
+}

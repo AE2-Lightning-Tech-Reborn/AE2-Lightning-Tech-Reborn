@@ -10,10 +10,12 @@
     "jei.JeiMultiblockLayoutMixin",
     "jei.JeiMultiblockSlotHoverMixin",
     "emi.EmiMultiblockSlotBoundsMixin",
+    "jei.JeiItemCountMixin",
     "emi.EmiEncodePatternTransferMixin",
     "emi.EmiRecipeTransferResultAccessor",
     "jeisupply.JeiWirelessSupplyMixin",
-    "jeisupply.JeiWirelessSupplyServiceMixin"
+    "jeisupply.JeiWirelessSupplyServiceMixin",
+    "jeisupply.JeiWirelessSupplyManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 0

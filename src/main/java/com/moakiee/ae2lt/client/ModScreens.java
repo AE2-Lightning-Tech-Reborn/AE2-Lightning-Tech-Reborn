@@ -1,6 +1,6 @@
 package com.moakiee.ae2lt.client;
 
-import com.moakiee.ae2lt.client.machine.PigmeeSynthesisStationScreen;
+import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
 import com.moakiee.ae2lt.client.provider.OverloadedPatternProviderScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuPatternEncodingTermScreen;
@@ -19,8 +19,8 @@ import appeng.client.gui.style.StyleManager;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.FrequencyScreen;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
+import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.menu.OverloadedPatternProviderMenu;
-import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.ui.DeviceHubUi;
@@ -36,7 +36,9 @@ public class ModScreens {
         event.register(com.moakiee.ae2lt.registry.ModMenuTypes.REMOTE_MACHINE.get(),
                 com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen::new);
         event.register(OverloadedPatternProviderMenu.TYPE, ModScreens::createOverloadedPatternProviderScreen);
-        event.register(PigmeeSynthesisStationMenu.TYPE, ModScreens::createPigmeeSynthesisStationScreen);
+        event.register(com.moakiee.ae2lt.menu.SmartFilterMenu.TYPE,
+                com.moakiee.ae2lt.client.tianshu.SmartFilterPanel.Hand::new);
+        event.register(OverloadDeviceWorkbenchMenu.TYPE, OverloadDeviceWorkbenchScreen::new);
         event.register(FrequencyMenu.TYPE, FrequencyScreen::new);
         event.register(com.moakiee.ae2lt.menu.NetworkManagementMenu.TYPE, ModScreens::createNetworkManagementScreen);
         event.register(DeviceHubUi.TYPE, com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen::new);
@@ -86,12 +88,5 @@ public class ModScreens {
             OverloadedPatternProviderMenu menu, Inventory inv, Component title) {
         var style = StyleManager.loadStyleDoc("/screens/overloaded_pattern_provider.json");
         return new OverloadedPatternProviderScreen(menu, inv, title, style);
-    }
-
-    private static PigmeeSynthesisStationScreen createPigmeeSynthesisStationScreen(
-            PigmeeSynthesisStationMenu menu, Inventory inv, Component title) {
-        var style = StyleManager.loadStyleDoc("/screens/pigmee_synthesis_station.json");
-        style.getTerminalStyle().setSupportsAutoCrafting(false);
-        return new PigmeeSynthesisStationScreen(menu, inv, title, style);
     }
 }

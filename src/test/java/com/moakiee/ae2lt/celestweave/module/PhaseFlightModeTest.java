@@ -18,9 +18,24 @@ class PhaseFlightModeTest {
     }
 
     @Test
-    void missingAndUnknownValuesKeepTheLegacyEnabledDefault() {
-        assertEquals(PhaseFlightMode.ALL, PhaseFlightMode.fromTag(null));
-        assertEquals(PhaseFlightMode.ALL, PhaseFlightMode.fromTag(StringTag.valueOf("unknown")));
+    void unconfiguredFlightPhasesOnlyWhileHovering() {
+        var mode = PhaseFlightMode.fromTag(null);
+        assertTrue(mode.allows(true, true));
+        assertFalse(mode.allows(false, true));
+    }
+
+    @Test
+    void unknownValuesKeepGlidingCollision() {
+        assertEquals(PhaseFlightMode.CREATIVE_FLIGHT_ONLY, PhaseFlightMode.fromTag(StringTag.valueOf("unknown")));
+        assertEquals(PhaseFlightMode.CREATIVE_FLIGHT_ONLY, PhaseFlightMode.fromTag(ByteTag.valueOf((byte) 3)));
+    }
+
+    @Test
+    void savedModesRetainTheirMeaning() {
+        for (var mode : PhaseFlightMode.values()) {
+            assertEquals(mode, PhaseFlightMode.fromTag(mode.toTag()));
+            assertEquals(mode, PhaseFlightMode.fromTag(StringTag.valueOf(mode.id())));
+        }
     }
 
     @Test

@@ -16,11 +16,13 @@ import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
 import com.moakiee.ae2lt.client.ldlib.LdlibMachineButtons;
 import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
-import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
+import com.moakiee.ae2lt.item.ImportFilter;
 import com.moakiee.ae2lt.logic.interfaces.OverloadedInterfaceLogic;
 import com.moakiee.ae2lt.menu.Ae2ltSlotBackgrounds;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.ui.NativeInterfaceSettings;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.moakiee.ae2lt.ui.NativeProxiedStorageSlot;
 import com.moakiee.ae2lt.ui.InternalInventoryHandler;
@@ -97,11 +99,28 @@ public final class OverloadedInterfaceUi {
         });
         var fuzzy = ui.syncInt(() -> host.getConfigManager().getSetting(Settings.FUZZY_MODE).ordinal());
         var fuzzyCard = ui.syncBoolean(() -> host.getUpgrades().isInstalled(AEItems.FUZZY_CARD));
+        var vacuumState = ui.syncLong(() -> host.vacuum.status(host.hasVacuum(),
+                host.vacuumAllows(com.moakiee.ae2lt.registry.LiquidExperience.key())));
         var cells = ui.syncTag(() -> cellsTag(config, proxy, cellCount, registries));
         var parsed = new ParsedCells(cellCount, registries);
         var settings = new NativeInterfaceSettings(ui, host);
+        if (!ui.isClient()) {
+            ui.root().onMessage("vacuum", data -> {
+                if (!player.isSpectator() && host.vacuum.action(data.getInt("action"))) {
+                    host.saveChanges();
+                    host.markForUpdate();
+                }
+            });
+        }
 
         // Left column, in the order the AE2 screen had it.
+        var vacuumButton = ui.toolbarButton(() -> new ItemStackTexture(new ItemStack(ModItems.VACUUM_CARD.get())),
+                () -> false, backwards -> { },
+                () -> List.of(Component.translatable("item.ae2lt.vacuum_card")),
+                () -> true);
+        if (ui.isClient()) {
+            NativeInterfaceClient.attachVacuumPanel(vacuumButton, player, ui.root(), vacuumState::get);
+        }
         NativeMachineButtons.frequency(ui, player, host);
         ui.toolbarButton(() -> LdlibAe2Icons.texture(LdlibMachineButtons.fuzzyIcon(fuzzyMode(fuzzy.get()))),
                 () -> false, backwards -> NativeSettings.cycle(host.getConfigManager(), Settings.FUZZY_MODE, backwards),
@@ -168,7 +187,7 @@ public final class OverloadedInterfaceUi {
         ui.slotPanel("overloadedFilter",
                 InternalInventoryHandler.withSlotLimit(InternalInventoryHandler.of(host.getFilterInv()), 1), 1,
                 slot -> slot.setCanPlace(stack -> !stack.isEmpty()
-                        && stack.getItem() instanceof OverloadedFilterComponentItem),
+                        && stack.getItem() instanceof ImportFilter),
                 Ae2ltSlotBackgrounds.FILTER_COMPONENT, null, List::of);
         ui.toolbox(false);
         ui.playerInventory();

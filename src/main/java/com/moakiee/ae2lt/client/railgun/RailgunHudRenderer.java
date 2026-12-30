@@ -22,12 +22,8 @@ import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 
 /**
- * Renders a small charge-progress bar near the crosshair while the player is
- * holding right-click on the railgun.
- *
- * <p>The bar is a 13x19 lightning-bolt icon placed immediately to the right of
- * the crosshair. The empty texture is drawn as the background; the full
- * texture is revealed progressively from the bottom up as charge builds.
+ * Renders a compact charge-progress bolt + 3 tier lock-in pips beside the
+ * crosshair while the player is holding right-click on the railgun.
  */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class RailgunHudRenderer {
@@ -54,12 +50,13 @@ public final class RailgunHudRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
-        // Charge-progress bar only while right-click-charging.
         if (!mc.player.isUsingItem()) return;
         ItemStack stack = mc.player.getUseItem();
-        if (!(stack.getItem() instanceof ElectromagneticRailgunItem)) return;
+        if (!ElectromagneticRailgunItem.active(stack)) return;
 
         long ticks = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
+        int t1 = RailgunDefaults.CHARGE_TICKS_TIER1;
+        int t2 = RailgunDefaults.CHARGE_TICKS_TIER2;
         int t3 = RailgunDefaults.CHARGE_TICKS_TIER3;
         float progress = Math.min(1.0f, (float) ticks / (float) t3);
 
@@ -77,5 +74,4 @@ public final class RailgunHudRenderer {
         fill.setProgress(Mth.clamp(Math.round(ICON_H * progress), 0, ICON_H));
         hud.renderAt(e.getGuiGraphics(), e.getPartialTick(), x, y);
     }
-
 }

@@ -22,6 +22,7 @@ import appeng.menu.me.common.GridInventoryEntry;
 import appeng.parts.encoding.EncodingMode;
 import appeng.api.stacks.AEItemKey;
 import guideme.PageAnchor;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ProcessingPatternEncodingType;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadRouting;
@@ -47,7 +48,6 @@ import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import appeng.client.gui.me.common.RepoSlot;
@@ -296,9 +296,8 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         button.setVisible(visible);
         button.setActive(enabled);
         boolean armed = menu.processingEncodingType.includes(type);
-        button.setMessage(Component.translatable(
-                "ae2lt.tianshu.terminal.encoding." + key + ".short")
-                .withStyle(armed ? ChatFormatting.GREEN : ChatFormatting.WHITE));
+        var label = Component.translatable("ae2lt.tianshu.terminal.encoding." + key + ".short");
+        button.setMessage(armed ? label.withStyle(ChatFormatting.GREEN) : label);
         button.tooltip = Component.translatable(
                 "ae2lt.tianshu.terminal.encoding." + key + (armed ? ".armed" : ""));
     }

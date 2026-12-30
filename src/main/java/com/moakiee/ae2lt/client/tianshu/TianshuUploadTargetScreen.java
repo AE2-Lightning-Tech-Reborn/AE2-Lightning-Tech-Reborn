@@ -10,13 +10,13 @@ import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
 import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
 import appeng.api.config.Settings;
 import appeng.core.localization.ButtonToolTips;
-
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.PaletteColor;
 import appeng.menu.me.common.MEStorageMenu;
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuUploadTargetData;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
@@ -383,10 +383,10 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         }
 
         Component status = null;
-        int statusColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
+        int statusColor = textColor;
         if (awaitingUpload) {
             status = Component.translatable("ae2lt.tianshu.upload.pending");
-            statusColor = 0xFFAA7700;
+            statusColor = AE2GuiPalette.accent(style, 0xFFAA7700);
         } else if (uploadFailed) {
             status = Component.translatable("ae2lt.tianshu.upload.failed");
             statusColor = style.getColor(PaletteColor.ERROR).toARGB();
@@ -597,5 +597,4 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     }
 
     private record IndexedTarget(int sourceIndex, TianshuUploadTargetData target) { }
-
 }

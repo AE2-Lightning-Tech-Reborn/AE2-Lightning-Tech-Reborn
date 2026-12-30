@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -11,46 +12,63 @@ import net.minecraft.server.level.ServerLevel;
 
 /** Runtime scheduling owner for the provider's adjacent physical targets. */
 final class ProviderNormalDispatch {
-    private final Map<Direction, ProviderTarget> targets =
-            new EnumMap<>(Direction.class);
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private final ProviderTarget[] targetsByDir = new ProviderTarget[DIRECTIONS.length];
     private int cursor;
 
     ProviderTarget target(
             ServerLevel level,
             BlockPos providerPos,
             Direction pushDirection) {
-        var targetPos = providerPos.relative(pushDirection);
+        int dirIdx = pushDirection.ordinal();
+        int tx = providerPos.getX() + pushDirection.getStepX();
+        int ty = providerPos.getY() + pushDirection.getStepY();
+        int tz = providerPos.getZ() + pushDirection.getStepZ();
         var targetFace = pushDirection.getOpposite();
-        return targets.compute(pushDirection, (direction, current) -> {
-            if (current == null
-                    || !current.dimension().equals(level.dimension())
-                    || !current.pos().equals(targetPos)
-                    || current.boundFace() != targetFace) {
-                return new ProviderTarget(
-                        level.dimension(), targetPos, targetFace);
+        var current = targetsByDir[dirIdx];
+        if (current != null
+                && current.dimension() == level.dimension()
+                && current.boundFace() == targetFace) {
+            var pos = current.pos();
+            if (pos.getX() == tx && pos.getY() == ty && pos.getZ() == tz) {
+                return current;
             }
-            return current;
-        });
+        }
+        var created = new ProviderTarget(
+                level.dimension(), new BlockPos(tx, ty, tz), targetFace);
+        targetsByDir[dirIdx] = created;
+        return created;
     }
 
     void restore(Direction pushDirection, ProviderTarget target) {
-        targets.put(pushDirection, target);
+        targetsByDir[pushDirection.ordinal()] = target;
     }
 
     Map<Direction, ProviderTarget> targets() {
-        return Map.copyOf(targets);
+        var result = new EnumMap<Direction, ProviderTarget>(Direction.class);
+        for (int i = 0; i < DIRECTIONS.length; i++) {
+            if (targetsByDir[i] != null) {
+                result.put(DIRECTIONS[i], targetsByDir[i]);
+            }
+        }
+        return Map.copyOf(result);
     }
 
     List<Direction> dispatchOrder(List<Direction> directions) {
-        if (directions.isEmpty()) {
+        int size = directions.size();
+        if (size == 0) {
             return List.of();
         }
-        int start = Math.floorMod(cursor, directions.size());
-        var ordered = new ArrayList<Direction>(directions.size());
-        for (int i = 0; i < directions.size(); i++) {
-            ordered.add(directions.get((start + i) % directions.size()));
+        if (size == 1) {
+            cursor = 0;
+            return directions;
         }
-        cursor = (cursor + 1) % directions.size();
+        int start = Math.floorMod(cursor, size);
+        var ordered = new ArrayList<Direction>(size);
+        for (int i = 0; i < size; i++) {
+            ordered.add(directions.get((start + i) % size));
+        }
+        cursor = (cursor + 1) % size;
         return ordered;
     }
 
@@ -58,10 +76,20 @@ final class ProviderNormalDispatch {
             java.util.Collection<ProviderTarget> currentTargets,
             long maxCopies,
             BatchAttempt attempt) {
-        var orderedTargets = List.copyOf(currentTargets);
+        return dispatchBatch(currentTargets, maxCopies, attempt, null);
+    }
+
+    long dispatchBatch(
+            java.util.Collection<ProviderTarget> currentTargets,
+            long maxCopies,
+            BatchAttempt attempt,
+            Predicate<ProviderTarget> orderedFallback) {
+        int targetsRemaining = currentTargets.size();
+        if (targetsRemaining == 0 || maxCopies <= 0L) {
+            return maxCopies;
+        }
         long remaining = maxCopies;
-        int targetsRemaining = orderedTargets.size();
-        for (var target : orderedTargets) {
+        for (var target : currentTargets) {
             if (remaining <= 0L) {
                 break;
             }
@@ -71,28 +99,39 @@ final class ProviderNormalDispatch {
                 remaining -= Math.min(remaining, result.ownedCopies);
             }
             if (result.stop || result.globalAbort) {
-                break;
+                return remaining;
+            }
+        }
+        // Prefer a target that can take all inputs. Only start a sequential
+        // transfer if every normal attempt rejected this job.
+        if (remaining == maxCopies && orderedFallback != null) {
+            for (var target : currentTargets) {
+                if (orderedFallback.test(target)) return remaining - 1;
             }
         }
         return remaining;
     }
 
     void patternsChanged() {
-        for (var target : targets.values()) {
-            target.clearBatchHistory();
+        for (var target : targetsByDir) {
+            if (target != null) {
+                target.clearBatchHistory();
+            }
         }
     }
 
     void clearRuntimeState() {
-        for (var target : targets.values()) {
-            target.clearRuntimeState();
+        for (var target : targetsByDir) {
+            if (target != null) {
+                target.clearRuntimeState();
+            }
         }
         patternsChanged();
     }
 
     void clear() {
         clearRuntimeState();
-        targets.clear();
+        java.util.Arrays.fill(targetsByDir, null);
         cursor = 0;
     }
 

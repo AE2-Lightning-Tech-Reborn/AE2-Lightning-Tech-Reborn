@@ -1,17 +1,17 @@
 package com.moakiee.ae2lt.mixin;
 
 import appeng.menu.AEBaseMenu;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.moakiee.ae2lt.logic.management.RemoteDeviceLocator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AEBaseMenu.class)
 public abstract class RemoteDeviceMenuValidityMixin {
-    @Inject(method = "isValidMenu", at = @At("HEAD"), cancellable = true)
-    private void ae2lt$validateRemoteSession(CallbackInfoReturnable<Boolean> cir) {
+    @ModifyReturnValue(method = "isValidMenu", at = @At("RETURN"))
+    private boolean ae2lt$validateRemoteSession(boolean original) {
+        if (!original) return false;
         var menu = (AEBaseMenu) (Object) this;
-        if (menu.getLocator() instanceof RemoteDeviceLocator remote && !remote.valid(menu.getPlayer())) cir.setReturnValue(false);
+        return !(menu.getLocator() instanceof RemoteDeviceLocator remote) || remote.valid(menu.getPlayer());
     }
 }

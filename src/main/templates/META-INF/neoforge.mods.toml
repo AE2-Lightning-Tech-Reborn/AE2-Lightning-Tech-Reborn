@@ -48,6 +48,9 @@ config = "${mod_id}.recipeviewer.mixins.json"
 [[mixins]]
 config = "${mod_id}.ae2wtlib.mixins.json"
 
+[[mixins]]
+config = "${mod_id}.mest.mixins.json"
+
 # Optional Mekanism armor conversion hook. The config plugin disables it when Mekanism is absent.
 [[mixins]]
 config = "${mod_id}.mekanism.mixins.json"
@@ -56,6 +59,11 @@ config = "${mod_id}.mekanism.mixins.json"
 # wireless mode the overloaded interface routes FE through its bound targets.
 [[mixins]]
 config = "${mod_id}.appflux.mixins.json"
+
+# Optional Apotheosis protection hooks for phase-managed equipment.
+# The config plugin disables every mixin in it when Apotheosis is absent.
+[[mixins]]
+config = "${mod_id}.apotheosis.mixins.json"
 
 # The [[accessTransformers]] block allows you to declare where your AT file is.
 # If this block is omitted, a fallback attempt will be made to load an AT from META-INF/accesstransformer.cfg
@@ -235,6 +243,13 @@ side = "CLIENT"
 modId = "emi"
 type = "optional"
 versionRange = "[0,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies."${mod_id}"]]
+modId = "guideme"
+type = "optional"
+versionRange = "[21.1.22,)"
 ordering = "AFTER"
 side = "CLIENT"
 

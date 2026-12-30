@@ -34,15 +34,76 @@ public final class ClosedLoopDiscoveryService {
         if (crafting == null || level == null || requestedOutput == null) {
             return new DiscoveryResult(List.of(), false);
         }
+        return encodeCandidates(level, requestedOutput, resolveCandidates(
+                crafting::getCraftingFor,
+                template -> crafting.getCraftables(candidate -> candidate != null
+                        && template.dropSecondary().equals(candidate.dropSecondary())),
+                requestedOutput));
+    }
+
+    record EncodedCandidate(ClosedLoopPatternPayload payload, List<IPatternDetails> decodedMembers) {}
+
+    static List<EncodedCandidate> encodeCandidatesWithMembers(
+            Level level, AEKey requestedOutput, List<ResolvedCandidate> candidates) {
+        var result = new ArrayList<EncodedCandidate>();
+        var signatures = new HashSet<String>();
+        for (var resolved : candidates) {
+            var storedMembers = new ArrayList<ClosedLoopMemberPattern>(resolved.members().size());
+            var decodedMembers = new ArrayList<IPatternDetails>(resolved.members().size());
+            boolean valid = true;
+            for (int i = 0; i < resolved.members().size(); i++) {
+                var definition = resolved.members().get(i).getDefinition();
+                if (definition == null) {
+                    valid = false;
+                    break;
+                }
+                var definitionStack = definition.toStack();
+                if (definitionStack.getItem() instanceof ClosedLoopPatternItem item
+                        && item.readExecutionMember(definitionStack) >= 0) {
+                    valid = false;
+                    break;
+                }
+                var decoded = PatternDetailsHelper.decodePattern(definition, level);
+                if (decoded == null) {
+                    valid = false;
+                    break;
+                }
+                decodedMembers.add(decoded);
+                storedMembers.add(new ClosedLoopMemberPattern(
+                        SourcePatternSnapshot.fromItemStack(
+                                definitionStack, level.registryAccess()),
+                        resolved.coefficients()[i]));
+            }
+            if (!valid || storedMembers.size() > ClosedLoopPatternAnalyzer.MAX_MEMBERS) continue;
+            String signature = storedMembers.stream()
+                    .map(member -> member.pattern().toTag() + "x" + member.copiesPerCycle())
+                    .sorted().reduce("", (a, b) -> a + "|" + b);
+            if (!signatures.add(signature)) continue;
+            var analysis = resolved.analysis();
+            var declaredOutputs = new ArrayList<GenericStack>(
+                    Math.min(ClosedLoopPatternPayload.MAX_NET_OUTPUTS, analysis.netOutputs().size()));
+            for (var output : analysis.netOutputs()) {
+                if (output.what().equals(requestedOutput)) {
+                    declaredOutputs.add(output);
+                    break;
+                }
+            }
+            for (var output : analysis.netOutputs()) {
+                if (declaredOutputs.size() >= ClosedLoopPatternPayload.MAX_NET_OUTPUTS) break;
+                if (!output.what().equals(requestedOutput)) declaredOutputs.add(output);
+            }
+            result.add(new EncodedCandidate(new ClosedLoopPatternPayload(
+                    storedMembers, analysis.seeds(), analysis.externalInputs(),
+                    declaredOutputs, 1, 1, true), List.copyOf(decodedMembers)));
+        }
+        return result;
+    }
+
+    static DiscoveryResult encodeCandidates(Level level, AEKey requestedOutput, List<ResolvedCandidate> candidates) {
         var result = new ArrayList<ClosedLoopDiscoveryCandidate>();
         var signatures = new HashSet<String>();
         boolean rejectedUndecodablePattern = false;
-        for (var resolved : resolveCandidates(
-                crafting::getCraftingFor,
-                template -> crafting.getCraftables(
-                        candidate -> candidate != null
-                                && template.dropSecondary().equals(candidate.dropSecondary())),
-                requestedOutput)) {
+        for (var resolved : candidates) {
             var storedMembers = new ArrayList<ClosedLoopMemberPattern>(resolved.members().size());
             boolean valid = true;
             for (int i = 0; i < resolved.members().size(); i++) {
@@ -118,12 +179,40 @@ public final class ClosedLoopDiscoveryService {
             Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
             Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,
             AEKey requestedOutput) {
+        return resolveCandidates(patternsFor, fuzzyCraftablesFor, requestedOutput, () -> {});
+    }
+
+    static List<ResolvedCandidate> resolveDirectCandidates(
+            Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
+            Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,
+            AEKey requestedOutput, Runnable checkpoint) {
         if (patternsFor == null || fuzzyCraftablesFor == null || requestedOutput == null) {
             return List.of();
         }
         var patternCache = new HashMap<AEKey, List<IPatternDetails>>();
-        Function<AEKey, Iterable<IPatternDetails>> cachedPatternsFor = key ->
-                patternCache.computeIfAbsent(key, ignored -> copyPatterns(patternsFor.apply(key)));
+        Function<AEKey, Iterable<IPatternDetails>> cachedPatternsFor = key -> {
+            checkpoint.run();
+            return patternCache.computeIfAbsent(key, ignored -> copyPatterns(patternsFor.apply(key)));
+        };
+        var fuzzyCache = new HashMap<AEKey, List<AEKey>>();
+        Function<AEKey, Iterable<AEKey>> cachedFuzzyCraftablesFor = template ->
+                fuzzyCache.computeIfAbsent(template.dropSecondary(), ignored ->
+                        copyKeys(fuzzyCraftablesFor.apply(template)));
+        return resolveDirectCandidates(cachedPatternsFor, cachedFuzzyCraftablesFor, requestedOutput);
+    }
+
+    static List<ResolvedCandidate> resolveCandidates(
+            Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
+            Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,
+            AEKey requestedOutput, Runnable checkpoint) {
+        if (patternsFor == null || fuzzyCraftablesFor == null || requestedOutput == null) {
+            return List.of();
+        }
+        var patternCache = new HashMap<AEKey, List<IPatternDetails>>();
+        Function<AEKey, Iterable<IPatternDetails>> cachedPatternsFor = key -> {
+            checkpoint.run();
+            return patternCache.computeIfAbsent(key, ignored -> copyPatterns(patternsFor.apply(key)));
+        };
         var fuzzyCache = new HashMap<AEKey, List<AEKey>>();
         Function<AEKey, Iterable<AEKey>> cachedFuzzyCraftablesFor = template ->
                 fuzzyCache.computeIfAbsent(template.dropSecondary(), ignored ->

@@ -18,12 +18,17 @@ public final class ProgressionAdvancementService {
             advancement("neutralization");
     private static final ResourceLocation CONSTRUCT_FRAGMENT =
             advancement("construct_fragment");
+
     private static final ResourceLocation THUNDERSTORM_GENERATOR =
             advancement("thunderstorm_generator");
     private static final ResourceLocation OBSERVABLE_BLACK_HOLE =
             advancement("observable_black_hole");
 
     private ProgressionAdvancementService() {
+    }
+
+    public static void awardStaticArc(ServerPlayer player) {
+        award(player, advancement("static_arc"), "form_core");
     }
 
     public static void awardOverloadTntIgnited(ServerPlayer player) {
@@ -34,6 +39,9 @@ public final class ProgressionAdvancementService {
         if (!stack.is(ModItems.MYSTERIOUS_CELL.get())) {
             return;
         }
+
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                new com.moakiee.ae2lt.api.event.MysteriousCellInspectEvent(player, stack));
 
         if (!FixedInfiniteCellItem.hasType(stack)) {
             award(player, NEUTRALIZATION, "obtain_mysterious_component");
@@ -49,7 +57,7 @@ public final class ProgressionAdvancementService {
                     award(player, THUNDERSTORM_GENERATOR, "obtain_infinite_extreme_high_voltage");
             case LIGHTNING_COLLAPSE_MATRIX ->
                     award(player, OBSERVABLE_BLACK_HOLE, "obtain_infinite_collapse_matrix");
-            case RESEARCH_NOTE, MOAKIEE_FUMO, CYSTRYSU_FUMO -> {
+            case ADDON_REWARD, MOAKIEE_FUMO, CYSTRYSU_FUMO -> {
                 // These outcomes have distinct real output items and use vanilla
                 // inventory_changed criteria after being extracted.
             }

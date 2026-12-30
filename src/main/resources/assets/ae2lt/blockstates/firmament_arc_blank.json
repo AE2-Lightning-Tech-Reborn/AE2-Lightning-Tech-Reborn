@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "heat=0": {
+      "model": "ae2lt:block/firmament_arc_blank_h0"
+    },
+    "heat=1": {
+      "model": "ae2lt:block/firmament_arc_blank_h1"
+    },
+    "heat=2": {
+      "model": "ae2lt:block/firmament_arc_blank_h2"
+    }
+  }
+}

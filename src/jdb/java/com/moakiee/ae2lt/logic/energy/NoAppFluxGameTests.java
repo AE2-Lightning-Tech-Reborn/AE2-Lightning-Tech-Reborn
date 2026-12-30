@@ -13,7 +13,6 @@ import com.moakiee.ae2lt.logic.management.ManagementQuery;
 import com.moakiee.ae2lt.logic.management.ManagementSnapshot;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
 import com.moakiee.ae2lt.menu.NetworkManagementMenu;
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
@@ -37,7 +36,6 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 @GameTestHolder("ae2lt_no_appflux")
 @PrefixGameTestTemplate(false)
@@ -129,11 +127,11 @@ public final class NoAppFluxGameTests {
         var card = new ItemStack(ModItems.OVERLOADED_FREQUENCY_CARD.get());
         OverloadedFrequencyCardItem.bindFrequency(card, f.frequency, h.getLevel().dimension(), h.absolutePos(C), f.player.getUUID());
         f.player.setItemInHand(InteractionHand.MAIN_HAND, card);
-        var context = context(f.player);
-        ToggleFrequencyCardAutoConnectPacket.handle(new ToggleFrequencyCardAutoConnectPacket(
-                java.util.Optional.of(InteractionHand.MAIN_HAND), false, true), context);
-        h.assertTrue(!OverloadedFrequencyCardItem.getData(card).autoConnectEnergy(), "packet enabled FE without AppFlux");
-        ToggleFrequencyCardAutoConnectPacket.handle(ToggleFrequencyCardAutoConnectPacket.forHand(InteractionHand.MAIN_HAND), context);
+        FrequencyMenu.openHeldCard(f.player, InteractionHand.MAIN_HAND);
+        var menu = (FrequencyMenu) f.player.containerMenu;
+        menu.receiveClientAction("toggleAutoConnectEnergy", null);
+        h.assertTrue(!menu.readCardData().autoConnectEnergy(), "menu enabled FE without AppFlux");
+        menu.receiveClientAction("toggleAutoConnect", null);
         h.assertTrue(OverloadedFrequencyCardItem.getData(card).autoConnect(), "ME auto toggle was blocked");
         // A card saved with AppFlux installed keeps its preference, but must not become an FE candidate.
         OverloadedFrequencyCardItem.setData(card, OverloadedFrequencyCardItem.getData(card).withAutoConnectEnergy(true));
@@ -151,14 +149,6 @@ public final class NoAppFluxGameTests {
         h.succeed();
     }
 
-    private static IPayloadContext context(MenuPlayer player) {
-        return (IPayloadContext) java.lang.reflect.Proxy.newProxyInstance(IPayloadContext.class.getClassLoader(), new Class<?>[]{IPayloadContext.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "player" -> player;
-                    case "enqueueWork" -> { ((Runnable) args[0]).run(); yield java.util.concurrent.CompletableFuture.completedFuture(null); }
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
-    }
     private static Fixture fixture(GameTestHelper h) {
         h.setBlock(C, ModBlocks.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get());
         h.setBlock(C.east(), AEBlocks.CREATIVE_ENERGY_CELL.block());

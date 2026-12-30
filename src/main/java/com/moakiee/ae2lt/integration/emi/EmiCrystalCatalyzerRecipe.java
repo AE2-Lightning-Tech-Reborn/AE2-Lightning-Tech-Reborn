@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.integration.emi;
 
+import com.moakiee.ae2lt.integration.recipeviewer.CrystalCatalyzerDisplay;
 import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.WidgetHolder;
@@ -16,6 +18,7 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
         inputs.add(fluid);
         recipe.catalyst().ifPresent(catalyst ->
                 inputs.add(EmiRecipeWidgets.ingredient(catalyst, recipe.catalystCount())));
+        if (recipe.requiresMatrix()) catalysts.add(EmiStack.of(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         outputs.add(EmiStack.of(recipe.getOutputTemplate()));
     }
 
@@ -34,6 +37,10 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
             MachineRecipeDecor.crystalCatalystTooltip(recipe).forEach(catalystSlot::appendTooltip);
         }
 
+        if (recipe.requiresMatrix()) {
+            EmiRecipeWidgets.addSlot(widgets, catalysts.getFirst(), 62, 40).drawBack(false).catalyst(true)
+                    .appendTooltip(CrystalCatalyzerDisplay.matrix(recipe));
+        }
         EmiRecipeWidgets.addLargeStackSlot(widgets, outputs.getFirst(), 95, 16)
                 .drawBack(false)
                 .recipeContext(this)

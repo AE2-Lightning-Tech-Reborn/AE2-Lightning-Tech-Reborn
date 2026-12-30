@@ -12,13 +12,11 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
-import com.moakiee.ae2lt.logic.transfer.TransferPollSchedule;
 
-/** Wireless overflow ownership, learned receipt cadence and compact pattern references. */
+/** Wireless overflow ownership, refill retry deadlines and compact pattern references. */
 final class WirelessOverflowQueue {
     private static final int MAX_BUCKETS = 1024;
     private static final int REARM_BUCKETS = 768;
-    private static final int MAX_IDLE_DELAY = 20;
     private static final int UNAVAILABLE_RETRY_DELAY = 20;
 
     enum OverflowAttemptResult {
@@ -181,7 +179,7 @@ final class WirelessOverflowQueue {
 
     void rescheduleUnavailable(
             WirelessConnection connection, Bucket bucket, long gameTick) {
-        // An unloaded/missing target is not evidence about its consumption rate.
+        // Resume a fresh retry sequence when the unavailable target returns.
         bucket.retrySchedule.reset();
         bucket.observationPending = true;
         schedule(connection, bucket, gameTick + UNAVAILABLE_RETRY_DELAY);
@@ -193,15 +191,13 @@ final class WirelessOverflowQueue {
             long gameTick,
             OverflowAttemptResult result) {
         if (!result.reschedule()) return;
-        if (bucket.observationPending || gameTick > bucket.dueTick) {
-            // A late budget-limited visit cannot measure the machine's period either.
-            bucket.retrySchedule.beginObservation(gameTick);
+        if (bucket.observationPending) {
+            bucket.retrySchedule.progress(gameTick);
             bucket.observationPending = false;
         }
-        int delay = result == OverflowAttemptResult.PROGRESSED
-                ? bucket.retrySchedule.success(gameTick)
-                : bucket.retrySchedule.failure(gameTick, MAX_IDLE_DELAY);
-        schedule(connection, bucket, gameTick + delay);
+        if (result == OverflowAttemptResult.PROGRESSED) bucket.retrySchedule.progress(gameTick);
+        else bucket.retrySchedule.failure(gameTick);
+        schedule(connection, bucket, bucket.retrySchedule.nextDueTick());
     }
 
     long nextDueTick() {
@@ -244,7 +240,7 @@ final class WirelessOverflowQueue {
         var owner = adopt(connection);
         owner.setWirelessOverflow(bucket);
         ownersByAddress.putIfAbsent(owner, owner);
-        bucket.retrySchedule.beginObservation(gameTick);
+        bucket.retrySchedule.progress(gameTick);
         bucket.observationPending = false;
         schedule(connection, bucket, gameTick + 1);
         refreshBackpressure();
@@ -271,7 +267,7 @@ final class WirelessOverflowQueue {
         short stuckIndex;
         long remaining;
         final RoutedPatternOverflow fallback;
-        final TransferPollSchedule retrySchedule = new TransferPollSchedule();
+        final RefillRetrySchedule retrySchedule = new RefillRetrySchedule();
         long dueTick;
         boolean observationPending;
 

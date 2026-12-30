@@ -109,10 +109,9 @@ public final class OwnedEntityArmorClientProbe {
                     pressConfig(maid);
                 }
                 case 6 -> {
-                    var snap = hubSnapshot(mc);
-                    if (snap == null || snap.state().moduleEnabled().isEmpty()) return;
-                    require(!snap.entityEquipment(), "foreign maid did not fall back to own equipment");
-                    require(snap.state().deviceName().equals("Owner armor"), "player menu regression");
+                    if (mc.screen == null) return;
+                    require(mc.screen.getTitle().equals(Component.translatable("ae2lt.phase.hub")),
+                            "foreign maid did not fall back to player equipment settings");
                     capture = "02-player-fallback.png";
                 }
                 case 7 -> {

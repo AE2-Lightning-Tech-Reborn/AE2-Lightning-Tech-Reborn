@@ -3,7 +3,7 @@ allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/PhaseCommandSourceGameTests.java'])
         tasks.named('processJdbResources', ProcessResources) {
-            from('src/jdb/resources/data/ae2lt/structure/pigmee_station_empty.nbt') {
+            from('src/jdb/resources/data/ae2lt/structure/lt_empty.nbt') {
                 into 'data/ae2lt_phase_command/structure'
             }
         }

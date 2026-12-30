@@ -10,6 +10,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import com.moakiee.ae2lt.crafting.runtime.CraftingDispatch;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
 import com.moakiee.thunderbolt.api.crafting.batch.*;
+import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCopyLimitPattern;
 import com.moakiee.thunderbolt.core.storage.big.BigAmounts;
 import net.minecraft.world.level.Level;
@@ -53,7 +54,10 @@ final class BigProviderDispatcher {
         } catch (RuntimeException unavailable) {
             return 0; // No ownership has changed; another provider can still accept the pattern.
         }
-        if (capacity <= 0) return 0;
+        if (capacity <= 0) {
+            if (canPowerCopy(recipe,energy)) rejected(job,provider,tick);
+            return 0;
+        }
         boolean batchCall = batch != null;
         var fixedInputs = shared ? recipe.sharedInputs() : Map.<AEKey, Long>of();
         var fixedOutputs = shared ? recipe.sharedOutputs() : Map.<AEKey, Long>of();
@@ -78,7 +82,7 @@ final class BigProviderDispatcher {
                 prepared = batch.prepareBatch(details, recipe.template(), slice.copies().longValueExact(), view);
                 if (prepared != null) {
                     long admitted = Math.min(slice.copies().longValueExact(), Math.max(0, prepared.capacity()));
-                    if (admitted == 0) return 0;
+                    if (admitted == 0) { rejected(job,provider,tick); return 0; }
                     slice = BigCraftingTransfer.of(admitted, recipe.inputs(), fixedInputs, recipe.outputs(), fixedOutputs);
                 }
             } catch (RuntimeException unavailable) { return 0; }
@@ -92,10 +96,11 @@ final class BigProviderDispatcher {
                     ? batch.pushBatch(details, recipe.template(), copies, view)
                     : (provider instanceof DeferredCraftingProvider deferred
                             ? deferred.pushPattern(details, recipe.template(), transaction.outputSink())
-                            : provider.pushPattern(details, recipe.template())) ? 0 : copies;
+                            : NeoEcoFastPathCompat.pushPattern(provider, details, recipe.template(), job.id)) ? 0 : copies;
             if (leftover < 0 || leftover > copies)
                 throw new IllegalStateException("Provider returned an invalid accepted count");
             long received = copies - leftover;
+            if (received == 0) rejected(job,provider,tick);
             var accepted = BigCraftingTransfer.of(received,
                     recipe.inputs(), fixedInputs, recipe.outputs(), fixedOutputs);
             job.settle(slice, accepted);
@@ -111,6 +116,11 @@ final class BigProviderDispatcher {
                     job.id, uncertain);
             return 0;
         }
+    }
+
+    private static void rejected(BigCraftingJob job, ICraftingProvider provider, long tick) {
+        if (job.lastAcceptedTick != tick)
+            job.dispatchWait = com.moakiee.ae2lt.crafting.timewheel.DispatchWait.rejected(job.dispatchWait,provider);
     }
 
     private IBatchCraftingProvider resolve(ICraftingProvider provider, IPatternDetails details,
@@ -149,6 +159,11 @@ final class BigProviderDispatcher {
         for (var entry : inputs.entrySet())
             result += entry.getValue().doubleValue() / Math.max(1, entry.getKey().getAmountPerOperation());
         return result;
+    }
+
+    static boolean canPowerCopy(BigProviderRecipe recipe, IEnergyService energy) {
+        double needed = powerLong(recipe.inputs());
+        return energy.extractAEPower(needed, Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.01 >= needed;
     }
 
     private static double powerLong(Map<AEKey, Long> inputs) {

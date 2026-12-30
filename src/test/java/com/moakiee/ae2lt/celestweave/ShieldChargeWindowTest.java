@@ -30,6 +30,10 @@ class ShieldChargeWindowTest {
         var repeated = ShieldChargeWindow.quote(first.nextState(), PHASE, 119L, Float.MAX_VALUE);
         assertEquals(0L, repeated.feCost());
         assertEquals(0L, repeated.ehvCost());
+        var renewed = ShieldChargeWindow.quote(repeated.nextState(), PHASE, 120L, 512D);
+        assertEquals(10_240_000L, renewed.feCost());
+        assertEquals(1024L, renewed.ehvCost());
+        assertEquals(140L, renewed.nextState().windowUntil());
     }
 
     @Test

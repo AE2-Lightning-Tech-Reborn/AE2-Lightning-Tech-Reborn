@@ -13,6 +13,10 @@ public final class OverloadedIOPortThroughput {
         return Math.min(MAX_ATTEMPTS, BASE_ATTEMPTS + 2 * boundedMatrices(matrices));
     }
 
+    public static int scanLimit(int matrices) {
+        return 64 * attemptLimit(matrices);
+    }
+
     public static long operationCap(int matrices) {
         int count = boundedMatrices(matrices);
         // The eighth x32 step reaches 2^63, which is one above the signed long limit.

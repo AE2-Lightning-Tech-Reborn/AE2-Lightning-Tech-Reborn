@@ -80,7 +80,7 @@ class OverloadExecutionAttributionContractTest {
         assertTrue(resolver.contains("boolean chainPropagation"));
         assertTrue(resolver.contains("chainStartAt, true"));
         assertTrue(fireService.contains("&& !hit.chainPropagation()"));
-        assertTrue(fireService.contains("&& executionScope.includes(target)"));
+        assertTrue(fireService.contains("&& executionScope.includes(entity)"));
         assertFalse(fireService.contains("target instanceof Player && !paralyzePlayers) continue"));
     }
 }

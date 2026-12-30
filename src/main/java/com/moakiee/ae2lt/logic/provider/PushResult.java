@@ -15,8 +15,38 @@ import appeng.api.stacks.GenericStack;
  *                       inserted; must be retried via
  *                       {@link MachineAdapter#flushOverflow}
  */
-public record PushResult(int acceptedCopies, List<GenericStack> overflow) {
+public record PushResult(
+        int acceptedCopies,
+        List<GenericStack> overflow,
+        int maxFitHint,
+        boolean partialUnderOneCopy) {
 
-    /** Convenience constant for "nothing was accepted". */
-    public static final PushResult REJECTED = new PushResult(0, List.of());
+    /** Sentinel indicating no capacity upper-bound hint is available (e.g. all-or-nothing target). */
+    public static final int UNKNOWN_HINT = -1;
+
+    /** Convenience constant for "nothing was accepted" without a capacity hint. */
+    public static final PushResult REJECTED = new PushResult(0, List.of(), UNKNOWN_HINT, false);
+
+    /** Target confirmed unable to accept even one full copy (completely full). */
+    public static final PushResult FULL = new PushResult(0, List.of(), 0, false);
+
+    /**
+     * Target is not completely full ({@code 0 < simulated < oneCopyAmount}),
+     * yet cannot accept one complete copy atomically under {@code COMPLETE_BATCH}.
+     */
+    public static final PushResult PARTIAL_UNDER_ONE_COPY = new PushResult(0, List.of(), 0, true);
+
+    public PushResult(int acceptedCopies, List<GenericStack> overflow) {
+        this(acceptedCopies, overflow, UNKNOWN_HINT, false);
+    }
+
+    public static PushResult rejectedWithHint(int maxFitHint) {
+        if (maxFitHint == 0) {
+            return FULL;
+        }
+        if (maxFitHint < 0) {
+            return REJECTED;
+        }
+        return new PushResult(0, List.of(), maxFitHint, false);
+    }
 }

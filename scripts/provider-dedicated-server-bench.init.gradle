@@ -1,0 +1,42 @@
+// ./gradlew --no-configuration-cache -I scripts/provider-dedicated-server-bench.init.gradle -PproviderBgMs=10 runServer
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/ProviderDedicatedServerBenchmark.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'top.theillusivec4.curios', 'de.mari_023'])
+        }
+        def serverDir = project.layout.buildDirectory.dir('provider-dedicated-server-bench').get().asFile
+        tasks.matching { it.name == 'prepareServerRun' }.configureEach {
+            doLast {
+                serverDir.mkdirs()
+                new File(serverDir, 'eula.txt').text = 'eula=true\n'
+                new File(serverDir, 'server.properties').text = '''\
+level-type=minecraft\\:flat
+level-name=world
+online-mode=false
+spawn-protection=0
+spawn-monsters=false
+spawn-animals=false
+spawn-npcs=false
+max-tick-time=-1
+server-port=25597
+enable-rcon=false
+enable-query=false
+'''
+            }
+        }
+        neoForge.runs.server {
+            gameDirectory = serverDir
+            systemProperty 'ae2lt.provider.dedicatedBench', 'true'
+            systemProperty 'ae2lt.provider.bgMs', providers.gradleProperty('providerBgMs').getOrElse('10.0')
+            systemProperty 'ae2lt.provider.groups', providers.gradleProperty('providerGroups').getOrElse('4')
+            systemProperty 'ae2lt.provider.targets', providers.gradleProperty('providerTargets').getOrElse('256')
+            systemProperty 'ae2lt.provider.fast', providers.gradleProperty('providerFast').getOrElse('true')
+            systemProperty 'ae2lt.provider.setupTicks', providers.gradleProperty('providerSetupTicks').getOrElse('120')
+            systemProperty 'ae2lt.provider.controlTicks', providers.gradleProperty('providerControlTicks').getOrElse('1200')
+            systemProperty 'ae2lt.provider.warmupTicks', providers.gradleProperty('providerWarmupTicks').getOrElse('200')
+            systemProperty 'ae2lt.provider.sampleTicks', providers.gradleProperty('providerSampleTicks').getOrElse('1400')
+        }
+    }
+}

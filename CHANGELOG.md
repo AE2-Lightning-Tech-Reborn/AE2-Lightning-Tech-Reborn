@@ -1,5 +1,83 @@
 # AE2 Lightning Tech 变更日志
 
+## 3.0.0-pre-alpha.1 — NeoForge 1.21.1
+
+### 中文
+
+相较于 `2.2.0-alpha.3`，本次新增世界电弧加工，重做科技树与多项合成配方，并为天枢终端加入自动补货和经验管理。
+
+**升级提示**　请同时更新 Thunderbolt Core 至 `2.1.0`。建议先备份存档，升级后检查闪电存储、量子和过载设备的合成样板。部分新增方块和物品仍使用占位材质。
+
+#### 世界电弧加工与科技树
+
+- 在世界中搭建电路，用棱镜和偏转器控制弧路，让粗坯在不同弧长、脉冲和交汇条件下成型。最高阶的苍穹奇点核需要三轴长弧在同一拍交汇。
+- 手持电弧分析仪可查看实际弧路和缺失的成型条件。步进红石器支持 1 游戏刻脉冲。新增「静极生雷」挑战及 GuideME 分章指南，JEI 和 EMI 可查电弧配方。
+- 新增有序物质、可编程物质和超维物质。可用拓扑晶格批量生产，也可用电弧成品在工作台合成，两条路线的产物可以混用。
+- I–V 级闪电存储组件改为在工作台合成，移除原有的雷击转化和闪电模拟室配方。
+
+#### 天枢终端与自动化
+
+- 无线天枢终端可按背包槽位自动补入或存回物品和流体，精确匹配的物品缺货时可自动下单合成。规则保存在终端上，离线也能编辑。经验可按等级上下限自动存取。
+- 过载 ME 接口和过载样板供应器可安装真空卡，在指定范围内收集掉落物和经验。智能过载过滤元件支持组合多层条件，可从背包或 JEI 选取样品，按 ID、标签和 NBT 筛选。
+- 合成状态界面会区分「等待材料」和「等待发料」，点击等待发料的条目可定位供应器。优化了终端查询超大库存时的性能。
+
+#### 设备与修复
+
+- 特斯拉线圈最多可装 8 枚闪电坍缩矩阵，满配时每批最多产出 64 单位极高压闪电。ME 网络暂时放不下的产物会保留在线圈中，待有空间后继续交付。
+- 水晶催化器和大型过载处理工厂支持更多永久母岩及 GeOre 配方。安装 AE2 Crystal Science 后，大型工厂新增晶体注能、脉冲离心和谐振晶能聚合三种工艺核心。移除电路蚀刻工艺核心。
+- 天工和电磁炮按每件装备独立保存配置。修复闪电转化材料和产物可能被雷击或火焰烧毁的问题。
+
+### English
+
+Since `2.2.0-alpha.3`, we've added World Arc Processing, reworked progression and crafting recipes, and brought automatic restocking and XP management to Tianshu terminals.
+
+**Upgrade notes**
+
+Back up your world before updating. Install Thunderbolt Core `2.1.0` alongside this release, then review your crafting patterns for lightning storage, quantum equipment, and overload machines. **Some new blocks and items still use placeholder textures.**
+
+#### World Arc Processing and progression
+
+- Build circuits in the world and use prisms and deflectors to steer arcs through blanks. Arc length, pulse timing, and where the arcs intersect determine what forms. The top-tier Celestial Singularity Core requires long arcs along all three axes to meet on the same beat.
+- Hold the Arc Analyzer to see the actual arc path and any unmet processing requirements. The Arc Sequencer supports one-tick pulses. Try the new “Stillness Before the Storm” challenge, read the new GuideME chapters, or browse arc recipes in JEI and EMI.
+- Produce Ordered Matter, Programmable Matter, and Hyperdimensional Matter in bulk with Topological Lattices or craft them at a crafting table using finished arc products. Both routes yield interchangeable materials.
+- Lightning Storage Components I–V now use crafting table recipes. The old lightning strike and Lightning Simulation Room recipes have been removed.
+
+#### Tianshu terminals and automation
+
+- Wireless Tianshu terminals can restock items and fluids in specific inventory slots and return excess stock to the ME network. Exact item matches can trigger autocrafting when supplies run low. Rules are stored on the terminal and can be edited offline. Set upper and lower XP levels to deposit and withdraw XP automatically.
+- Install a Vacuum Card in an Overloaded ME Interface or Overloaded Pattern Provider to collect drops and XP within a configurable area. The Smart Overloaded Filter Component supports nested conditions. Pick samples from your inventory or JEI to filter by ID, tags, or NBT.
+- The crafting status screen now distinguishes “Waiting for inputs” from “Waiting for dispatch”. Click an entry waiting for dispatch to locate its provider. Terminals also look up very large item counts faster.
+
+#### Machines and fixes
+
+- The Tesla Coil now accepts up to eight Lightning Collapse Matrices. With all eight installed, it can produce up to 64 units of Extreme High Voltage Lightning per batch. If ME storage fills up, the coil holds the remaining output until space becomes available.
+- The Crystal Catalyzer and Large Overload Processing Factory support more permanent budding blocks and GeOre recipes. With AE2 Crystal Science installed, the factory gains three new Process Cores for Crystal Infusion, Pulse Centrifugation, and Resonating Crystal Aggregation. The Circuit Etching Process Core has been removed.
+- Each Tiangong and Electromagnetic Railgun now saves its own settings. Fixed a bug that could destroy lightning transformation ingredients and products when struck by lightning or exposed to fire.
+
+## 2.2.0-alpha.3 — NeoForge 1.21.1
+
+对比版本：`2.2.0-alpha.2`
+
+- 新增磁力模块，支持天工与电磁炮配置独立的拾取与 ME 双过滤，兼容 FTB 连锁挖掘与神化掉落并保留 ME 优先；天工与电磁炮共用近战强化、处决与能量模块。
+- 神话模块新增苍穹升阶（苍穹神髓与独立苍穹品质），扩展词缀强度档位与八孔宝石，支持兼容效果双镶嵌；至高与恶意符石支持独立安装（支持多枚恶意、至高免除额外占位，兼容旧存档）。
+- 实装与相位投影支持将本体附魔转为装备专属虚拟书并独立封存神化强化，拆卸时分别还原；优化 G 键配置页与组合勾选，拆分工作站模块库存与管理视图，统一模块折叠开关并保留关闭时的参数，附魔与神话页支持循环筛选与分区排序，修复切换形态时页签丢失的问题。
+- 修复自动补货模组在天枢样板编码终端编码时额外扣除空白样板的问题。
+
+依赖 Thunderbolt Core `2.1.0-alpha.3`（NeoForge 1.21.1）。
+
+## 2.2.0-alpha.2 — NeoForge 1.21.1
+
+对比版本：`2.2.0-alpha`
+
+- 天枢“CPU 算法选择”支持切换 TB v2 与 TB v3 规划器；移除天枢普通供应器自适应倍增。
+- 新增实验性的天工与相位装备系统，重做过载装备工作站（装配、相位库、缺件备料核算与 ME 批量下单）及配置轮盘（支持呼出动效、快捷键绑定与剪贴板导入导出），补充天工 GuideME 指南并适配神化（Apotheosis）词缀与宝石显示；为天工及大型过载处理工厂控制器添加实验性标识。
+- 统一工作站与通用界面为 AE2 原生风格，界面文字跟随 AE2 资源包调色板。
+- 新增苍穹合金与过载合金方块及金属粒；补齐雷电模拟室世界转化与紧凑装配产物配方，JEI 支持将多方块材料索引为输入。
+- 苍穹织雷新增夜视除雾与鞘翅飞行开关；无线过载控制器默认按需将网络 FE 转为 AE；频率卡分离 ME/FE 自动连接与手动模式，新增无线频率超级管理员命令；新增创造猪咪彩蛋。
+- 修复新版 JEI（19.71+）配方大数角标与原生数量重叠、电磁炮范围处决/连锁目标/开火扣费时机与光束瞄准、相位锁行走时方块推拉与爆炸击退、远程打开装备工作站缺少返回按钮等问题，并提升与其他模组的兼容性。
+
+依赖 Thunderbolt Core `2.1.0-alpha.2`（NeoForge 1.21.1）。
+
 ## 2.1.4-beta4 — NeoForge 1.21.1
 
 对比版本：`2.1.4-beta3`
@@ -33,7 +111,7 @@
 - 合并共享升级栏中的槽位和兼容升级提示，避免重复槽位；兼容重复工具箱面板，同时保留其他控件的重复 ID 检查。
 - 修正天枢、矩阵、苍穹织雷与电磁轨道炮指南的中英文物品索引，让每个物品跳转到唯一主页面。
 - 增加 AE2 19.2.18、AppliedFlux 2.1.7 的有／无可选模组回归配置，以及五种供应器的界面测试场景。
-- 继续依赖 Thunderbolt Core 2.0.3；与封包供应器 1.2.4-beta2 配套更新。完整双语发布说明见 docs/releases/2.1.4-beta2.md。
+- 继续依赖 Thunderbolt Core 2.0.3；与封包供应器 1.2.4-beta2 配套更新。
 
 ## 2.1.4-beta
 
@@ -46,7 +124,7 @@
 - 修复 Mekanism Extras 等机器名称颜色动态变化导致天枢样板上传失败的问题，有线、无线终端均适用，保留上传撤回与真实目标变更校验。
 - 天枢上传支持 ExtendedAE Plus 超级与终极矩阵；安装 Apothic Attributes 时可用漂浮物质酿造漂浮药水。
 - 统一过载合金锭通用标签，改善界面文字对比度和无线终端按钮布局，统一机器输出配置界面。
-- 继续依赖 Thunderbolt Core 2.0.3。完整双语发布说明见 docs/releases/2.1.4-beta.md。
+- 继续依赖 Thunderbolt Core 2.0.3。
 
 ## 2.1.3
 

@@ -14,6 +14,19 @@ def githubPackagesUser = System.getenv('GITHUB_ACTOR') ?: project.findProperty('
 def githubPackagesToken = System.getenv('GITHUB_PACKAGES_TOKEN') ?: System.getenv('GITHUB_TOKEN') ?: project.findProperty('gpr.key')
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "PhaseIntegration"
+                url = "https://api.modrinth.com/maven"
+            }
+        }
+        filter {
+            ['apotheosis', 'placebo', 'apothic-attributes', 'apothic-spawners', 'apothic-enchanting', 'patchouli'].each {
+                includeModule 'maven.modrinth', it
+            }
+        }
+    }
     mavenLocal()
     // Reuse the exact Release artifacts staged by .github/scripts/release.py for local builds.
     maven {
@@ -109,6 +122,10 @@ sourceSets {
         java.srcDir 'src/jdb/java'
         // The dedicated JEI probe init script selects this source and supplies its optional mods.
         java.exclude '**/JeiWirelessSupplyExtendedCraftingProbe.java'
+        if (!providers.gradleProperty('ae2ltEnableMestDevRuntime').getOrElse('false').toBoolean()) {
+            java.exclude '**/MestTianshuClientProbe.java'
+            java.exclude '**/MestTianshuGameTests.java'
+        }
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += output + sourceSets.main.runtimeClasspath
     }
@@ -119,6 +136,11 @@ configurations {
     jdbCompileOnly.extendsFrom compileOnly
     jdbRuntimeOnly.extendsFrom runtimeOnly
 }
+
+def interfaceSchedulingOnly = providers.gradleProperty('ae2ltInterfaceSchedulingGameTestsOnly').getOrElse('false').toBoolean()
+def interfaceAcceptance = providers.gradleProperty('interfaceAcceptance').getOrElse('false')
+def arcTestsOnly = providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()
+def arcWithoutAppFlux = arcTestsOnly && providers.gradleProperty('ae2ltArcWithoutAppFlux').getOrElse('false').toBoolean()
 
 neoForge {
     // Specify the version of NeoForge to use.
@@ -190,10 +212,25 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        tiangongClient {
+            client()
+            gameDirectory = project.file('build/tiangong-client')
+            systemProperty 'ae2lt.phaseProbe', 'true'
+            programArguments.addAll '--username', 'PhaseQA', '--quickPlaySingleplayer', 'PhaseQA'
+        }
+
+        tiangongGameTestServer {
+            type = "gameTestServer"
+            gameDirectory = project.file('build/tiangong-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_tiangong'
+        }
+
         interfaceIoGameTestServer {
             type = "gameTestServer"
             gameDirectory = project.file('run-gametest/interface-io')
-            systemProperty 'neoforge.enabledGameTestNamespaces', "${mod_id},ae2lt_interface_input"
+            systemProperty 'neoforge.enabledGameTestNamespaces', interfaceSchedulingOnly
+                    ? "${mod_id},ae2lt_machine_recharge" : "${mod_id},ae2lt_interface_input"
+            systemProperty 'ae2lt.interface.acceptance', interfaceAcceptance
         }
 
         recipeSyncGameTestServer {
@@ -224,6 +261,26 @@ neoForge {
             type = "gameTestServer"
             gameDirectory = project.file('run-deferred-returns-gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_deferred'
+        }
+
+        largeFactoryGameTestServer {
+            type = "gameTestServer"
+            gameDirectory = project.file('run-large-factory-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_large_factory'
+        }
+
+        largeFactoryClient {
+            client()
+            gameDirectory = project.file('run-large-factory-client')
+            systemProperty 'ae2lt.largeFactoryClientProbe', 'true'
+            programArguments.addAll '--username', 'FactoryQA', '--quickPlaySingleplayer', 'FactoryQA'
+        }
+
+        sharedMultiblockClient {
+            client()
+            gameDirectory = project.file('build/shared-multiblock-client')
+            systemProperty 'ae2lt.sharedMultiblockClientProbe', 'true'
+            programArguments.addAll '--username', 'MultiblockQA', '--quickPlaySingleplayer', 'SharedMultiblockQA'
         }
 
         tianshuUploadAliasClient {
@@ -266,12 +323,6 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
-        crystalCatalyzerGameTestServer {
-            type = "gameTestServer"
-            gameDirectory = project.file('run-crystal-catalyzer-gametest')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_catalyzer'
-        }
-
         cpuSelectionGameTestServer {
             type = "gameTestServer"
             gameDirectory = project.file('run-cpu-selection-gametest')
@@ -295,6 +346,12 @@ neoForge {
             type = "gameTestServer"
             gameDirectory = project.file('run-alloy-anvil-gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_anvil'
+        }
+
+        arcGameTestServer {
+            type = "gameTestServer"
+            gameDirectory = project.file(arcWithoutAppFlux ? 'build/arc-gametest-no-appflux' : 'build/arc-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_arc'
         }
 
         overloadFactoryGameTestServer {
@@ -399,6 +456,25 @@ neoForge {
 
 }
 
+tasks.matching { it.name == 'runTiangongClient' }.configureEach {
+    def seed = layout.buildDirectory.file('tiangong-gametest/world/level.dat')
+    def target = layout.buildDirectory.file('tiangong-client/saves/PhaseQA/level.dat')
+    def options = layout.buildDirectory.file('tiangong-client/options.txt')
+    def report = layout.buildDirectory.file('tiangong-client/phase-result.txt')
+    doFirst {
+        if (!target.get().asFile.isFile()) {
+            if (!seed.get().asFile.isFile()) throw new GradleException('Run runTiangongGameTestServer first.')
+            target.get().asFile.parentFile.mkdirs()
+            java.nio.file.Files.copy(seed.get().asFile.toPath(), target.get().asFile.toPath())
+        }
+        options.get().asFile.setText('onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:2\nmaxFps:60\ntutorialStep:none\nlang:zh_cn\n', 'UTF-8')
+        report.get().asFile.setText('RUNNING', 'UTF-8')
+    }
+    doLast {
+        if (report.get().asFile.text != 'PASS') throw new GradleException(report.get().asFile.text)
+    }
+}
+
 // Seed metadata is copied only into a dedicated QA save; no source-world chunks or player data are used.
 def aliasProbeWorld = tasks.register('prepareTianshuUploadAliasWorld') {
     def seed = layout.projectDirectory.file(providers.gradleProperty('ae2ltAliasProbeWorldSeed')
@@ -438,10 +514,21 @@ if (providers.gradleProperty('ae2ltUploadAliasProbeOnly').getOrElse('false').toB
 }
 
 // Include resources generated by data generators.
+if (providers.gradleProperty('ae2ltLargeFactoryTestsOnly').getOrElse('false').toBoolean()) {
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/machine/largeoverload/LargeFactoryGameTests.java',
+                                   'com/moakiee/ae2lt/machine/largeoverload/TeslaCoilGameTests.java',
+                                   'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryNativeTimingTests.java',
+                                   'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryActiveTimingTests.java',
+                                   'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryClientProbe.java'])
+}
 if (providers.gradleProperty('ae2ltAddonApiTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/AddonApiGameTests.java'])
 }
-if (providers.gradleProperty('ae2ltInterfaceIoGameTestsOnly').getOrElse('false').toBoolean()) {
+if (interfaceSchedulingOnly) {
+    sourceSets.jdb.java.setIncludes(['**/blockentity/WirelessInterfaceGameTests.java',
+                                   '**/blockentity/WirelessWindowGameTests.java',
+                                   '**/debug/InterfaceEnergyRoutingGameTests.java'])
+} else if (providers.gradleProperty('ae2ltInterfaceIoGameTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['**/blockentity/*Interface*GameTests.java',
                                    '**/blockentity/ManualItemExportReceiptGameTests.java'])
 }
@@ -474,7 +561,9 @@ if (providers.gradleProperty('ae2ltGlobalBatchTestsOnly').getOrElse('false').toB
                                    'com/moakiee/ae2lt/debug/TianshuDeferredReturnsGameTests.java'])
 }
 if (providers.gradleProperty('ae2ltDeferredReturnsTestsOnly').getOrElse('false').toBoolean()) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/TianshuDeferredReturnsGameTests.java'])
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/TianshuDeferredReturnsGameTests.java',
+                                    'com/moakiee/ae2lt/debug/TianshuLoopOutageGameTests.java',
+                                    'com/moakiee/ae2lt/debug/TianshuJdbHarness.java'])
 }
 if (providers.gradleProperty('ae2ltProtectionGameTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/ArmorProtectionGameTests.java'])
@@ -485,6 +574,9 @@ if (providers.gradleProperty('ae2ltWirelessGameTestsOnly').getOrElse('false').to
 }
 if (providers.gradleProperty('ae2ltCellWorkbenchGameTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/TianshuCraftingGameTests.java',
+                                   'com/moakiee/ae2lt/debug/SupplyActionGameTests.java',
+                                   'com/moakiee/ae2lt/debug/SupplyFluidGameTests.java',
+                                   'com/moakiee/ae2lt/debug/TianshuWorkCraftingGameTests.java',
                                    'com/moakiee/ae2lt/debug/TianshuCellScrollFixture.java',
                                    'com/moakiee/ae2lt/debug/TianshuWirelessGameTestChecks.java'])
 }
@@ -514,6 +606,14 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
                                    'com/moakiee/ae2lt/client/OverloadAlloyAnvilClientProbe.java'])
 }
+if (arcTestsOnly) {
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java'])
+    if (arcWithoutAppFlux) {
+        configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
+            exclude group: 'curse.maven', module: 'applied-flux-965012'
+        }
+    }
+}
 if (providers.gradleProperty('ae2ltOverloadFactoryTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/OverloadFactoryReactionGameTests.java',
                                    'com/moakiee/ae2lt/debug/AppGenProcessorGameTests.java',
@@ -521,10 +621,6 @@ if (providers.gradleProperty('ae2ltOverloadFactoryTestsOnly').getOrElse('false')
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
-// A synthetic final inscriber recipe for isolated execution/viewer verification only.
-if (providers.gradleProperty('ae2ltInscriberFixture').getOrElse('false').toBoolean()) {
-    sourceSets.jdb.resources.srcDir 'src/overloadTest/resources'
-}
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
@@ -590,6 +686,15 @@ def enableVeilDevRuntime = providers.gradleProperty('ae2ltEnableVeilDevRuntime')
         .toBoolean()
 
 dependencies {
+    // Optional Apotheosis 8.9.0 APIs. Only the explicit integration run loads the mods.
+    def apoth = ['apotheosis:veL1ccTb', 'placebo:B5zbSVlT', 'apothic-attributes:64fZbLnj']
+    apoth.each { compileOnly("maven.modrinth:${it}") { transitive = false } }
+    if (providers.gradleProperty('ae2ltTestApotheosis').getOrElse('false').toBoolean()) {
+        (apoth + ['patchouli:BIogJv2D', 'apothic-spawners:pWfxcfO2', 'apothic-enchanting:JAQJkLJ1']).each {
+            runtimeOnly("maven.modrinth:${it}") { transitive = false }
+        }
+    }
+
     // Thunderbolt Core — the extracted AE2 infrastructure layer (fast crafting planner,
     // channel/batch/cell/matrix algorithms). Release CI stages this exact version from
     // GitHub Release assets; local development can use publishToMavenLocal.
@@ -671,6 +776,11 @@ dependencies {
     compileOnly "curse.maven:ae2-jei-integration-1074338:7727898"
     // Optional Omniversal Pattern support. The mod is never bundled or required at runtime.
     compileOnly "curse.maven:some-useless-things-1401600:8790729"
+    // MEST's public module API; optional in player installations and never bundled.
+    compileOnly "curse.maven:me-spliced-terminal-1715792:8997242"
+    if (providers.gradleProperty('ae2ltEnableMestDevRuntime').getOrElse('false').toBoolean()) {
+        runtimeOnly "curse.maven:me-spliced-terminal-1715792:8997242"
+    }
     if (providers.gradleProperty('ae2ltEnableUselessDevRuntime').getOrElse('false').toBoolean()) {
         runtimeOnly "curse.maven:some-useless-things-1401600:8790729"
     }
@@ -726,6 +836,13 @@ dependencies {
 }
 
 tasks.named('test', Test) {
+    systemProperty 'ae2lt.interface.acceptance', interfaceAcceptance
+    systemProperty 'ae2lt.provider.windowAcceptance', providers.gradleProperty('providerWindowAcceptance').getOrElse('false')
+    systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
+    systemProperty 'ae2lt.tianshu.acceptance',
+            providers.systemProperty('ae2lt.tianshu.acceptance')
+                    .orElse(providers.gradleProperty('tianshuAcceptance'))
+                    .getOrElse('false')
     useJUnitPlatform {
         excludeTags 'adaptive-batch-stress'
     }
@@ -733,6 +850,7 @@ tasks.named('test', Test) {
 
 tasks.register('adaptiveBatchStress', Test) {
     description = 'Runs the executable 512-target adaptive batch acceptance models.'
+    systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

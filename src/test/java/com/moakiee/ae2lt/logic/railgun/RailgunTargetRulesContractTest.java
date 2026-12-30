@@ -37,25 +37,30 @@ class RailgunTargetRulesContractTest {
         String chain = source("RailgunChainResolver.java");
 
         assertTrue(fire.contains("e -> RailgunTargetRules.canAffect(player, e, allowPlayerTargets)"));
-        assertTrue(fire.contains("RailgunTargetRules.canAffect(player, target, allowPlayerTargets)"));
+        assertTrue(fire.contains("RailgunTargetRules.canAffect(player, entity, allowPlayerTargets)"));
         assertTrue(execution.contains("RailgunTargetRules.canAffect(player, target, allowPlayerTargets)"));
         assertTrue(beam.contains("RailgunTargetRules.canAffect(player, e, pvp)"));
-        assertTrue(chain.contains("RailgunTargetRules.canAffect(null, entity, pvp)"));
+        assertTrue(chain.contains("RailgunTargetRules.canAffect(source, entity, pvp)"));
         assertFalse(beam.contains("e -> e instanceof LivingEntity"));
         assertFalse(chain.contains("!entity.isInvulnerable()"));
     }
 
     @Test
-    void nonLivingExecutionIsDirectOnlyAndRunsGenericCleanup() throws Exception {
+    void nonLivingExecutionRequiresLocalHitAndRunsGenericCleanup() throws Exception {
         String fire = source("RailgunFireService.java");
         String execution = source("OverloadExecutionService.java");
         String cleanup = execution.substring(
                 execution.indexOf("private static void forceRemoveNonLiving("),
                 execution.indexOf("private static void establishKillCredit("));
 
-        assertTrue(fire.contains("directTarget != null && !(directTarget instanceof LivingEntity)"));
-        assertTrue(fire.contains("applyDirectNonLivingHit("));
-        assertTrue(fire.contains("OverloadExecutionService.onDirectNonLivingHit("));
+        String chain = source("RailgunChainResolver.java");
+        assertTrue(chain.contains("level.getEntities(source, box,"));
+        assertTrue(chain.contains("RailgunTargetRules.canChainThrough(entity)"));
+        assertTrue(fire.contains("RailgunTargetRules.canChainThrough(primary)"));
+        int normal = fire.indexOf("entity.hurt(ds, (float) hit.damage())");
+        int gate = fire.indexOf("overloadEligible && localHit && !entity.isRemoved()");
+        int executionCall = fire.indexOf("OverloadExecutionService.onNonLivingHit(");
+        assertTrue(normal >= 0 && normal < gate && gate < executionCall);
         assertTrue(cleanup.contains("target.kill()"));
         assertTrue(cleanup.contains("target.discard()"));
         assertTrue(cleanup.contains("target.remove(Entity.RemovalReason.KILLED)"));

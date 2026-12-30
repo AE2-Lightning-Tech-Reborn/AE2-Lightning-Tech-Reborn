@@ -103,7 +103,13 @@ public class OverloadedInterfaceLogic extends InterfaceLogic {
         var newConfig = new OverloadedConfigInv(
                 AEKeyTypes.getAll(), null,
                 GenericStackInv.Mode.CONFIG_STACKS, slots,
-                () -> invokeQuietly(M_ON_CONFIG_CHANGED, this));
+                () -> {
+                    invokeQuietly(M_ON_CONFIG_CHANGED, this);
+                    var level = host.getLevel();
+                    if (level == null || !level.isClientSide()) {
+                        host.onGridIoConfigChanged();
+                    }
+                });
         newConfig.owner = host;
         setField(F_CONFIG, newConfig);
         newConfig.useRegisteredCapacities();
@@ -126,6 +132,7 @@ public class OverloadedInterfaceLogic extends InterfaceLogic {
             invokeQuietly(M_ON_UPGRADES_CHANGED, this);
             if (!getUpgrades().isInstalled(AEItems.CRAFTING_CARD)) craftingRequests.reset();
             host.invalidateInductionCardCache();
+            host.vacuum.wake();
         });
         setField(F_UPGRADES, newUpgrades);
         this.ourUpgrades = newUpgrades;

@@ -6,6 +6,12 @@ public enum TeslaCoilStatus {
     WAITING_FE("waiting_fe"),
     WAITING_INPUTS("waiting_inputs"),
     WAITING_NETWORK("waiting_network"),
+    MATRIX("matrix"),
+    HIGH_VOLTAGE("high_voltage"),
+    FULL("full"),
+    TOO_EXPENSIVE("too_expensive"),
+    REFUND("refund"),
+    DELIVERY("delivery"),
     READY("ready"),
     REDSTONE_PAUSED("redstone_paused");
 

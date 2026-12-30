@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.client.crafting;
 
 import java.lang.reflect.Proxy;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,9 @@ import appeng.menu.ISubMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import appeng.menu.me.crafting.CraftingPlanSummary;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
+import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReport;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.ae2.crafting.ThunderboltCraftingPlanSummary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -64,7 +68,8 @@ public final class CraftingReportClientProbe {
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
-        if (!Boolean.getBoolean("ae2lt.craftReportProbe") || done) return;
+        boolean loopProbe = Boolean.getBoolean("ae2lt.loopReportProbe");
+        if (done || !(loopProbe || Boolean.getBoolean("ae2lt.craftReportProbe"))) return;
         var mc = Minecraft.getInstance();
         mc.options.pauseOnLostFocus = false;
         try {
@@ -87,6 +92,11 @@ public final class CraftingReportClientProbe {
             }
             if (++ticks > 6000) throw new AssertionError("client probe timeout");
             if (mc.player == null || mc.getSingleplayerServer() == null || ticks % 30 != 0) return;
+            if (loopProbe) {
+                loopReport(mc);
+                phase++;
+                return;
+            }
             if (serverFailure != null) throw new AssertionError("server checks", serverFailure);
             switch (phase) {
                 case 0 -> {
@@ -264,15 +274,63 @@ public final class CraftingReportClientProbe {
         }
     }
 
+    private static void loopReport(Minecraft mc) throws Exception {
+        if (phase == 0) {
+            mc.options.guiScale().set(2);
+            mc.getWindow().setWindowed(960, 720);
+            mc.resizeDisplay();
+            return;
+        }
+        if (phase == 1) {
+            AEConfig.instance().setTerminalStyle(TerminalStyle.MEDIUM);
+            menu = new UiMenu(mc.player.getInventory());
+            mc.player.containerMenu = menu;
+            report = new AE2LtCraftConfirmScreen(menu, mc.player.getInventory(), Component.empty(),
+                    StyleManager.loadStyleDoc("/screens/ae2lt_craft_confirm.json"));
+            mc.setScreen(report);
+        } else {
+            require(mc.screen == report, "report closed before capture");
+            capture(switch (phase) {
+                case 2 -> "loop-limit.png";
+                case 3 -> "ordinary-missing.png";
+                case 4 -> "loop-limit-preview.png";
+                default -> throw new AssertionError(phase);
+            });
+            if (phase == 4) {
+                done = true;
+                mc.stop();
+                return;
+            }
+        }
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var ore = AEItemKey.of(Items.IRON_ORE);
+        var used = new KeyCounter();
+        used.add(ore, 48);
+        var missing = new KeyCounter();
+        missing.add(ore, 16);
+        var plan = new CraftingPlan(new GenericStack(iron, 64), 435, true, false,
+                used, new KeyCounter(), missing, Map.of(treePattern(), 64L));
+        if (phase == 3) {
+            var amount = BigInteger.valueOf(5_000_000_000_000_000_000L);
+            var available = BigInteger.valueOf(48);
+            ExactPlanReports.attach(plan, new ExactPlanReport(amount.multiply(BigInteger.TWO), Map.of(
+                    iron, new ExactPlanReport.Amounts(BigInteger.ZERO, BigInteger.ZERO, amount),
+                    ore, new ExactPlanReport.Amounts(available, amount.subtract(available), BigInteger.ZERO)), true));
+        }
+        set(menu, "ae2lt$loopSearchLimit", phase != 2);
+        menu.setPlan(ThunderboltCraftingPlanSummary.fromPlan(plan));
+    }
+
     private static void serverChecks(ServerPlayer player) throws Exception {
         var iron = AEItemKey.of(Items.IRON_INGOT);
-        long[] live = {100}, observed = {0}, missing = {20}, availableAfterFailure = {80};
+        long[] live = {100}, observed = {0}, missing = {20}, extractable = {100};
         int[] reads = {0};
         MEStorage storage = new MEStorage() {
             public Component getDescription() { return Component.literal("probe"); }
             public void getAvailableStacks(KeyCounter out) { reads[0]++; out.set(iron, live[0]); }
             public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
-                return key.equals(iron) ? Math.min(amount, availableAfterFailure[0]) : 0;
+                require(mode == Actionable.SIMULATE, "snapshot must not extract materials");
+                return Math.min(amount, extractable[0]);
             }
         };
         var storageService = proxy(IStorageService.class, (name, args) -> switch (name) {
@@ -282,6 +340,7 @@ public final class CraftingReportClientProbe {
         });
         var plan = new CraftingPlan(new GenericStack(iron, 1), 435, false, false,
                 new KeyCounter(), new KeyCounter(), new KeyCounter(), Map.of());
+        boolean[] offline = {false};
         var service = proxy(ICraftingService.class, (name, args) -> switch (name) {
             case "beginCraftingCalculation" -> {
                 var requester = (ICraftingSimulationRequester) args[1];
@@ -289,7 +348,8 @@ public final class CraftingReportClientProbe {
                 observed[0] = snapshot.extract(iron, Long.MAX_VALUE, Actionable.SIMULATE);
                 yield CompletableFuture.completedFuture(plan);
             }
-            case "submitJob" -> CraftingSubmitResult.missingIngredient(new GenericStack(iron, missing[0]));
+            case "submitJob" -> offline[0] ? CraftingSubmitResult.CPU_OFFLINE
+                    : CraftingSubmitResult.missingIngredient(new GenericStack(iron, missing[0]));
             default -> null;
         });
         var grid = proxy(IGrid.class, (name, args) -> switch (name) {
@@ -305,6 +365,7 @@ public final class CraftingReportClientProbe {
         require(reads[0] == 1 && observed[0] == 100, "initial stock capture");
         set(serverMenu, "ae2lt$showReport", true);
         set(serverMenu, "result", plan);
+        extractable[0] = 80;
         serverMenu.startJob();
         serverMenu.startJob();
         live[0] = 500;
@@ -313,12 +374,49 @@ public final class CraftingReportClientProbe {
         set(serverMenu, "ae2lt$showReport", true);
         set(serverMenu, "result", plan);
         missing[0] = 5;
-        availableAfterFailure[0] = 75;
+        extractable[0] = 75;
         serverMenu.startJob();
         serverMenu.replan();
         require(reads[0] == 1 && observed[0] == 75, "second replan did not keep reduced snapshot");
+        extractable[0] = 500;
         serverMenu.planJob(iron, 1, CalculationStrategy.REPORT_MISSING_ITEMS);
         require(reads[0] == 2 && observed[0] == 500, "new request did not get fresh stock");
+        var seed = AEItemKey.of(Items.DIAMOND);
+        var output = AEItemKey.of(Items.PAPER);
+        var member = appeng.api.crafting.PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 1), new GenericStack(iron, 1)),
+                List.of(new GenericStack(seed, 1), new GenericStack(output, 1)));
+        var payload = new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload(
+                List.of(new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern(
+                        com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot.fromItemStack(
+                                member, player.serverLevel().registryAccess()), 1)),
+                List.of(new GenericStack(seed, 1)), List.of(new GenericStack(iron, 1)),
+                List.of(new GenericStack(output, 1)), 1, 1, true);
+        var item = (com.moakiee.ae2lt.item.ClosedLoopPatternItem)
+                com.moakiee.ae2lt.registry.ModItems.CLOSED_LOOP_PATTERN.get();
+        var macro = new com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails(
+                AEItemKey.of(item.createStack(payload, player.serverLevel().registryAccess())),
+                payload, player.serverLevel(), java.util.UUID.randomUUID());
+        var loop = com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan.wrapIfNeeded(
+                new CraftingPlan(new GenericStack(output, 1), 8, false, false,
+                        new KeyCounter(), new KeyCounter(), new KeyCounter(), Map.of(macro, 1L)));
+        set(serverMenu, "result", loop);
+        set(serverMenu, "selectedCpu", proxy(ICraftingCPU.class, (name, args) -> null));
+        offline[0] = true;
+        serverMenu.startJob();
+        require(((CraftingReportMenuState) serverMenu).ae2lt$getSubmitErrorText().equals(
+                Component.translatable("gui.ae2lt.crafting_error.unsupported_cpu")),
+                "server submission did not capture the unsupported loop CPU reason");
+        offline[0] = false;
+        set(serverMenu, "result", plan);
+        serverMenu.startJob();
+        require(((CraftingReportMenuState) serverMenu).ae2lt$getSubmitErrorText().getString().isEmpty(),
+                "retry retained a previous loop CPU error for an ordinary ingredient failure");
+    }
+
+    private static Component errorText(CraftErrorScreen screen) throws Exception {
+        var overrides = (Map<?, ?>) field(screen, "textOverrides").get(screen);
+        return ((appeng.client.gui.TextOverride) overrides.get("errorText")).getContent();
     }
 
     private static IPatternDetails treePattern() {

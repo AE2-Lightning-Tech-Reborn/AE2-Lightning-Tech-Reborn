@@ -5,6 +5,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
+import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuildSupport;
+
 import net.minecraft.core.BlockPos;
 
 public final class MatrixAutoBuildPlan {
@@ -68,21 +70,12 @@ public final class MatrixAutoBuildPlan {
             placements.add(new Placement(local, target));
         }
 
-        placements.sort(Comparator
-                .comparingInt((Placement placement) -> placement.localPos().getY())
-                .thenComparingInt(placement -> horizontalDistanceFromController(placement.localPos()))
-                .thenComparingInt(placement -> Math.abs(
-                        placement.localPos().getZ() - MatrixMultiblockTemplate.CONTROLLER_LOCAL.getZ()))
-                .thenComparingInt(placement -> placement.localPos().getX())
-                .thenComparingInt(placement -> placement.localPos().getZ()));
+        placements.sort(Comparator.comparing(
+                Placement::localPos,
+                MultiblockAutoBuildSupport.buildOrder(MatrixMultiblockTemplate.CONTROLLER_LOCAL)));
 
         int missingPatternStorages = hasPatternStorage || willPlacePatternStorage ? 0 : 1;
         return new MatrixAutoBuildPlan(placements, blocked, missingPatternStorages);
-    }
-
-    private static int horizontalDistanceFromController(BlockPos pos) {
-        return Math.abs(pos.getX() - MatrixMultiblockTemplate.CONTROLLER_LOCAL.getX())
-                + Math.abs(pos.getZ() - MatrixMultiblockTemplate.CONTROLLER_LOCAL.getZ());
     }
 
     public List<Placement> placements() {

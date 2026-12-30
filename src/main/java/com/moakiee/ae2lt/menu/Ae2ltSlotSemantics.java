@@ -21,6 +21,18 @@ public final class Ae2ltSlotSemantics {
     public static final SlotSemantic TIANSHU_OMNIVERSAL_MOLDS =
             SlotSemantics.register("AE2LT_TIANSHU_OMNIVERSAL_MOLDS", false);
 
+    // Overload Device Workbench
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_DEVICE =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_DEVICE", false);
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_CORE =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_CORE", false);
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_GRID =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_GRID", false);
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_MODULE =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_MODULE", false);
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_ARMOR =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_ARMOR", true);
+
     public static final SlotSemantic TIANSHU_SMITHING = SlotSemantics.register("AE2LT_TIANSHU_SMITHING", false);
     public static final SlotSemantic TIANSHU_ANVIL = SlotSemantics.register("AE2LT_TIANSHU_ANVIL", false);
     public static final SlotSemantic TIANSHU_STONECUTTING = SlotSemantics.register("AE2LT_TIANSHU_STONECUTTING", false);

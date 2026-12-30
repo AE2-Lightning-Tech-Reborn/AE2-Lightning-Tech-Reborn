@@ -4,25 +4,19 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 10
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:matter_warping_matrix_stable_main_core"
       },
-      "count": 8
+      "count": 4
     },
     {
       "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
-      },
-      "count": 8
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_essence"
-      },
-      "count": 256
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_alloy_ingot"
+        "item": "ae2:molecular_assembler"
       },
       "count": 256
     },
@@ -30,26 +24,20 @@
       "ingredient": {
         "item": "ae2lt:overload_machine_frame"
       },
-      "count": 256
-    },
-    {
-      "ingredient": {
-        "item": "ae2:molecular_assembler"
-      },
-      "count": 8192
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
-      },
       "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 4
     }
   ],
   "result": {
     "id": "ae2lt:matter_warping_matrix_quantum_main_core",
     "count": 1
   },
-  "totalEnergy": 96000000,
-  "lightningCost": 1024,
+  "totalEnergy": 64000000,
+  "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

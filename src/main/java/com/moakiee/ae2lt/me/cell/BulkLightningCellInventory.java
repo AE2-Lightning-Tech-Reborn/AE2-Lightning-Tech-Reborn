@@ -141,7 +141,14 @@ public final class BulkLightningCellInventory implements StorageCell {
         }
     }
 
+    private long revision;
+
+    public long listingRevision() {
+        return revision;
+    }
+
     private void markChanged() {
+        revision++;
         dirty = true;
         if (saveProvider != null) {
             saveProvider.saveChanges();

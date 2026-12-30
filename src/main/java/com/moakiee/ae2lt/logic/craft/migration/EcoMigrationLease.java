@@ -20,7 +20,7 @@ final class EcoMigrationLease implements AutoCloseable {
     static EcoMigrationLease acquire(Object grid, Object owner) {
         if (!ModList.get().isLoaded("neoecoae")) return new EcoMigrationLease(null, owner, null, null);
         try {
-            Class<?> type = Class.forName("cn.dancingsnow.neoecoae.grid.PatternMigrationCoordinator");
+            Class<?> type = coordinatorType();
             Object coordinator = type.getMethod("forGrid", Object.class).invoke(null, grid);
             Method release = type.getMethod("release", Object.class);
             Method isOwner = type.getMethod("isOwner", Object.class);
@@ -28,6 +28,14 @@ final class EcoMigrationLease implements AutoCloseable {
             return new EcoMigrationLease(coordinator, owner, release, isOwner);
         } catch (ReflectiveOperationException | LinkageError e) {
             throw new IllegalStateException("ECO migration lease API unavailable", e);
+        }
+    }
+
+    static Class<?> coordinatorType() throws ClassNotFoundException {
+        try {
+            return Class.forName("cn.dancingsnow.neoecoae.grid.pattern.PatternMigrationCoordinator");
+        } catch (ClassNotFoundException absent) {
+            return Class.forName("cn.dancingsnow.neoecoae.grid.PatternMigrationCoordinator");
         }
     }
 

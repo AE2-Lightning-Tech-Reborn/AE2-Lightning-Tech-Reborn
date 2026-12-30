@@ -11,13 +11,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.tags.FluidTags;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.ExplosionKnockbackEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import com.moakiee.ae2lt.AE2LightningTech;
@@ -34,6 +37,15 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockService;
 @EventBusSubscriber(modid = AE2LightningTech.MODID)
 public final class CelestweaveArmorUtilityHandler {
     private CelestweaveArmorUtilityHandler() {
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onExplosionKnockback(ExplosionKnockbackEvent event) {
+        if (event.getAffectedEntity() instanceof Player player
+                && PhaseFlightMovementGuard.blocksExternalForces(player)) {
+            // Vanilla uses this impulse for both the velocity change and the per-player explosion packet.
+            event.setKnockbackVelocity(Vec3.ZERO);
+        }
     }
 
     @SubscribeEvent

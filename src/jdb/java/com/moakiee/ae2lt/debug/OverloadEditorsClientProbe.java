@@ -12,7 +12,6 @@ import com.moakiee.ae2lt.item.OverloadPatternItem;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.ui.NativeUi;
-import com.moakiee.ae2lt.ui.machine.OverloadDeviceWorkbenchUi;
 import com.moakiee.ae2lt.ui.machine.OverloadPatternEncoderUi;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -219,64 +218,6 @@ public final class OverloadEditorsClientProbe {
             p.getInventory().setItem(9, armor);
             p.getInventory().setItem(10, new ItemStack(Items.STONE, 8));
         }));
-        add("open workbench", () -> server(mc, () -> NativeUi.open(player(mc), bench(mc))));
-        add("workbench invalid three slots", () -> {
-            require(mc.screen instanceof ModularUIContainerScreen && mc.player.containerMenu.slots.size() == 39,
-                    "Wrong workbench screen/slot count");
-            slot(mc, 4); slot(mc, 0); slot(mc, 1); slot(mc, 2);
-        });
-        add("workbench rejection server check", () -> server(mc, () -> {
-            var m = player(mc).containerMenu;
-            require(m.getSlot(0).getItem().isEmpty() && m.getSlot(1).getItem().isEmpty() && m.getSlot(2).getItem().isEmpty()
-                    && m.getCarried().is(Items.STONE) && m.getCarried().getCount() == 8, "Workbench accepted stone");
-        }));
-        add("workbench place device", () -> { slot(mc, 4); slot(mc, 3); slot(mc, 0); });
-        add("workbench device server check", () -> server(mc, () -> require(bench(mc).hasInstalledDevice(), "Device place failed")));
-        add("workbench filled", () -> {
-            require(OverloadDeviceWorkbenchUi.clientModules(ui(mc)).size() >= 6, "Module sync failed");
-            shot(mc, "workbench-filled-scale2");
-            previousOffset = offset(mc); wheel(mc, 100, 80, -1);
-        });
-        add("workbench wheel check", () -> {
-            require(offset(mc) == previousOffset + 1, "Workbench wheel did not advance one row");
-            wheel(mc, 100, 80, 1);
-        });
-        add("workbench drag to bottom", () -> drag(mc, 167, 68, 167, 142));
-        add("workbench drag observation", () -> {
-            int max = OverloadDeviceWorkbenchUi.clientModules(ui(mc)).size() - 5;
-            LOG.add("workbench drag offset=" + offset(mc) + " max=" + max);
-            if (!BEFORE) require(offset(mc) == max, "Mounted workbench thumb did not drag");
-            shot(mc, "workbench-scrolled-scale2");
-        });
-        add("workbench release and scroll back to first row", () -> {
-            int releasedOffset = offset(mc);
-            move(mc, 167, 62);
-            mc.screen.mouseDragged(left(mc) + 167, top(mc) + 62, 0, 0, -80);
-            require(offset(mc) == releasedOffset, "Workbench kept dragging after release");
-            while (offset(mc) > 0) wheel(mc, 100, 80, 1);
-        });
-        add("workbench uninstall from common first row", () -> {
-            previousModules = OverloadDeviceWorkbenchUi.clientModules(ui(mc))
-                    .stream().mapToInt(ItemStack::getCount).sum();
-            click(mc, 153, 68);
-            LOG.add("workbench remove hit=" + ui(mc).getLastHoveredElement());
-        });
-        add("workbench uninstall server check", () -> server(mc, () -> require(bench(mc).getModuleList(player(mc).registryAccess())
-                .stream().mapToInt(ItemStack::getCount).sum() == previousModules - 1, "Uninstall packet failed")));
-        add("workbench slot take", () -> slot(mc, 0));
-        add("workbench slot take check", () -> server(mc, () -> require(!bench(mc).hasInstalledDevice()
-                && player(mc).containerMenu.getCarried().is(ModItems.CELESTWEAVE_CORE.get()), "Device take failed")));
-        add("workbench put back and quick move out", () -> { slot(mc, 0); quick(mc, 0); });
-        add("workbench quick move out check", () -> server(mc, () -> require(!bench(mc).hasInstalledDevice(), "Device quick move out failed")));
-        add("workbench quick move in", () -> {
-            int index = mc.player.containerMenu.slots.stream().filter(s -> s.index >= 3 && s.getItem().is(ModItems.CELESTWEAVE_CORE.get()))
-                    .findFirst().orElseThrow().index;
-            quick(mc, index);
-        });
-        add("workbench quick move in check", () -> server(mc, () -> require(bench(mc).hasInstalledDevice(), "Device quick move in failed")));
-        scales(mc, "workbench");
-        add("close workbench", () -> { previousUI = ui(mc); mc.player.closeContainer(); });
-        add("workbench lifecycle", () -> require(previousUI.isRemoved(), "Workbench UI not removed"));
     }
 
     private static void scales(Minecraft mc, String name) {
@@ -301,9 +242,7 @@ public final class OverloadEditorsClientProbe {
     }
 
     private static int offset(Minecraft mc) {
-        return mc.player.containerMenu.slots.size() == 38
-                ? OverloadPatternEncoderUi.clientScrollOffset(ui(mc))
-                : OverloadDeviceWorkbenchUi.clientScrollOffset(ui(mc));
+        return OverloadPatternEncoderUi.clientScrollOffset(ui(mc));
     }
     private static int left(Minecraft mc) { return ((AbstractContainerScreen<?>) mc.screen).getGuiLeft(); }
     private static int top(Minecraft mc) { return ((AbstractContainerScreen<?>) mc.screen).getGuiTop(); }

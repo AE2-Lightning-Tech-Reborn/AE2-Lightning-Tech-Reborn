@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#c:storage_blocks/overload_alloy",
+    "#c:storage_blocks/firmament"
+  ]
+}

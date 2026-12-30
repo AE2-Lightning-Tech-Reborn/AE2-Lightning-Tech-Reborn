@@ -252,26 +252,26 @@ public final class MultiblockPreviewUI {
     }
 
     private UIElement buildToolbar() {
-        var toolbar = row().layout(l -> l.height(MultiblockPreviewControls.BUTTON_SIZE).gapAll(2));
+        var toolbar = row().layout(l -> l.height(LdlibMultiblockControls.BUTTON_SIZE).gapAll(2));
         toolbar.addChildren(
                 iconButton(
-                        () -> MultiblockPreviewControls.PixelIcon.RESET_VIEW,
+                        () -> LdlibMultiblockControls.PixelIcon.RESET_VIEW,
                         () -> false,
                         () -> true,
                         this::resetCamera,
                         () -> Component.translatable("jei.ae2lt.multiblock.tooltip.reset")),
                 iconButton(
                         () -> autoRotate
-                                ? MultiblockPreviewControls.PixelIcon.PAUSE
-                                : MultiblockPreviewControls.PixelIcon.PLAY,
+                                ? LdlibMultiblockControls.PixelIcon.PAUSE
+                                : LdlibMultiblockControls.PixelIcon.PLAY,
                         () -> autoRotate,
                         () -> true,
                         () -> autoRotate = !autoRotate,
                         () -> Component.translatable("jei.ae2lt.multiblock.tooltip.auto")),
                 iconButton(
                         () -> hideShell
-                                ? MultiblockPreviewControls.PixelIcon.SHELL_HIDDEN
-                                : MultiblockPreviewControls.PixelIcon.SHELL,
+                                ? LdlibMultiblockControls.PixelIcon.SHELL_HIDDEN
+                                : LdlibMultiblockControls.PixelIcon.SHELL,
                         () -> hideShell,
                         () -> true,
                         () -> hideShell = !hideShell,
@@ -287,19 +287,19 @@ public final class MultiblockPreviewUI {
 
         Supplier<Component> layerTooltip = () -> Component.translatable("jei.ae2lt.multiblock.tooltip.layer");
         var layerDown = iconButton(
-                () -> MultiblockPreviewControls.PixelIcon.MINUS,
+                () -> LdlibMultiblockControls.PixelIcon.MINUS,
                 () -> false,
                 () -> layer > 0,
                 () -> changeLayer(-1),
                 layerTooltip);
         layerDown.layout(l -> l.marginLeft(2));
         var layerIndicator = new UIElement().layout(l -> l.width(49).heightPercent(100))
-                .style(s -> s.background(IGuiTexture.group(MultiblockPreviewControls.insetFrame(),
+                .style(s -> s.background(IGuiTexture.group(LdlibMultiblockControls.insetFrame(),
                         centeredText(() -> Component.translatable("jei.ae2lt.multiblock.layer", layer + 1, recipe.sizeY()),
-                                4, () -> MultiblockPreviewControls.ICON_COLOR))));
+                                4, () -> LdlibMultiblockControls.ICON_COLOR))));
         withTooltip(layerIndicator, () -> List.of(layerTooltip.get()));
         var layerUp = iconButton(
-                () -> MultiblockPreviewControls.PixelIcon.PLUS,
+                () -> LdlibMultiblockControls.PixelIcon.PLUS,
                 () -> false,
                 () -> layer < recipe.sizeY() - 1,
                 () -> changeLayer(1),
@@ -843,7 +843,7 @@ public final class MultiblockPreviewUI {
     // ---- widgets ------------------------------------------------------------------------
 
     private UIElement iconButton(
-            Supplier<MultiblockPreviewControls.PixelIcon> icon,
+            Supplier<LdlibMultiblockControls.PixelIcon> icon,
             BooleanSupplier pressed,
             BooleanSupplier enabled,
             Runnable action,
@@ -859,12 +859,12 @@ public final class MultiblockPreviewUI {
                 }
             }
         }.noText();
-        button.layout(l -> l.width(MultiblockPreviewControls.BUTTON_SIZE).heightPercent(100)
+        button.layout(l -> l.width(LdlibMultiblockControls.BUTTON_SIZE).heightPercent(100)
                 .paddingAll(0).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
         BooleanSupplier flashing = () -> transientPressedTicks > 0 && transientPressedButton == button;
-        var face = MultiblockPreviewControls.iconButtonFrame(pressed, flashing, enabled, button::isHover);
+        var face = LdlibMultiblockControls.iconButtonFrame(pressed, flashing, enabled, button::isHover);
         button.buttonStyle(style -> style.baseTexture(face).hoverTexture(face).pressedTexture(face));
-        button.addChild(MultiblockPreviewControls.iconGlyph(icon, flashing, enabled, button::isHover));
+        button.addChild(LdlibMultiblockControls.iconGlyph(icon, flashing, enabled, button::isHover));
         button.setOnClick(event -> {
             transientPressedButton = button;
             transientPressedTicks = 2;
@@ -881,12 +881,12 @@ public final class MultiblockPreviewUI {
         tab.text.setDisplay(false);
         var caption = new UIElement().setAllowHitTest(false).layout(l -> l.widthPercent(100).heightPercent(100));
         caption.style(s -> s.background(centeredText(() -> text, 4,
-                () -> tab.isHover() ? MultiblockPreviewControls.HOVER_ICON_COLOR : MultiblockPreviewControls.ICON_COLOR)));
+                () -> tab.isHover() ? LdlibMultiblockControls.HOVER_ICON_COLOR : LdlibMultiblockControls.ICON_COLOR)));
         tab.addChild(caption);
         tab.tabStyle(style -> style
-                .baseTexture(MultiblockPreviewControls.tabFrame(false, () -> false))
-                .hoverTexture(MultiblockPreviewControls.tabFrame(false, () -> true))
-                .selectedTexture(MultiblockPreviewControls.tabFrame(true, tab::isHover)));
+                .baseTexture(LdlibMultiblockControls.tabFrame(false, () -> false))
+                .hoverTexture(LdlibMultiblockControls.tabFrame(false, () -> true))
+                .selectedTexture(LdlibMultiblockControls.tabFrame(true, tab::isHover)));
         return tab;
     }
 
@@ -1016,11 +1016,11 @@ public final class MultiblockPreviewUI {
             return Component.translatable(translationKey);
         }
 
-        MultiblockPreviewControls.PixelIcon icon() {
+        LdlibMultiblockControls.PixelIcon icon() {
             return switch (this) {
-                case FULL -> MultiblockPreviewControls.PixelIcon.LAYERS_FULL;
-                case UP_TO -> MultiblockPreviewControls.PixelIcon.LAYERS_UP_TO;
-                case SINGLE -> MultiblockPreviewControls.PixelIcon.LAYERS_SINGLE;
+                case FULL -> LdlibMultiblockControls.PixelIcon.LAYERS_FULL;
+                case UP_TO -> LdlibMultiblockControls.PixelIcon.LAYERS_UP_TO;
+                case SINGLE -> LdlibMultiblockControls.PixelIcon.LAYERS_SINGLE;
             };
         }
 

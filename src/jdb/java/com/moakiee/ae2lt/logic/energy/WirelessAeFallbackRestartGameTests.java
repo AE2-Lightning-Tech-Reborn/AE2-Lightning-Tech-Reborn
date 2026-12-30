@@ -24,7 +24,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class WirelessAeFallbackRestartGameTests {
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
     public static void convertedAeAndUnresolvedWithdrawalKeepTheirNodeAcrossRestart(GameTestHelper h) {
-        WirelessEnergySettings.runningNetworkFeFallback.set(true);
         String phase = System.getProperty("ae2lt.energy.aeRestartPhase", "");
         h.assertTrue(phase.equals("prepare") || phase.equals("verify"), "prepare/verify phase required");
         var level = h.getLevel(); var pos = new BlockPos(6400, 64, 6400);
@@ -49,6 +48,7 @@ public final class WirelessAeFallbackRestartGameTests {
             double rate = PowerUnit.FE.convertTo(PowerUnit.AE, 1);
             h.assertTrue(energy.isNetworkPowered() && node.isActive(), "persistent fixture not independently running");
             if (phase.equals("prepare")) {
+                h.assertTrue(c.isFeToAeEnabled(), "new controller fallback is not enabled");
                 h.assertTrue(balance.available() == 0 && balance.pendingFeWithdrawal() == 0, "prepare requires fresh fixture");
                 inventory.insert(AppFluxBridge.FE_KEY, 50000, Actionable.MODULATE, IActionSource.empty());
                 energy.extractProviderPower(Double.MAX_VALUE, Actionable.MODULATE);
@@ -57,8 +57,11 @@ public final class WirelessAeFallbackRestartGameTests {
                         "real FE payment did not leave fractional AE");
                 // Save exactly the production pre-withdrawal journal state. No receipt may be invented after restart.
                 balance.beginWithdrawal(17);
+                c.setFeToAeEnabled(false);
                 System.out.println("AE_FALLBACK_RESTART_PREPARE remainder=" + balance.saved() + " unresolved=17");
             } else {
+                h.assertTrue(!c.isFeToAeEnabled(), "disabled controller setting did not survive restart");
+                c.setFeToAeEnabled(true);
                 h.assertTrue(balance.pendingFeWithdrawal() == 17 && Math.abs(balance.available() - rate * .75) < 1e-10,
                         "node claim lost converted AE or unresolved journal");
                 long before = inventory.extract(AppFluxBridge.FE_KEY, Long.MAX_VALUE, Actionable.SIMULATE, IActionSource.empty());

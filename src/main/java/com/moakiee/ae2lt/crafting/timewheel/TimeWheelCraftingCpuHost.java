@@ -27,6 +27,11 @@ public interface TimeWheelCraftingCpuHost {
 
     void markCpuDirty();
 
+    /** Settle remaining work from CPU-owned inputs once all dispatched outputs have returned. */
+    default boolean isInstantCraftingEnabled() {
+        return false;
+    }
+
     /** Extracts reusable seeds from host-owned storage before ME-network extraction. */
     default long extractReusableSeed(AEKey key, long amount, Actionable mode) {
         return 0L;

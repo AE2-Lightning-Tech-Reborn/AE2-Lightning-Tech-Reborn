@@ -1,0 +1,39 @@
+// ./gradlew -I scripts/gui-background-client-test.init.gradle -PguiProbeSeed=<test world>/level.dat runClient
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/GuiBackgroundClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+        def scale = providers.gradleProperty('guiProbeScale').getOrElse('2').toInteger()
+        def directory = layout.buildDirectory.dir("gui-background-client/scale-${scale}").get().asFile
+        def report = new File(directory, 'result.txt')
+        neoForge.runs.client {
+            gameDirectory = directory
+            logLevel = org.slf4j.event.Level.INFO
+            systemProperty 'ae2lt.guiBackgroundProbe', 'true'
+            systemProperty 'ae2lt.guiBackgroundReport', report.absolutePath
+            programArguments.addAll '--username', 'GuiQA', '--quickPlaySingleplayer', 'GuiQA',
+                    '--width', '1200', '--height', '900'
+        }
+        def seed = project.file(providers.gradleProperty('guiProbeSeed').getOrElse('build/pattern-storage-gametest/world/level.dat'))
+        def prepare = tasks.register('prepareGuiBackgroundProbeWorld') {
+            doLast {
+                if (!seed.isFile()) throw new GradleException('Provide -PguiProbeSeed=<test world>/level.dat')
+                def target = new File(directory, 'saves/GuiQA/level.dat')
+                target.parentFile.mkdirs()
+                if (!target.exists()) java.nio.file.Files.copy(seed.toPath(), target.toPath())
+                new File(directory, 'options.txt').text = "onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\nlang:zh_cn\nguiScale:${scale}\n"
+                report.text = 'RUNNING'
+            }
+        }
+        tasks.named('runClient').configure {
+            dependsOn prepare
+            doLast {
+                if (!report.isFile() || !report.text.startsWith('PASS:')) {
+                    throw new GradleException("GUI probe failed, inspect ${report}")
+                }
+            }
+        }
+    }
+}

@@ -33,7 +33,7 @@ import appeng.util.ConfigInventory;
  * </ul>
  * The interface filters incoming resources; the IO Port filters both transfer directions.
  */
-public class OverloadedFilterComponentItem extends Item implements ICellWorkbenchItem {
+public class OverloadedFilterComponentItem extends Item implements ICellWorkbenchItem, ImportFilter {
 
     private static final int CONFIG_SLOTS = 63;
     private static final int UPGRADE_SLOTS = 2;
@@ -71,6 +71,19 @@ public class OverloadedFilterComponentItem extends Item implements ICellWorkbenc
 
     /** Snapshot of the configured rules, matching the interface's empty/fuzzy/inverted semantics. */
     public Predicate<AEKey> createMatcher(ItemStack stack) {
+        return rules(stack).matcher();
+    }
+
+    public record Rules(Set<AEKey> whitelist, boolean fuzzy, Predicate<AEKey> matcher) {
+        public static final Rules INVALID = new Rules(Set.of(), false, key -> false);
+        public static final Rules ALL = new Rules(Set.of(), false, key -> true);
+    }
+
+    @Override public Rules compile(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        return rules(stack);
+    }
+
+    public Rules rules(ItemStack stack) {
         var config = getConfigInventory(stack);
         var configured = new HashSet<AEKey>();
         for (int i = 0; i < config.size(); i++) {
@@ -80,7 +93,9 @@ public class OverloadedFilterComponentItem extends Item implements ICellWorkbenc
         var upgrades = getUpgrades(stack);
         var fuzzy = upgrades.isInstalled(AEItems.FUZZY_CARD) ? getFuzzyMode(stack) : null;
         boolean inverted = upgrades.isInstalled(AEItems.INVERTER_CARD);
-        return createMatcher(configured, fuzzy, inverted);
+        if (configured.isEmpty()) return Rules.ALL;
+        var keys = Set.copyOf(configured);
+        return new Rules(inverted ? Set.of() : keys, fuzzy != null, createMatcher(keys, fuzzy, inverted));
     }
 
     /**

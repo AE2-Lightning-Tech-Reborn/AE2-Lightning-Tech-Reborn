@@ -37,7 +37,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class MachineOutputConfigClientProbe {
     private static final BlockPos POS = new BlockPos(0, -60, 0);
-    private static final String[] NAMES = {"catalyzer", "pigmee-catalyzer", "overload-factory"};
+    private static final String[] NAMES = {"catalyzer", "overload-factory"};
     private static final RelativeSide[] SIDES = {
             RelativeSide.FRONT, RelativeSide.BACK, RelativeSide.TOP,
             RelativeSide.RIGHT, RelativeSide.BOTTOM, RelativeSide.LEFT
@@ -92,8 +92,8 @@ public final class MachineOutputConfigClientProbe {
     }
 
     private static void tickMachine(Minecraft mc) {
-        boolean factory = machine == 2;
-        boolean pigmee = machine == 1;
+        boolean factory = machine == 1;
+        boolean pigmee = false;
         int startingFluid = factory ? 255_000 : 0;
         int width = mc.getWindow().getGuiScaledWidth();
         int height = mc.getWindow().getGuiScaledHeight();
@@ -108,11 +108,9 @@ public final class MachineOutputConfigClientProbe {
                 var player = player(mc);
                 var level = player.serverLevel();
                 player.teleportTo(.5, -60, 2.5);
-                var block = switch (machine) {
-                    case 0 -> ModBlocks.CRYSTAL_CATALYZER.get();
-                    case 1 -> ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get();
-                    default -> ModBlocks.OVERLOAD_PROCESSING_FACTORY.get();
-                };
+                var block = factory
+                        ? ModBlocks.OVERLOAD_PROCESSING_FACTORY.get()
+                        : ModBlocks.CRYSTAL_CATALYZER.get();
                 level.setBlockAndUpdate(POS, block.defaultBlockState());
                 player.getInventory().clearContent();
                 player.getInventory().selected = 0;

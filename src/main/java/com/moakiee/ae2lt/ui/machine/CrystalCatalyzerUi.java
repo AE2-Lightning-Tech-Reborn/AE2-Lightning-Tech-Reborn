@@ -14,7 +14,6 @@ import com.moakiee.ae2lt.client.ldlib.LdlibMachineButtons;
 import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
 import com.moakiee.ae2lt.client.ldlib.MachineGauges;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
-import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerLogic;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 import com.moakiee.ae2lt.menu.Ae2ltSlotBackgrounds;
 import com.moakiee.ae2lt.ui.InternalInventoryHandler;
@@ -38,13 +37,12 @@ public final class CrystalCatalyzerUi {
     }
 
     public static ModularUI create(CrystalCatalyzerBlockEntity host, Player player) {
-        boolean pigmee = host.isPigmeeVariant();
+        boolean energyFree = host.getCatalyzerSettings().energyFree();
         var ui = new MachineUiBuilder(player, 176, 190)
                 .outlinedSlotHover()
                 .style("/screens/crystal_catalyzer.json")
                 .background(ATLAS, 0, 0)
-                .textOverride("dialog_title", () -> Component.translatable(pigmee
-                        ? "block.ae2lt.pigmee_crystal_catalyzer" : "block.ae2lt.crystal_catalyzer"));
+                .textOverride("dialog_title", () -> host.getBlockState().getBlock().getName());
         ui.guide(host);
 
         var stored = ui.syncLong(() -> host.getEnergyStorage().getStoredEnergyLong());
@@ -55,13 +53,14 @@ public final class CrystalCatalyzerUi {
         var highVoltage = ui.syncLong(host::getAvailableHighVoltage);
         var extremeHighVoltage = ui.syncLong(host::getAvailableExtremeHighVoltage);
         var processingTicks = ui.syncInt(host::getProcessingTicksSpent);
+        var minimumTicks = ui.syncInt(host::getMinimumProcessTicks);
         var redstoneMode = ui.syncInt(() -> host.getRedstoneControl().getMode().ordinal());
         var redstoneCard = ui.syncBoolean(() -> host.getRedstoneControl().hasCard());
         var redstonePaused = ui.syncBoolean(() -> !host.getRedstoneControl().isEnabled());
         var fluid = NativeFluidTank.synced(ui, host::getFluid);
 
-        // The Pigmee variant draws covers over the energy bar and the matrix slot.
-        if (pigmee) {
+        // Energy-free variants draw covers over the energy bar and the matrix slot.
+        if (energyFree) {
             ui.decoration(ATLAS, 150, 28, 10, 22, 138, 28);
             ui.decoration(ATLAS, 150, 28, 24, 33, 80, 40);
         }
@@ -69,7 +68,7 @@ public final class CrystalCatalyzerUi {
         // Same creation order as the AE2 menu: catalyst, matrix, output, upgrades, then the player's slots.
         var inventory = host.getInventory();
         ui.machineStackSlot("AE2LT_CRYSTAL_CATALYZER_CATALYST", inventory, CrystalCatalyzerInventory.SLOT_CATALYST, null);
-        if (!pigmee) {
+        if (!energyFree) {
             ui.machineStackSlot("AE2LT_CRYSTAL_CATALYZER_MATRIX", inventory, CrystalCatalyzerInventory.SLOT_MATRIX,
                     Ae2ltSlotBackgrounds.LIGHTNING_COLLAPSE_MATRIX).slotStyle(style -> style.quickMovePriority(1));
         }
@@ -91,7 +90,7 @@ public final class CrystalCatalyzerUi {
                 () -> List.of(ButtonToolTips.RedstoneMode.text(),
                         LdlibMachineButtons.redstoneDescription(redstone(redstoneMode.get())).text()),
                 redstoneCard::get);
-        NativeMachineButtons.frequency(ui, player, host, () -> !pigmee);
+        NativeMachineButtons.frequency(ui, player, host, () -> !energyFree);
         var autoExport = NativeMachineButtons.autoExport(ui, "ae2lt.gui.crystal_catalyzer.auto_export",
                 host::isAutoExportEnabled, () -> host.setAutoExportEnabled(!host.isAutoExportEnabled()));
         NativeMachineButtons.configureOutput(ui,
@@ -113,7 +112,7 @@ public final class CrystalCatalyzerUi {
                         Component.translatable(dust(mode.get())
                                 ? "ae2lt.gui.crystal_catalyzer.mode.tooltip.dust"
                                 : "ae2lt.gui.crystal_catalyzer.mode.tooltip.crystal")),
-                () -> !pigmee);
+                () -> !energyFree);
 
         ui.outputPage(new NativeOutputPage.Config(host, host::getAllowedOutputs, host::updateOutputSides,
                 "/screens/crystal_catalyzer_output_config.json", OUTPUT_BACKGROUND,
@@ -129,21 +128,21 @@ public final class CrystalCatalyzerUi {
 
         ui.gauge("energyBar", images -> MachineGauges.energyBar(images.apply("energyBar"), stored::get,
                 () -> (long) CrystalCatalyzerBlockEntity.ENERGY_CAPACITY,
-                "ae2lt.gui.crystal_catalyzer.energy.tooltip", () -> !pigmee));
+                "ae2lt.gui.crystal_catalyzer.energy.tooltip", () -> !energyFree));
         ui.gauge("processArea", images -> MachineGauges.horizontalProgress(images.apply("processOverlay"),
-                () -> progress(pigmee, processingTicks.get(), consumed.get(), total.get()), false));
-        ui.gauge("lightningStatus", images -> MachineGauges.statusIcon(() -> pigmee
+                () -> progress(energyFree, processingTicks.get(), minimumTicks.get(), consumed.get(), total.get()), false));
+        ui.gauge("lightningStatus", images -> MachineGauges.statusIcon(() -> energyFree
                 ? List.of(
                         LightningStatusLines.title(),
                         LightningStatusLines.status(working.get()),
-                        LightningStatusLines.progress(progress(true, processingTicks.get(), consumed.get(), total.get())))
+                        LightningStatusLines.progress(progress(true, processingTicks.get(), minimumTicks.get(), consumed.get(), total.get())))
                 : List.of(
                         LightningStatusLines.title(),
                         redstonePaused.get()
                                 ? Component.translatable("ae2lt.gui.status.label",
                                         Component.translatable("ae2lt.gui.status.redstone_paused"))
                                 : LightningStatusLines.status(working.get()),
-                        LightningStatusLines.progress(progress(false, processingTicks.get(), consumed.get(), total.get())),
+                        LightningStatusLines.progress(progress(false, processingTicks.get(), minimumTicks.get(), consumed.get(), total.get())),
                         LightningStatusLines.energy(stored.get(), CrystalCatalyzerBlockEntity.ENERGY_CAPACITY),
                         LightningStatusLines.highVoltage(highVoltage.get()),
                         LightningStatusLines.extremeHighVoltage(extremeHighVoltage.get()))));
@@ -161,10 +160,11 @@ public final class CrystalCatalyzerUi {
         return modes[Math.max(0, Math.min(ordinal, modes.length - 1))];
     }
 
-    private static double progress(boolean pigmee, int ticks, long consumed, long total) {
-        if (pigmee) {
-            return Math.min(1.0D, (double) ticks / (double) CrystalCatalyzerLogic.PIGMEE_PROCESS_TICKS);
+    private static double progress(boolean energyFree, int ticks, int minTicks, long consumed, long total) {
+        double timeProgress = Math.min(1.0D, (double) ticks / Math.max(1, minTicks));
+        if (energyFree) {
+            return timeProgress;
         }
-        return total <= 0L ? 0.0D : Math.min(1.0D, (double) consumed / (double) total);
+        return total <= 0L ? 0.0D : Math.min(timeProgress, (double) consumed / (double) total);
     }
 }

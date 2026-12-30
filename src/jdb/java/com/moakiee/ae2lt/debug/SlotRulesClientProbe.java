@@ -42,15 +42,14 @@ public final class SlotRulesClientProbe {
     private static final BlockPos POS = new BlockPos(0, -60, 0);
     private static final String[] NAMES = {"tesla_coil", "atmospheric_ionizer", "lightning_collector",
             "lightning_assembly_chamber", "lightning_simulation_chamber", "mining_factory", "crystal_catalyzer",
-            "pigmee_crystal_catalyzer", "overload_processing_factory", "overloaded_io_port",
-            "pigmee_molecular_assembler", "overloaded_interface"};
+            "overload_processing_factory", "overloaded_io_port", "overloaded_interface"};
     private static final List<Supplier<Block>> MACHINES = List.of(
             () -> ModBlocks.TESLA_COIL.get(), () -> ModBlocks.ATMOSPHERIC_IONIZER.get(),
             () -> ModBlocks.LIGHTNING_COLLECTOR.get(), () -> ModBlocks.LIGHTNING_ASSEMBLY_CHAMBER.get(),
             () -> ModBlocks.LIGHTNING_SIMULATION_CHAMBER.get(), () -> ModBlocks.MINING_FACTORY.get(),
-            () -> ModBlocks.CRYSTAL_CATALYZER.get(), () -> ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get(),
+            () -> ModBlocks.CRYSTAL_CATALYZER.get(),
             () -> ModBlocks.OVERLOAD_PROCESSING_FACTORY.get(), () -> ModBlocks.OVERLOADED_IO_PORT.get(),
-            () -> ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get(), () -> ModBlocks.OVERLOADED_INTERFACE.get());
+            () -> ModBlocks.OVERLOADED_INTERFACE.get());
     private static boolean started, done;
     private static int ticks, step, machine, waited;
     private static volatile Throwable serverFailure;

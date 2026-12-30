@@ -1,18 +1,13 @@
 package com.moakiee.ae2lt.event;
 
-record FrequencyCardAutoConnectTarget(FrequencyCardAutoConnectTarget.GridPos pos, String sideName) {
-    static FrequencyCardAutoConnectTarget fromPartPlacement(
-            GridPos clickedPos,
-            String clickedSideName,
-            GridPos placementPos,
-            String placementSideName) {
-        return new FrequencyCardAutoConnectTarget(placementPos, placementSideName);
-    }
+import appeng.parts.PartPlacement;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
-    static String placedPartStorageSideName(String placementSideName, boolean cablePart) {
-        return cablePart ? "" : placementSideName;
-    }
-
-    record GridPos(int x, int y, int z) {
+record FrequencyCardAutoConnectTarget(BlockPos pos, Direction side, String storageSideName) {
+    static FrequencyCardAutoConnectTarget fromPartPlacement(PartPlacement.Placement placement, boolean cable) {
+        // A cable occupies the centre slot even when placed against a face.
+        return new FrequencyCardAutoConnectTarget(placement.pos(), placement.side(),
+                cable ? "" : placement.side().getName());
     }
 }

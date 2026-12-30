@@ -1,12 +1,12 @@
 package com.moakiee.ae2lt.mixin.client;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.Minecraft;
@@ -53,45 +53,53 @@ public abstract class LocalPlayerPhaseMovementMixin implements PhaseFlightPlayer
                 vanillaFlying);
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "FIELD",
                     target = "Lnet/minecraft/world/entity/player/Abilities;flying:Z",
                     opcode = Opcodes.PUTFIELD,
                     ordinal = 0))
-    private void ae2lt$rejectAlwaysFlyingOverride(Abilities abilities, boolean requestedFlying) {
+    private void ae2lt$rejectAlwaysFlyingOverride(
+            Abilities abilities,
+            boolean requestedFlying,
+            Operation<Void> original) {
         LocalPlayer player = (LocalPlayer) (Object) this;
-        abilities.flying = PhaseFlightPlayerState.isFlightLocked(player)
-                ? PhaseFlightPlayerState.isFlying(player)
-                : requestedFlying;
+        original.call(
+                abilities,
+                PhaseFlightPlayerState.isFlightLocked(player)
+                        ? PhaseFlightPlayerState.isFlying(player)
+                        : requestedFlying);
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;onUpdateAbilities()V",
                     ordinal = 0))
-    private void ae2lt$syncAlwaysFlyingUnlessLocked(LocalPlayer player) {
+    private void ae2lt$syncAlwaysFlyingUnlessLocked(LocalPlayer player, Operation<Void> original) {
         if (!PhaseFlightPlayerState.isFlightLocked(player)) {
-            player.onUpdateAbilities();
+            original.call(player);
         }
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "FIELD",
                     target = "Lnet/minecraft/world/entity/player/Abilities;flying:Z",
                     opcode = Opcodes.PUTFIELD,
                     ordinal = 1))
-    private void ae2lt$applyPhaseFlightInput(Abilities abilities, boolean requestedFlying) {
+    private void ae2lt$applyPhaseFlightInput(
+            Abilities abilities,
+            boolean requestedFlying,
+            Operation<Void> original) {
         LocalPlayer player = (LocalPlayer) (Object) this;
         if (!ae2lt$isLocalClientPlayer()
                 || !CelestweaveArmorState.isAnyClientFlightControlActive()
                 && !PhaseFlightPlayerState.isFlightLocked(player)) {
-            abilities.flying = requestedFlying;
+            original.call(abilities, requestedFlying);
             return;
         }
         PhaseFlightPlayerState.activate(player);
@@ -110,58 +118,60 @@ public abstract class LocalPlayerPhaseMovementMixin implements PhaseFlightPlayer
                 requestedFlying));
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;onUpdateAbilities()V",
                     ordinal = 1))
-    private void ae2lt$useSinglePhaseFlightInputPath(LocalPlayer player) {
+    private void ae2lt$useSinglePhaseFlightInputPath(LocalPlayer player, Operation<Void> original) {
         if (!ae2lt$isLocalClientPlayer()
                 || !CelestweaveArmorState.isAnyClientFlightControlActive()
                 && !PhaseFlightPlayerState.isFlightLocked(player)) {
-            player.onUpdateAbilities();
+            original.call(player);
         }
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "FIELD",
                     target = "Lnet/minecraft/world/entity/player/Abilities;flying:Z",
                     opcode = Opcodes.PUTFIELD,
                     ordinal = 2))
-    private void ae2lt$preserveLockedFlightOnLanding(Abilities abilities, boolean requestedFlying) {
+    private void ae2lt$preserveLockedFlightOnLanding(
+            Abilities abilities,
+            boolean requestedFlying,
+            Operation<Void> original) {
         LocalPlayer player = (LocalPlayer) (Object) this;
-        if (PhaseFlightControlRules.preserveFlightOnLanding(
+        boolean effectiveFlying = PhaseFlightControlRules.preserveFlightOnLanding(
                 PhaseFlightPlayerState.isFlightLocked(player),
                 PhaseFlightMovementGuard.isPhaseModeEnabled(player),
-                PhaseFlightPlayerState.isFlying(player))) {
-            abilities.flying = PhaseFlightPlayerState.isFlying(player);
-        } else {
-            abilities.flying = requestedFlying;
-        }
+                PhaseFlightPlayerState.isFlying(player))
+                ? PhaseFlightPlayerState.isFlying(player)
+                : requestedFlying;
+        original.call(abilities, effectiveFlying);
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;onUpdateAbilities()V",
                     ordinal = 2))
-    private void ae2lt$syncLandingExitUnlessLocked(LocalPlayer player) {
+    private void ae2lt$syncLandingExitUnlessLocked(LocalPlayer player, Operation<Void> original) {
         if (!PhaseFlightControlRules.preserveFlightOnLanding(
                 PhaseFlightPlayerState.isFlightLocked(player),
                 PhaseFlightMovementGuard.isPhaseModeEnabled(player),
                 PhaseFlightPlayerState.isFlying(player))) {
-            player.onUpdateAbilities();
+            original.call(player);
         }
     }
 
-    @Inject(method = "isCrouching", at = @At("HEAD"), cancellable = true)
-    private void ae2lt$exposePhaseFlightCrouchChord(CallbackInfoReturnable<Boolean> cir) {
-        if (!ae2lt$isLocalClientPlayer()) {
-            return;
+    @ModifyReturnValue(method = "isCrouching", at = @At("RETURN"))
+    private boolean ae2lt$exposePhaseFlightCrouchChord(boolean original) {
+        if (original || !ae2lt$isLocalClientPlayer()) {
+            return original;
         }
         LocalPlayer player = (LocalPlayer) (Object) this;
         boolean crouchChord = PhaseFlightControlRules.isCrouchChord(
@@ -174,19 +184,20 @@ public abstract class LocalPlayerPhaseMovementMixin implements PhaseFlightPlayer
                 PhaseFlightPlayerState.isFlying(player),
                 player.onGround(),
                 player.isShiftKeyDown());
-        if (crouchChord || groundCrouch) {
-            cir.setReturnValue(true);
-        }
+        return crouchChord || groundCrouch;
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "aiStep",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-    private void ae2lt$authorizeVerticalFlightInput(LocalPlayer player, Vec3 movement) {
+    private void ae2lt$authorizeVerticalFlightInput(
+            LocalPlayer player,
+            Vec3 movement,
+            Operation<Void> original) {
         PhaseFlightMovementGuard.runAsSelfMovement(
                 player,
-                () -> player.setDeltaMovement(movement));
+                () -> original.call(player, movement));
     }
 }

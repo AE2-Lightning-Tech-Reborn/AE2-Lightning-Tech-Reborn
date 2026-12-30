@@ -1,10 +1,8 @@
 package com.moakiee.ae2lt.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -19,21 +17,22 @@ import com.moakiee.ae2lt.celestweave.CelestweaveArmorDamageHandler;
 
 @Mixin(value = LivingEntity.class, priority = 900)
 public abstract class LivingEntityShieldHitFeedbackMixin {
-    @Shadow
-    protected abstract void playHurtSound(DamageSource source);
-
-    @Redirect(
+    @WrapOperation(
             method = "hurt",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/world/level/Level;broadcastDamageEvent(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;)V"),
             require = 0)
-    private void ae2lt$skipShieldDamageEvent(Level level, Entity entity, DamageSource source) {
+    private void ae2lt$skipShieldDamageEvent(
+            Level level,
+            Entity entity,
+            DamageSource source,
+            Operation<Void> original) {
         if (entity instanceof LivingEntity living
                 && CelestweaveArmorDamageHandler.shouldSuppressShieldHitFeedback(living)) {
             return;
         }
-        level.broadcastDamageEvent(entity, source);
+        original.call(level, entity, source);
     }
 
     @WrapOperation(
@@ -64,17 +63,20 @@ public abstract class LivingEntityShieldHitFeedbackMixin {
         original.call(entity, x, z);
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "hurt",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/world/entity/LivingEntity;playHurtSound(Lnet/minecraft/world/damagesource/DamageSource;)V"),
             require = 0)
-    private void ae2lt$skipShieldHurtSound(LivingEntity entity, DamageSource source) {
+    private void ae2lt$skipShieldHurtSound(
+            LivingEntity entity,
+            DamageSource source,
+            Operation<Void> original) {
         if (CelestweaveArmorDamageHandler.shouldSuppressShieldHitFeedback(entity)) {
             return;
         }
-        playHurtSound(source);
+        original.call(entity, source);
     }
 
     @Inject(method = "hurt", at = @At("RETURN"))

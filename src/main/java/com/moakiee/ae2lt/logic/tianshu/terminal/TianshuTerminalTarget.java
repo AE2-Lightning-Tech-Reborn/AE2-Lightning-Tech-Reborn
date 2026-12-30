@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.logic.tianshu.terminal;
 
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -16,7 +15,7 @@ public record TianshuTerminalTarget(
         controllerPos = controllerPos.immutable();
     }
 
-    public static TianshuTerminalTarget from(TianshuSupercomputerPortBlockEntity port) {
+    public static TianshuTerminalTarget from(TianshuTerminalEndpoint port) {
         if (port == null || port.getLevel() == null || port.getControllerPos() == null) {
             throw new IllegalArgumentException("Cannot capture an unbound Tianshu port");
         }
@@ -24,7 +23,7 @@ public record TianshuTerminalTarget(
                 port.getTianshuId(), port.getLevel().dimension(), port.getControllerPos());
     }
 
-    public boolean matches(TianshuSupercomputerPortBlockEntity port) {
+    public boolean matches(TianshuTerminalEndpoint port) {
         return port != null
                 && port.getLevel() != null
                 && machineId.equals(port.getTianshuId())

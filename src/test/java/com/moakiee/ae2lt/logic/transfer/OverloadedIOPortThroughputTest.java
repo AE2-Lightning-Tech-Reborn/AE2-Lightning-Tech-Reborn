@@ -16,6 +16,7 @@ class OverloadedIOPortThroughputTest {
         int[] expectedAttempts = {4, 6, 8, 10, 12, 14, 16, 16, 16};
         for (int matrices = 0; matrices < expected.length; matrices++) {
             assertEquals(expected[matrices], OverloadedIOPortThroughput.operationCap(matrices));
+            assertEquals(64 * expectedAttempts[matrices], OverloadedIOPortThroughput.scanLimit(matrices));
             assertEquals(expectedAttempts[matrices], OverloadedIOPortThroughput.attemptLimit(matrices));
         }
         assertEquals(8, OverloadedIOPortThroughput.MAX_MATRICES);

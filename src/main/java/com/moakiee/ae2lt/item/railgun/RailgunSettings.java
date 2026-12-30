@@ -6,6 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -17,7 +18,27 @@ public record RailgunSettings(
         RailgunExecutionMode executionMode,
         boolean chargedSplash,
         boolean chainDamage,
-        boolean ehvBeamEnabled) {
+        boolean ehvBeamEnabled,
+        MagnetMode magnetMode) {
+
+    public enum MagnetMode implements StringRepresentable {
+        NETWORK, INVENTORY, OFF;
+
+        static final Codec<MagnetMode> CODEC = StringRepresentable.fromEnum(MagnetMode::values);
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        public MagnetMode next() {
+            return switch (this) {
+                case NETWORK -> INVENTORY;
+                case INVENTORY -> OFF;
+                case OFF -> NETWORK;
+            };
+        }
+    }
 
     public static final RailgunSettings DEFAULT = new RailgunSettings(
             false, false, true, RailgunExecutionMode.NORMAL, true, true, false);
@@ -31,7 +52,8 @@ public record RailgunSettings(
             Codec.BOOL.optionalFieldOf("charged_splash", true)
                     .forGetter(RailgunSettings::chargedSplash),
             Codec.BOOL.optionalFieldOf("chain_damage", true).forGetter(RailgunSettings::chainDamage),
-            Codec.BOOL.optionalFieldOf("ehv_beam", false).forGetter(RailgunSettings::ehvBeamEnabled))
+            Codec.BOOL.optionalFieldOf("ehv_beam", false).forGetter(RailgunSettings::ehvBeamEnabled),
+            MagnetMode.CODEC.optionalFieldOf("magnet", MagnetMode.NETWORK).forGetter(RailgunSettings::magnetMode))
             .apply(b, RailgunSettings::new));
 
     private static final Codec<LegacySettings> LEGACY_CODEC = RecordCodecBuilder.create(b -> b.group(
@@ -61,10 +83,16 @@ public record RailgunSettings(
                 buffer.writeBoolean(settings.chargedSplash());
                 buffer.writeBoolean(settings.chainDamage());
                 buffer.writeBoolean(settings.ehvBeamEnabled());
+                buffer.writeEnum(settings.magnetMode());
             },
             buffer -> new RailgunSettings(buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean(),
                     RailgunExecutionMode.STREAM_CODEC.decode(buffer), buffer.readBoolean(),
-                    buffer.readBoolean(), buffer.readBoolean()));
+                    buffer.readBoolean(), buffer.readBoolean(), buffer.readEnum(MagnetMode.class)));
+
+    public RailgunSettings(boolean terrain, boolean pvp, boolean sound, RailgunExecutionMode mode,
+                           boolean splash, boolean chain, boolean beam) {
+        this(terrain, pvp, sound, mode, splash, chain, beam, MagnetMode.NETWORK);
+    }
 
     public RailgunSettings(boolean terrain, boolean pvp, boolean sound, RailgunExecutionMode mode,
                            boolean splash, boolean chain) {
@@ -97,19 +125,19 @@ public record RailgunSettings(
     public RailgunSettings withTerrain(boolean v) {
         return new RailgunSettings(
                 v, this.pvp, this.soundEnabled, this.executionMode, this.chargedSplash,
-                this.chainDamage, this.ehvBeamEnabled);
+                this.chainDamage, this.ehvBeamEnabled, magnetMode);
     }
 
     public RailgunSettings withPvp(boolean v) {
         return new RailgunSettings(
                 this.terrainDestruction, v, this.soundEnabled, this.executionMode,
-                this.chargedSplash, this.chainDamage, this.ehvBeamEnabled);
+                this.chargedSplash, this.chainDamage, this.ehvBeamEnabled, magnetMode);
     }
 
     public RailgunSettings withSound(boolean v) {
         return new RailgunSettings(
                 this.terrainDestruction, this.pvp, v, this.executionMode, this.chargedSplash,
-                this.chainDamage, this.ehvBeamEnabled);
+                this.chainDamage, this.ehvBeamEnabled, magnetMode);
     }
 
     /** Legacy adapter retained for source compatibility. */
@@ -125,24 +153,29 @@ public record RailgunSettings(
     public RailgunSettings withExecutionMode(RailgunExecutionMode mode) {
         return new RailgunSettings(
                 this.terrainDestruction, this.pvp, this.soundEnabled, mode, this.chargedSplash,
-                this.chainDamage, this.ehvBeamEnabled);
+                this.chainDamage, this.ehvBeamEnabled, magnetMode);
     }
 
     public RailgunSettings withChargedSplash(boolean v) {
         return new RailgunSettings(
                 this.terrainDestruction, this.pvp, this.soundEnabled, this.executionMode, v,
-                this.chainDamage, this.ehvBeamEnabled);
+                this.chainDamage, this.ehvBeamEnabled, magnetMode);
     }
 
     public RailgunSettings withChainDamage(boolean v) {
         return new RailgunSettings(
                 this.terrainDestruction, this.pvp, this.soundEnabled, this.executionMode,
-                this.chargedSplash, v, this.ehvBeamEnabled);
+                this.chargedSplash, v, this.ehvBeamEnabled, magnetMode);
     }
 
     public RailgunSettings withEhvBeam(boolean enabled) {
         return new RailgunSettings(terrainDestruction, pvp, soundEnabled, executionMode,
-                chargedSplash, chainDamage, enabled);
+                chargedSplash, chainDamage, enabled, magnetMode);
+    }
+
+    public RailgunSettings withMagnetMode(MagnetMode mode) {
+        return new RailgunSettings(terrainDestruction, pvp, soundEnabled, executionMode,
+                chargedSplash, chainDamage, ehvBeamEnabled, mode);
     }
 
     /** Player targeting requires both this railgun's opt-in and server permission. */

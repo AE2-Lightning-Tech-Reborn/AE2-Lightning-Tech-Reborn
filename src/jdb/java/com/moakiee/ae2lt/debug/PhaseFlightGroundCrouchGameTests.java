@@ -23,12 +23,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class PhaseFlightGroundCrouchGameTests {
     private static final Vec3 SNEAK_INPUT = new Vec3(0, 0, 0.3 * 0.98);
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void stationaryLockedGroundCrouchKeepsContactAndPose(GameTestHelper h) {
         verifyGroundCrouch(h, Vec3.ZERO, true);
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void walkingLockedGroundCrouchKeepsContactAndSpeed(GameTestHelper h) {
         verifyGroundCrouch(h, SNEAK_INPUT, false);
     }
@@ -65,7 +65,7 @@ public final class PhaseFlightGroundCrouchGameTests {
         }
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void nonFlyingGroundSneakMatchesVanilla(GameTestHelper h) {
         var vanilla = fixture(h, false, false);
         var locked = fixture(h, false, true);
@@ -84,7 +84,7 @@ public final class PhaseFlightGroundCrouchGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void airborneCrouchChordStillHoversWithoutInertia(GameTestHelper h) {
         var player = fixture(h, true, true);
         player.setPos(player.getX(), player.getY() + 3, player.getZ());
@@ -102,7 +102,7 @@ public final class PhaseFlightGroundCrouchGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void airborneShiftStillDescends(GameTestHelper h) {
         var player = fixture(h, true, true);
         player.setPos(player.getX(), player.getY() + 3, player.getZ());
@@ -114,7 +114,7 @@ public final class PhaseFlightGroundCrouchGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void leavingTheFloorDoesNotForceGroundContact(GameTestHelper h) {
         var player = fixture(h, true, true);
         Vec3 edge = Vec3.atLowerCornerOf(h.absolutePos(BlockPos.ZERO)).add(2.5, 1, 5.28);

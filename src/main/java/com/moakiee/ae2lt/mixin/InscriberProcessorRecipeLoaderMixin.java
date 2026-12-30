@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.mixin;
 import java.util.Map;
 
 import com.google.gson.JsonElement;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.BuddingCrystalRecipeLoader;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.InscriberProcessorRecipeLoader;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -23,6 +24,8 @@ public abstract class InscriberProcessorRecipeLoaderMixin extends ContextAwareRe
             at = @At("HEAD"))
     private void ae2lt$deriveBeforeRecipeScripts(Map<ResourceLocation, JsonElement> recipes,
             ResourceManager resources, ProfilerFiller profiler, CallbackInfo ci) {
-        InscriberProcessorRecipeLoader.addRecipes(recipes, makeConditionalOps(), getContext());
+        var ops = makeConditionalOps();
+        InscriberProcessorRecipeLoader.addRecipes(recipes, ops, getContext());
+        BuddingCrystalRecipeLoader.addRecipes(recipes, ops, getContext());
     }
 }

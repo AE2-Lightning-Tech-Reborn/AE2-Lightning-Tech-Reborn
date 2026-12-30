@@ -1,0 +1,19 @@
+{
+  "type": "ae2lt:lightning_simulation",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:cracked_budding_overload_crystal"
+      },
+      "count": 1
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae2lt:flawed_budding_overload_crystal"
+  },
+  "totalEnergy": 20000,
+  "lightningCost": 1,
+  "lightningTier": "high_voltage"
+}

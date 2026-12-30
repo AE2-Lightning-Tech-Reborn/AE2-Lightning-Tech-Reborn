@@ -1,15 +1,23 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.me.service.CraftingService;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
+import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
+import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolHost;
+import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
+import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.big.*;
 import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
 import com.moakiee.thunderbolt.core.storage.big.*;
 
 import net.minecraft.core.HolderLookup;
@@ -18,6 +26,7 @@ import net.minecraft.nbt.CompoundTag;
 import java.math.BigInteger;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Supplier;
 
 /** Exact orders own their inputs; no legacy CPU or matrix buffer also owns these stacks. */
 public final class BigCraftingService {
@@ -34,7 +43,8 @@ public final class BigCraftingService {
                         return t;
                     },
                     new ThreadPoolExecutor.AbortPolicy());
-    private final TianshuSupercomputerControllerBlockEntity host;
+    private final TimeWheelCraftingCpuPoolHost host;
+    private final Supplier<CpuInternalCoreProfile> profile;
     private BigCraftingJob job;
     private BigCraftingCpu cpu;
     private boolean cpuListChanged;
@@ -43,6 +53,7 @@ public final class BigCraftingService {
     private long waitingChangedAt = Long.MIN_VALUE;
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget budget = new CraftingTickBudget();
+    private final Set<ICraftingProvider> rejectedProviders = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public BigCraftingCpu cpu() {
         if (job == null) return null;
@@ -63,6 +74,7 @@ public final class BigCraftingService {
     public void toggleSuspended() {
         if (job != null && !job.dispatchFailed) {
             job.suspended = !job.suspended;
+            if (!job.suspended) ProviderOrderPriorities.pendingChanged(host.getGrid());
             host.markCpuDirty();
         }
     }
@@ -71,7 +83,12 @@ public final class BigCraftingService {
     private long nextReturn;
 
     public BigCraftingService(TianshuSupercomputerControllerBlockEntity host) {
+        this(host, host::getCoreProfile);
+    }
+
+    public BigCraftingService(TimeWheelCraftingCpuPoolHost host, Supplier<CpuInternalCoreProfile> profile) {
         this.host = host;
+        this.profile = profile;
     }
 
     public BigCraftingJob job() {
@@ -87,7 +104,7 @@ public final class BigCraftingService {
     }
 
     public boolean available() {
-        return host.isCpuActive() && host.getCoreProfile().unboundedBatch();
+        return host.isCpuActive() && profile.get().unboundedBatch();
     }
 
     public CompletableFuture<BigCraftingPlanner.Result<AEKey>> preview(
@@ -115,15 +132,15 @@ public final class BigCraftingService {
 
                     public void report(PlanningDiagnosticSnapshot snapshot) {}
                 };
-        BigGraphExport export;
+        boolean useV3 = CraftingPlanningEngines.isSelected(grid, ThunderboltV3PlanningEngine.ID);
+        BigGraphExport.Snapshot snapshot;
         try (var ignored = PlanningCancellation.bind(context)) {
-            export = BigGraphExport.capture(grid, level, target, source);
+            snapshot = BigGraphExport.preview(grid, level, target, source);
         }
         return CompletableFuture.supplyAsync(
                 () -> {
                     try (var ignored = PlanningCancellation.bind(context)) {
-                        return BigCraftingPlanner.plan(
-                                export.graph(), target, amount, export.stock());
+                        return snapshot.plan(target, amount, useV3);
                     }
                 },
                 PLANNERS);
@@ -150,6 +167,8 @@ public final class BigCraftingService {
                             .compareTo(e.getValue())
                     < 0) return false;
         job = new BigCraftingJob(target, amount, plan.program());
+        job.orderPriority = OrderPriority.resolve(source, null);
+        ProviderOrderPriorities.ordersChanged(host.getGrid());
         status = "running";
         nextReturn = 0;
         cpuListChanged = true;
@@ -175,26 +194,33 @@ public final class BigCraftingService {
     }
 
     public void cancel() {
-        if (job != null) {
-            job.cancel();
+        var current = job;
+        if (current != null && !current.returning) {
+            current.cancel();
             changed();
+            NeoEcoFastPathCompat.cancelJob(host.getLevel(), current.id);
             tick();
         }
     }
 
     public void tick() {
         if (job == null || host.getLevel() == null || !execution.tryEnter()) return;
+        int block = job.blockIndex;
+        int step = job.acceptedStep;
         try {
             tickOrder();
         } finally {
             execution.leave();
+            if (job != null && (block != job.blockIndex || step != job.acceptedStep)) {
+                ProviderOrderPriorities.pendingChanged(host.getGrid());
+            }
         }
     }
 
     private void tickOrder() {
         if (!job.returning && (job.suspended || job.dispatchFailed)) return;
         long now = host.getLevel().getGameTime();
-        if (budget.begin(now, host.getCoreProfile().successfulDispatchesPerTick(), Long.MAX_VALUE)) {
+        if (budget.begin(now, profile.get().successfulDispatchesPerTick(), Long.MAX_VALUE)) {
             job.elapsedTicks++;
         }
         if (!job.returning) {
@@ -203,19 +229,24 @@ public final class BigCraftingService {
                 return;
             }
             if (job.waitingForMaterials()) return;
+            // Honor a previously accepted timed batch before switching execution modes.
+            if (job.readyAt >= 0) {
+                if (now < job.readyAt) return;
+                if (job.streamingBlock) job.commitMatrixStep();
+                else job.commitBlock();
+                changed();
+            }
+            if (!job.returning && host.isInstantCraftingEnabled()) {
+                if (!job.settleRemaining()) return;
+                changed();
+            }
+        }
+        if (!job.returning) {
             var matrices = new MatrixTargets();
             var exactTargets = new UselessBigIntegerCompat.Discovery(host.getGrid());
             while (!job.returning && !job.suspended && !job.dispatchFailed) {
-                // Old saves may contain an already accepted timed matrix batch. Complete it once,
-                // preserving its deadline; new matrix dispatches settle below in this same tick.
-                if (job.readyAt >= 0) {
-                    if (now < job.readyAt) return;
-                    if (job.streamingBlock) job.commitMatrixStep();
-                    else job.commitBlock();
-                    changed();
-                    continue;
-                }
                 if (job.streamingBlock && job.advanceStreaming()) {
+                    rejectedProviders.clear();
                     changed();
                     continue;
                 }
@@ -284,16 +315,46 @@ public final class BigCraftingService {
         return true;
     }
 
+    void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
+        var order = job;
+        if (!readyForProvider(order) || !(order.currentStep().recipe().source() instanceof BigProviderRecipe recipe)) {
+            return;
+        }
+        var details = patternLookup.resolve(recipe, crafting, host.getLevel());
+        if (details == null) return;
+        index.add(crafting, details, order.orderPriority, provider -> {
+            if (!readyForProvider(order) || order.currentStep().recipe().source() != recipe
+                    || rejectedProviders.contains(provider)) return false;
+            for (var input : recipe.inputs().entrySet()) {
+                if (order.escrow.getOrDefault(input.getKey(), BigInteger.ZERO)
+                        .compareTo(BigInteger.valueOf(input.getValue())) < 0) return false;
+            }
+            return BigProviderDispatcher.canPowerCopy(recipe, host.getGrid().getEnergyService());
+        });
+    }
+
+    private boolean readyForProvider(BigCraftingJob order) {
+        return job == order && order != null && !order.returning && !order.suspended
+                && !order.dispatchFailed && order.readyAt < 0 && available() && !host.isInstantCraftingEnabled()
+                && host.getLevel() != null && !budget.exhausted(host.getLevel().getGameTime())
+                && order.acceptedStep < order.current().steps().size()
+                && order.remainingStepCopies().signum() > 0;
+    }
+
     private boolean dispatchStreaming(MatrixTargets matrices,
                                       UselessBigIntegerCompat.Discovery exactTargets, long now) {
         if (job.remainingStepCopies().signum() == 0) {
+            job.dispatchWait = null;
             job.status = "waiting";
             return false;
         }
         var step = job.currentStep();
+        job.dispatchWait = null;
+        job.waitKey = step.recipe().output();
         if (step.recipe().source() instanceof BigMatrixRecipe recipe) {
             var required = BigExecutionProgram.repeat(BigExecutionProgram.arcs(step.recipe()), step.copies()).required();
             if (job.waitForMaterials(required)) {
+                job.dispatchWait = com.moakiee.ae2lt.crafting.timewheel.DispatchWait.MATERIAL;
                 job.status = "waiting";
                 return false;
             }
@@ -314,6 +375,7 @@ public final class BigCraftingService {
         var oneCopy = new LinkedHashMap<AEKey, BigInteger>();
         recipe.inputs().forEach((key, count) -> oneCopy.put(key, BigInteger.valueOf(count)));
         if (job.waitForMaterials(oneCopy)) {
+            job.dispatchWait = com.moakiee.ae2lt.crafting.timewheel.DispatchWait.MATERIAL;
             job.status = "waiting";
             return false;
         }
@@ -327,19 +389,36 @@ public final class BigCraftingService {
             for (var target : exactTargets.forPattern(details)) {
                 if (!target.accepts(details)) continue;
                 if (!takeWork()) return false;
-                if (UselessBigIntegerCompat.dispatch(this, job, recipe, details, target, this::changed)) return true;
+                if (UselessBigIntegerCompat.dispatch(this, job, recipe, details, target, this::changed)) {
+                    job.dispatchWait = null;
+                    job.lastAcceptedTick = now;
+                    return true;
+                }
                 if (job.returning || job.dispatchFailed) return false;
             }
         }
+        // Keep refusals visible to controllers that tick before this one on the next turn.
+        if (!rejectedProviders.isEmpty()) rejectedProviders.clear();
+        var priorities = ProviderOrderPriorities.find(host.getGrid(), nativeCrafting, job.orderPriority);
         for (var provider : nativeCrafting.getProviders(details)) {
+            if (priorities != null && priorities.yieldToHigher(provider, job.orderPriority)) continue;
             if (!takeWork()) break;
             if (NeoEcoBigIntegerCompat.dispatch(job, recipe, details, provider,
-                    host.getLevel(), host.getGrid().getEnergyService(), this::changed)) return true;
+                    host.getLevel(), host.getGrid().getEnergyService(), this::changed)) {
+                job.dispatchWait = null;
+                job.lastAcceptedTick = now;
+                return true;
+            }
             if (job.returning || job.dispatchFailed) return false;
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
                     host.getLevel(), host.getGrid().getEnergyService(), now, this::changed);
             if (job.returning || job.dispatchFailed) return false;
-            if (received > 0) return true;
+            if (received > 0) {
+                job.dispatchWait = null;
+                job.lastAcceptedTick = now;
+                return true;
+            }
+            rejectedProviders.add(provider);
         }
         job.status = job.waiting.isEmpty() ? "dispatch" : "waiting";
         return false;
@@ -420,6 +499,7 @@ public final class BigCraftingService {
         if (job.escrow.isEmpty()) {
             status = job.cancelled ? "cancelled" : "complete";
             job = null;
+            rejectedProviders.clear();
             patternLookup.clear();
             cpuListChanged = true;
             host.markCpuDirty();
@@ -437,6 +517,7 @@ public final class BigCraftingService {
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
+        rejectedProviders.clear();
         patternLookup.clear();
         job = tag.contains("job") ? BigCraftingJob.load(tag.getCompound("job"), registries) : null;
         status = "idle";

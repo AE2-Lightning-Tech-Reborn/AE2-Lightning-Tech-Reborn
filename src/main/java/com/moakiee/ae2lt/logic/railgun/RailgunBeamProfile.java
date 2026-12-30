@@ -16,15 +16,12 @@ public record RailgunBeamProfile(boolean ehv, double damage, long feCost, long l
                 AE2LTCommonConfig.railgunBeamFeCostPerSettle(), 1L, AE2LTCommonConfig.railgunBeamHvCostInterval());
     }
 
-    public long lightningForSettle(int settleCount) {
-        return settleCount % Math.max(1, costInterval) == 0 ? lightningCost : 0;
+    /** Charge at the start of each interval, including the first settlement. */
+    public long lightningForSettle(int completedSettles) {
+        return completedSettles % Math.max(1, costInterval) == 0 ? lightningCost : 0;
     }
 
     public LightningKey lightningKey() {
         return ehv ? LightningKey.EXTREME_HIGH_VOLTAGE : LightningKey.HIGH_VOLTAGE;
-    }
-
-    public String failureKey() {
-        return ehv ? "ae2lt.railgun.fail.no_ehv" : "ae2lt.railgun.fail.no_hv";
     }
 }

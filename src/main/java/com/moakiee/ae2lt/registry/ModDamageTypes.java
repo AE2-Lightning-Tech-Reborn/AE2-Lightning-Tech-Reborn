@@ -27,6 +27,9 @@ public final class ModDamageTypes {
     public static final ResourceKey<DamageType> ELECTROMAGNETIC_EHV_BEAM = ResourceKey.create(
             Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "electromagnetic_ehv_beam"));
+    public static final ResourceKey<DamageType> ARC_SHOCK = ResourceKey.create(
+            Registries.DAMAGE_TYPE,
+            ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "arc_shock"));
 
     /**
      * Per-{@link ServerLevel} cache of the resolved holder. Damage-type registries
@@ -35,6 +38,8 @@ public final class ModDamageTypes {
     private static final ConcurrentHashMap<ServerLevel, Holder<DamageType>> ELECTROMAGNETIC_CACHE =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ServerLevel, Holder<DamageType>> EHV_BEAM_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ServerLevel, Holder<DamageType>> ARC_SHOCK_CACHE =
             new ConcurrentHashMap<>();
 
     public static Holder<DamageType> electromagneticHolder(ServerLevel level) {
@@ -47,10 +52,16 @@ public final class ModDamageTypes {
                 l.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(ELECTROMAGNETIC_EHV_BEAM));
     }
 
+    public static Holder<DamageType> arcShockHolder(ServerLevel level) {
+        return ARC_SHOCK_CACHE.computeIfAbsent(level, l ->
+                l.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(ARC_SHOCK));
+    }
+
     /** Cleared on server stop so an integrated server re-launch starts fresh. */
     public static void clearCache() {
         ELECTROMAGNETIC_CACHE.clear();
         EHV_BEAM_CACHE.clear();
+        ARC_SHOCK_CACHE.clear();
     }
 
     private ModDamageTypes() {}

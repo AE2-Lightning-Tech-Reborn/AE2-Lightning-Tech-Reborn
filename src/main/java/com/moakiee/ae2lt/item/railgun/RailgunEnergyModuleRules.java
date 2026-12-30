@@ -10,6 +10,7 @@ public final class RailgunEnergyModuleRules {
             DeviceKind.CELESTWEAVE_CORE,
             DeviceKind.CELESTWEAVE_CONDUIT,
             DeviceKind.CELESTWEAVE_STRIDE,
+            DeviceKind.TIANGONG,
             DeviceKind.RAILGUN);
 
     private RailgunEnergyModuleRules() {

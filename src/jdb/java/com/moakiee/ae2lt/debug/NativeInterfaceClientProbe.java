@@ -76,7 +76,6 @@ public final class NativeInterfaceClientProbe {
                     player.getAbilities().flying = true;
                     player.onUpdateAbilities();
                     level.setBlockAndUpdate(POS, ModBlocks.OVERLOADED_INTERFACE.get().defaultBlockState());
-                    level.setBlockAndUpdate(POS.east(), ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get().defaultBlockState());
                 });
                 case 1 -> server(mc, () -> {
                     var level = mc.getSingleplayerServer().overworld();

@@ -32,7 +32,7 @@ final class MultidimensionalExecutionContractTest {
         String service = source(
                 "src/main/java/com/moakiee/ae2lt/logic/railgun/OverloadExecutionService.java");
         int onHit = service.indexOf("public static void onHit(");
-        int nonLiving = service.indexOf("public static void onDirectNonLivingHit(", onHit);
+        int nonLiving = service.indexOf("public static void onNonLivingHit(", onHit);
         String livingPath = service.substring(onHit, nonLiving);
 
         int multidimensional = livingPath.indexOf("mods.hasMultidimensionalExecution()");

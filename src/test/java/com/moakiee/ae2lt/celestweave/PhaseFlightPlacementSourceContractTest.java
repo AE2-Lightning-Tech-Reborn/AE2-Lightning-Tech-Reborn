@@ -16,8 +16,9 @@ class PhaseFlightPlacementSourceContractTest {
         String mixinConfig = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
 
         assertTrue(mixinConfig.contains("BlockItemPhasePlacementMixin"));
+        assertTrue(mixin.contains("@WrapOperation"));
+        assertTrue(mixin.contains("Level;isUnobstructed("));
         assertTrue(mixin.contains("PhaseFlightMovementGuard.isPhaseFlightActive(player)"));
-        assertTrue(mixin.contains("this.mustSurvive() && !state.canSurvive(level, pos)"));
         assertTrue(mixin.contains("level.isUnobstructed("));
         assertTrue(mixin.contains("player,"));
         assertFalse(mixin.contains("CollisionContext.empty()"));

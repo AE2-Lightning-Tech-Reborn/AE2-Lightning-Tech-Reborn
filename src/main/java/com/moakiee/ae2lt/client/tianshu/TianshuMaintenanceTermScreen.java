@@ -1,11 +1,12 @@
 package com.moakiee.ae2lt.client.tianshu;
 
-
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
 import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import com.moakiee.ae2lt.client.ldlib.LdlibTerminalScrollbar;
 import com.moakiee.ae2lt.client.ldlib.LdlibToolbarHost;
+import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
 
 import appeng.client.gui.Icon;
 import appeng.client.gui.me.common.MEStorageScreen;
@@ -48,6 +49,62 @@ import net.minecraft.resources.ResourceLocation;
 /** ME inventory maintenance UI shared by crafting and pattern terminal screens. */
 public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & TianshuMaintenanceMenu>
         extends MEStorageScreen<M> implements LdlibToolbarHost {
+
+    /** Content-only drawing used by composite terminal hosts. It never opens another container. */
+    public final void prepareEmbeddedPanel() {
+        updateBeforeRender();
+        widgets.updateBeforeRender();
+        for (String key : getStyle().getText().keySet()) if (!key.equals("crafting_grid_title")) setTextHidden(key, true);
+    }
+
+    public final net.minecraft.client.renderer.Rect2i embeddedPanelBounds() {
+        boolean pattern = menu instanceof TianshuPatternEncodingTermMenu;
+        return new net.minecraft.client.renderer.Rect2i(leftPos + 7, topPos + imageHeight - 180,
+                pattern ? 190 : 186, pattern ? (com.moakiee.ae2lt.integration.useless.UselessModCompat.isLoaded() ? 136 : 114) : 94);
+    }
+
+    public final void drawEmbeddedBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        drawBG(graphics, leftPos, topPos, mouseX, mouseY, partialTick);
+        // The native terminal bottom also contains player inventory decoration. Only its work area is embedded.
+        GuiSprite.TIANSHU_MAINTENANCE_FOOTER.draw(graphics, leftPos + 7, topPos + imageHeight - 96, 165, 96);
+        widgets.drawBackgroundLayer(graphics,
+                new net.minecraft.client.renderer.Rect2i(leftPos, topPos, imageWidth, imageHeight),
+                new appeng.client.Point(mouseX - leftPos, mouseY - topPos));
+        for (var renderable : renderables) renderable.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    public final void drawEmbeddedForeground(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(leftPos, topPos, 0);
+        renderLabels(graphics, mouseX, mouseY);
+        graphics.pose().popPose();
+    }
+
+    public final void drawEmbeddedSlot(GuiGraphics graphics, Slot slot) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(leftPos, topPos, 0);
+        renderSlot(graphics, slot);
+        graphics.pose().popPose();
+    }
+
+    public final void updateEmbeddedHover(double mouseX, double mouseY) {
+        hoveredSlot = null;
+        for (var slot : menu.slots) {
+            if (slot.isActive() && isHovering(slot, mouseX, mouseY)) { hoveredSlot = slot; break; }
+        }
+    }
+
+    public final void drawEmbeddedTooltips(GuiGraphics graphics, int mouseX, int mouseY) {
+        ((AEBaseScreenAccessor) this).ae2lt$renderTooltips(graphics, mouseX, mouseY);
+    }
+
+    public final boolean embeddedTextFocused() {
+        return getFocused() instanceof net.minecraft.client.gui.components.EditBox field && field.isFocused()
+                || terminalUi != null && terminalUi.getFocusedElement() instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+    }
+
+    public final int embeddedLeft() { return leftPos; }
+    public final int embeddedTop() { return topPos; }
     static PageAnchor terminalHelpTopic(MEStorageMenu menu, String fragment) {
         String page = menu instanceof TianshuPatternEncodingTermMenu
                 ? "pattern-encoding-terminal" : "crafting-terminal";
@@ -55,7 +112,7 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
                 "ae2lt", "terminals/" + page + ".md"), fragment);
     }
 
-    private final TianshuTerminalToolbar terminalToolbar;
+    protected final TianshuTerminalToolbar terminalToolbar;
     protected com.lowdragmc.lowdraglib2.gui.ui.ModularUI terminalUi;
 
     private boolean awaitingMaintenanceEditor;
@@ -214,13 +271,13 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
         if (repoEntry == null) return;
         var summary = menu.getMaintenanceSummaryEntry(repoEntry.getWhat());
         if (summary == null || !summary.ruleConfigured()) return;
-        int color = switch (InventoryMaintenanceBadge.from(summary.status())) {
-            case GREEN -> 0xFF33CC44;
-            case YELLOW -> 0xFFFFCC33;
-            case RED -> 0xFFDD3333;
-            case GRAY -> 0xFF888888;
+        var badge = switch (InventoryMaintenanceBadge.from(summary.status())) {
+            case GREEN -> GuiSprite.COMMON_ACCENT_GREEN;
+            case YELLOW -> GuiSprite.COMMON_ACCENT_AMBER;
+            case RED -> GuiSprite.COMMON_ACCENT_RED;
+            case GRAY -> GuiSprite.COMMON_ACCENT_GRAY;
         };
-        graphics.fill(slot.x + 12, slot.y, slot.x + 16, slot.y + 4, color);
+        badge.draw(graphics, slot.x + 12, slot.y, 4, 4);
     }
 
     private void replaceViewModeButton() {

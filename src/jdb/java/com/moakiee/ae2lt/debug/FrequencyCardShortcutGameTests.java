@@ -6,8 +6,10 @@ import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEn
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.grid.wirelesslink.WirelessLinkRegistry;
+import com.moakiee.ae2lt.item.ManualConnectionMode;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
 import com.moakiee.ae2lt.item.TerminalCardAccess;
+import com.moakiee.ae2lt.network.CycleFrequencyCardModePacket;
 import com.moakiee.ae2lt.network.FrequencyCardLinkShortcutPacket;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -74,11 +76,12 @@ public final class FrequencyCardShortcutGameTests {
                 helper.assertTrue(selectedFrequency(player) == 42, "terminal card missing from slot " + slot);
                 helper.assertTrue(OverloadedFrequencyCardItem.findAutoConnectCard(player).isEmpty(),
                         "manual linking enabled automatic placement connections");
-                helper.assertTrue(OverloadedFrequencyCardItem.selectToggleCard(player).selected().isEmpty(),
-                        "toggle path must not mutate an unpersisted upgrade snapshot");
                 helper.assertTrue(TerminalCardAccess.readCardData(terminal).equals(before), "card data changed");
             }
-            TerminalCardAccess.updateCard(terminal, data -> data.withAutoConnect(true));
+            TerminalCardAccess.updateCard(terminal, data -> data.withAutoConnect(true).withManualMode(ManualConnectionMode.FE));
+            CycleFrequencyCardModePacket.handle(new CycleFrequencyCardModePacket(InteractionHand.OFF_HAND, false), context(player));
+            helper.assertTrue(TerminalCardAccess.readCardData(terminal).equals(before.withAutoConnect(true).withManualMode(ManualConnectionMode.ME)),
+                    "terminal scroll failed to persist or changed the auto switch");
             helper.assertTrue(OverloadedFrequencyCardItem.findAutoConnectCard(player).isPresent(),
                     "enabled automatic terminal connection regressed");
         }

@@ -133,8 +133,10 @@ final class AdaptiveBatchStatePersistence {
             ProviderTarget target,
             OverloadedProviderPatternCatalog patternCatalog,
             Set<Integer> usedPatternSlots) {
+        var snapshots = target.adaptiveBatchSnapshots();
+        if (snapshots.isEmpty()) return null;
         var stateTags = new ListTag();
-        target.adaptiveBatchSnapshots().forEach((pattern, snapshot) -> {
+        snapshots.forEach((pattern, snapshot) -> {
             int slot = patternCatalog.slotOf(pattern);
             if (slot < 0 || !snapshot.isValid()) {
                 return;
@@ -278,6 +280,7 @@ final class AdaptiveBatchStatePersistence {
             }
         });
 
+        Map<WirelessConnection, WirelessConnection> byAddress = null;
         for (var targetState : state.targets()) {
             ProviderTarget target;
             if (targetState.normalDirection() != null) {
@@ -288,8 +291,8 @@ final class AdaptiveBatchStatePersistence {
                 target = normalDispatch.target(
                         level, providerPos, targetState.normalDirection());
             } else {
-                target = findWirelessTarget(
-                        wirelessConnections, targetState.wirelessAddress());
+                if (byAddress == null) byAddress = TargetAddress.indexByAddress(wirelessConnections);
+                target = byAddress.get(targetState.wirelessAddress());
                 if (target == null) {
                     continue;
                 }
@@ -303,21 +306,6 @@ final class AdaptiveBatchStatePersistence {
         }
         pending = null;
         return true;
-    }
-
-    @Nullable
-    private static WirelessConnection findWirelessTarget(
-            List<WirelessConnection> connections,
-            @Nullable WirelessConnection address) {
-        if (address == null) {
-            return null;
-        }
-        for (var connection : connections) {
-            if (connection.equals(address)) {
-                return connection;
-            }
-        }
-        return null;
     }
 
     void clear() {

@@ -21,4 +21,12 @@ public final class LdlibText {
         FormattedCharSequence formatted = sink -> StringDecomposer.iterateFormatted(displayText, Style.EMPTY, sink);
         return LDLibFonts.drawText(graphics, font, formatted, x, y, color, shadow);
     }
+
+    public static int drawString(GuiGraphics graphics, Font font, net.minecraft.network.chat.Component text,
+            float x, float y, int color, boolean shadow) {
+        if (text == null) {
+            return 0;
+        }
+        return LDLibFonts.drawText(graphics, font, text.getVisualOrderText(), x, y, color, shadow);
+    }
 }

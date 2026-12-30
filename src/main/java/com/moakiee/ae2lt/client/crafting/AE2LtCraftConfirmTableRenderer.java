@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.client.crafting;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -15,6 +16,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 import appeng.api.client.AEKeyRendering;
@@ -27,8 +29,12 @@ import appeng.client.gui.style.PaletteColor;
 import appeng.core.localization.GuiText;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 
-import com.moakiee.thunderbolt.ae2.crafting.ExactPlanPresentation;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanPresentation;
 
 /** AE2 plan cells fitted to the resizable AE2LT report texture. */
 final class AE2LtCraftConfirmTableRenderer {
@@ -39,14 +45,29 @@ final class AE2LtCraftConfirmTableRenderer {
     private static final int ENTRY_HEIGHT = CELL_HEIGHT - 1;
     private static final int TABLE_X = 9;
     private static final int TABLE_Y = 27;
+    private static final int LOOP_TEXT = 0x9A5800;
+    private static final int LOOP_TINT = 0x33FFAA00;
+    private static final int SEED_TEXT = 0x6A3FB5;
+    private static final int SEED_TINT = 0x339966FF;
+    private static final int AUTO_LOOP_TEXT = 0x0B7A75;
+    private static final int AUTO_LOOP_TINT = 0x2622C7D6;
+
     private final AEBaseScreen<?> screen;
     private final int rows;
+    private final Supplier<UnencodedLoopSync> unencodedLoops;
+    private final Supplier<MissingSeedSync> missingSeeds;
+    private final Supplier<AutoLoopSummary> autoLoops;
     private final List<PlanCell> cells = new ArrayList<>();
     private final UIElement element;
 
-    AE2LtCraftConfirmTableRenderer(AEBaseScreen<?> screen, int rows) {
+    AE2LtCraftConfirmTableRenderer(AEBaseScreen<?> screen, int rows,
+            Supplier<UnencodedLoopSync> unencodedLoops, Supplier<MissingSeedSync> missingSeeds,
+            Supplier<AutoLoopSummary> autoLoops) {
         this.screen = screen;
         this.rows = rows;
+        this.unencodedLoops = unencodedLoops;
+        this.missingSeeds = missingSeeds;
+        this.autoLoops = autoLoops;
         int width = COLUMNS * CELL_WIDTH;
         int height = rows * CELL_HEIGHT;
         var cellRoot = new UIElement().setAllowHitTest(false);
@@ -90,7 +111,19 @@ final class AE2LtCraftConfirmTableRenderer {
         }
     }
 
-    private static final class PlanCell extends UIElement {
+    private boolean missingSeed(CraftingPlanSummaryEntry entry) {
+        return entry.getMissingAmount() > 0 && missingSeeds.get().contains(entry.getWhat());
+    }
+
+    UnencodedLoopSync.Entry unencodedLoop(CraftingPlanSummaryEntry entry) {
+        return entry.getMissingAmount() > 0 ? unencodedLoops.get().find(entry.getWhat()) : null;
+    }
+
+    private @Nullable AutoLoopSummary.Entry autoLoop(CraftingPlanSummaryEntry entry) {
+        return entry.getCraftAmount() > 0 ? autoLoops.get().find(entry.getWhat()) : null;
+    }
+
+    private final class PlanCell extends UIElement {
         private final int textColor;
         private final UIElement description = new UIElement();
         private final List<Label> labels = new ArrayList<>();
@@ -105,6 +138,10 @@ final class AE2LtCraftConfirmTableRenderer {
             // Lay the text out at double resolution and scale about the cell's top left.
             description.transform(transform -> transform.pivot(0.0F, 0.0F).scale(0.5F));
             setDisplay(false);
+            var background = new UIElement();
+            background.setAllowHitTest(false);
+            background.style(style -> style.background(LdlibScreens.solid(
+                    () -> entry != null ? getEntryBackgroundColor(entry) : 0)));
             var icon = new UIElement();
             icon.setAllowHitTest(false);
             icon.style(style -> style.background((graphics, mouseX, mouseY, left, top, width, height, ticks) -> {
@@ -112,13 +149,14 @@ final class AE2LtCraftConfirmTableRenderer {
                     drawPlanIcon(graphics, (int) left, (int) top, entry.getWhat());
                 }
             }));
-            var missing = new UIElement();
-            missing.setAllowHitTest(false);
-            missing.style(style -> style.background(LdlibScreens.solid(
-                    () -> entry != null && entry.getMissingAmount() > 0 ? 0x1AFF0000 : 0)));
-            addChildren(LdlibScreens.at(description, 0, 0, CELL_WIDTH * 2, CELL_HEIGHT * 2),
+            var overlay = new UIElement();
+            overlay.setAllowHitTest(false);
+            overlay.style(style -> style.background(LdlibScreens.solid(
+                    () -> entry != null ? getEntryOverlayColor(entry) : 0)));
+            addChildren(LdlibScreens.at(background, 0, 0, ENTRY_WIDTH, ENTRY_HEIGHT),
+                    LdlibScreens.at(description, 0, 0, CELL_WIDTH * 2, CELL_HEIGHT * 2),
                     LdlibScreens.at(icon, 48, 3, 16, 16),
-                    LdlibScreens.at(missing, 0, 0, ENTRY_WIDTH, ENTRY_HEIGHT));
+                    LdlibScreens.at(overlay, 0, 0, ENTRY_WIDTH, ENTRY_HEIGHT));
         }
 
         private Rect2i bounds() {
@@ -177,7 +215,25 @@ final class AE2LtCraftConfirmTableRenderer {
         AEKeyRendering.drawInGui(Minecraft.getInstance(), graphics, x, y, key);
     }
 
-    private static List<Component> getEntryDescription(CraftingPlanSummaryEntry entry) {
+    private List<Component> getEntryDescription(CraftingPlanSummaryEntry entry) {
+        var lines = describe(entry);
+        if (unencodedLoop(entry) != null) {
+            lines = new ArrayList<>(lines);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.short")
+                    .withColor(AE2GuiPalette.accent(screen.getStyle(), LOOP_TEXT)));
+        } else if (missingSeed(entry)) {
+            lines = new ArrayList<>(lines);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.short")
+                    .withColor(AE2GuiPalette.accent(screen.getStyle(), SEED_TEXT)));
+        } else if (autoLoop(entry) != null) {
+            lines = new ArrayList<>(lines);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.auto_loop.short")
+                    .withColor(AE2GuiPalette.accent(screen.getStyle(), AUTO_LOOP_TEXT)));
+        }
+        return lines;
+    }
+
+    private static List<Component> describe(CraftingPlanSummaryEntry entry) {
         var exact = ExactPlanPresentation.describe(entry, false);
         if (exact != null) return exact;
         List<Component> lines = new ArrayList<>(3);
@@ -196,7 +252,79 @@ final class AE2LtCraftConfirmTableRenderer {
         return lines;
     }
 
-    private static List<Component> getEntryTooltip(CraftingPlanSummaryEntry entry) {
+    private List<Component> getEntryTooltip(CraftingPlanSummaryEntry entry) {
+        var loop = unencodedLoop(entry);
+        if (loop != null) return loopTooltip(entry, loop);
+        var lines = tooltip(entry);
+        if (missingSeed(entry)) {
+            lines = new ArrayList<>(lines);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.title")
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.hint")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+            return lines;
+        }
+        var auto = autoLoop(entry);
+        if (auto != null) {
+            return autoLoopTooltip(lines, autoLoops.get(), auto);
+        }
+        return lines;
+    }
+
+    private static List<Component> autoLoopTooltip(
+            List<Component> baseLines, AutoLoopSummary summary, AutoLoopSummary.Entry auto) {
+        var lines = new ArrayList<Component>(baseLines);
+        int itemLines = lines.size();
+        lines.add(Component.translatable("gui.ae2lt.auto_loop.toggle").withStyle(ChatFormatting.AQUA));
+        lines.add(AE2LtCraftConfirmScreen.loopModeLine(summary, auto.cycles()));
+        AE2LtCraftConfirmScreen.appendLoopRows(lines, "gui.ae2lt.auto_loop.seeds", auto.seeds(), true);
+        AE2LtCraftConfirmScreen.appendLoopRows(lines, "gui.ae2lt.auto_loop.members", auto.members(), false);
+        lines.add(itemLines, rule(lines, 180));
+        return lines;
+    }
+
+    /** Item tooltip, then the shortage and the loop it needs, then how to open the loop graph. */
+    private static List<Component> loopTooltip(CraftingPlanSummaryEntry entry, UnencodedLoopSync.Entry loop) {
+        var lines = new ArrayList<Component>(AEKeyRendering.getTooltip(entry.getWhat()));
+        int itemLines = lines.size();
+        lines.add(Component.translatable(GuiText.Missing.getTranslationKey(),
+                Component.literal(entry.getWhat().formatAmount(entry.getMissingAmount(), AmountFormat.FULL))
+                        .withStyle(ChatFormatting.RED)).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.title")
+                .withStyle(ChatFormatting.GOLD));
+        lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.involves",
+                loop.first().members().size()).withStyle(ChatFormatting.DARK_GRAY));
+        int detailEnd = lines.size();
+        lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.open")
+                .withStyle(ChatFormatting.GREEN));
+        var rule = rule(lines, Integer.MAX_VALUE);
+        lines.add(detailEnd, rule);
+        lines.add(itemLines, rule);
+        return lines;
+    }
+
+    /** Struck-through spaces as wide as the tooltip, the usual way to draw a divider in a text tooltip. */
+    static Component rule(List<Component> lines, int maxWidth) {
+        var font = Minecraft.getInstance().font;
+        int width = 0;
+        for (var line : lines) width = Math.max(width, font.width(line));
+        int spaces = Math.max(1, Math.round(Math.min(width, maxWidth) / (float) Math.max(1, font.width(" "))));
+        return Component.literal(" ".repeat(spaces))
+                .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH);
+    }
+
+    static Component joinStacks(List<GenericStack> stacks) {
+        MutableComponent result = Component.empty();
+        for (int i = 0; i < stacks.size(); i++) {
+            if (i > 0) result.append(" + ");
+            var stack = stacks.get(i);
+            result.append(stack.what().formatAmount(stack.amount(), AmountFormat.SLOT))
+                    .append(" ").append(stack.what().getDisplayName());
+        }
+        return result;
+    }
+
+    private static List<Component> tooltip(CraftingPlanSummaryEntry entry) {
         var exact = ExactPlanPresentation.describe(entry, true);
         if (exact != null) return exact;
         List<Component> lines = AEKeyRendering.getTooltip(entry.getWhat());
@@ -215,4 +343,17 @@ final class AE2LtCraftConfirmTableRenderer {
         return lines;
     }
 
+    private int getEntryBackgroundColor(CraftingPlanSummaryEntry entry) {
+        // Amber ("encode this loop"), violet ("refill seeds") and teal ("auto-loop") separate loop
+        // states from genuinely absent materials. They are drawn under the text, since an overlay
+        // would wash out the marker line.
+        if (unencodedLoop(entry) != null) return LOOP_TINT;
+        if (missingSeed(entry)) return SEED_TINT;
+        return entry.getMissingAmount() == 0 && autoLoop(entry) != null ? AUTO_LOOP_TINT : 0;
+    }
+
+    private int getEntryOverlayColor(CraftingPlanSummaryEntry entry) {
+        return entry.getMissingAmount() > 0 && unencodedLoop(entry) == null && !missingSeed(entry)
+                ? 0x1AFF0000 : 0;
+    }
 }

@@ -63,6 +63,7 @@ class OverloadDeathArbitrationSourceContractTest {
         assertTrue(entityMixin.contains(
                 "gameEvent(Lnet/minecraft/core/Holder;Lnet/minecraft/world/entity/Entity;)V"));
         assertTrue(entityMixin.contains("gameEvent == GameEvent.ENTITY_DIE"));
+        assertTrue(entityMixin.contains("entity instanceof LivingEntity player"));
         assertTrue(entityMixin.contains(
                 "CelestweaveArmorUndyingHandler.protectBeforeDeathSideEffect(player)"));
 
@@ -72,6 +73,7 @@ class OverloadDeathArbitrationSourceContractTest {
 
         assertTrue(levelMixin.contains("@Inject(method = \"broadcastEntityEvent\""));
         assertTrue(levelMixin.contains("eventId == EntityEvent.DEATH"));
+        assertTrue(levelMixin.contains("entity instanceof LivingEntity player"));
         assertTrue(levelMixin.contains(
                 "CelestweaveArmorUndyingHandler.protectBeforeDeathSideEffect(player)"));
 

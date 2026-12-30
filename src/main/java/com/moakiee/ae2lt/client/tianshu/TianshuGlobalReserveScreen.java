@@ -9,6 +9,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
 import appeng.core.localization.GuiText;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.ReservedStockMatchMode;
@@ -306,7 +307,8 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
             String amount = entry.view() == View.RULES ? compactAmount(summary.key(), summary.upperThreshold())
                     : formatReserve(summary.globalReserve());
             text(value, Component.literal(amount),
-                    entry.view() == View.RESERVES && summary.globalReserve() != 0L ? 0x245E91 : textColor);
+                    entry.view() == View.RESERVES && summary.globalReserve() != 0L
+                            ? AE2GuiPalette.accent(style, 0x245E91) : textColor);
         }
     }
 
@@ -366,14 +368,13 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         return lines;
     }
 
-
     private static int badgeColor(MaintenanceSummarySyncPacket.Entry entry) {
         if (!entry.ruleConfigured()) return entry.globalReserve() == 0L ? 0xFF8A9199 : 0xFF3E7FB5;
         return switch (InventoryMaintenanceBadge.from(entry.status())) {
-            case GREEN -> 0xFF35B956;
-            case YELLOW -> 0xFFE1AD2B;
-            case RED -> 0xFFD34A4A;
-            case GRAY -> 0xFF858B91;
+            case GREEN -> 0xFF3E9B4F;
+            case YELLOW -> 0xFFD09A2B;
+            case RED -> 0xFFC84646;
+            case GRAY -> 0xFF8A9199;
         };
     }
 

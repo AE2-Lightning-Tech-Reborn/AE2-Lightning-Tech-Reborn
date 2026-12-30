@@ -14,9 +14,11 @@ import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 import com.moakiee.ae2lt.device.module.ModuleTooltip;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.tiangong.MeleeSettings;
 
 public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
+    private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
     private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(DeviceKind.RAILGUN, DeviceKind.CELESTWEAVE_CORE);
 
     private final RailgunModuleType type;
@@ -36,24 +38,37 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM -> 1;
+            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
             case COMPUTE, ACCELERATION, RANGE -> 2;
         };
     }
 
     @Override
     public Set<DeviceKind> acceptableDevices() {
-        return type == RailgunModuleType.CORE ? CORE_ACCEPTS : RAILGUN_ONLY;
+        return devices(type);
+    }
+
+    private static Set<DeviceKind> devices(RailgunModuleType type) {
+        return switch (type) {
+            case COMPUTE, ACCELERATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
+            case CORE -> CORE_ACCEPTS;
+            case RANGE, EHV_BEAM -> RAILGUN_ONLY;
+        };
     }
 
     @Override
     public DeviceSlotType acceptableSlot() {
+        return slot(type);
+    }
+
+    private static DeviceSlotType slot(RailgunModuleType type) {
         return switch (type) {
             case CORE -> DeviceSlotType.CORE;
             case COMPUTE -> DeviceSlotType.COMPUTE;
             case ACCELERATION -> DeviceSlotType.ACCELERATION;
             case RANGE -> DeviceSlotType.RANGE;
             case EHV_BEAM -> DeviceSlotType.EHV_BEAM;
+            case MAGNET -> DeviceSlotType.MAGNET;
             case OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION -> DeviceSlotType.OVERLOAD_EXECUTION;
         };
     }
@@ -67,14 +82,7 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
         if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
             return slotType == DeviceSlotType.CHEST_MODULE;
         }
-        return deviceKind == DeviceKind.RAILGUN && slotType == switch (type) {
-            case CORE -> DeviceSlotType.CORE;
-            case COMPUTE -> DeviceSlotType.COMPUTE;
-            case ACCELERATION -> DeviceSlotType.ACCELERATION;
-            case RANGE -> DeviceSlotType.RANGE;
-            case EHV_BEAM -> DeviceSlotType.EHV_BEAM;
-            case OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION -> DeviceSlotType.OVERLOAD_EXECUTION;
-        };
+        return deviceKind != null && slotType == slot(type) && devices(type).contains(deviceKind);
     }
 
     @Override
@@ -99,7 +107,7 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
             case ACCELERATION -> List.of(new DeviceCapability.AccelerationFactor(0.30D));
             case RANGE -> List.of(new DeviceCapability.RangeMultiplier(2.0D));
             case OVERLOAD_EXECUTION -> List.of(new DeviceCapability.OverloadExecutionTuning(0.02D, 200, 8));
-            case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM -> List.of();
+            case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> List.of();
         };
     }
 
@@ -107,7 +115,15 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
-        if (type == RailgunModuleType.EHV_BEAM) {
+        if (type == RailgunModuleType.COMPUTE || type == RailgunModuleType.ACCELERATION) {
+            tooltip.add(Component.translatable("ae2lt.phase.melee." + type.getSerializedName()));
+        } else if (type == RailgunModuleType.OVERLOAD_EXECUTION || type == RailgunModuleType.MULTIDIMENSIONAL_EXECUTION) {
+            tooltip.add(Component.translatable("ae2lt.phase.melee.execution",
+                    type == RailgunModuleType.OVERLOAD_EXECUTION ? MeleeSettings.OVERLOAD_BASE_DAMAGE : "∞"));
+        }
+        if (type == RailgunModuleType.MAGNET) {
+            tooltip.add(Component.translatable("ae2lt.phase.magnet_hint"));
+        } else if (type == RailgunModuleType.EHV_BEAM) {
             tooltip.add(Component.translatable("ae2lt.railgun.ehv_beam.tooltip"));
         } else if (type == RailgunModuleType.OVERLOAD_EXECUTION) {
             tooltip.add(Component.translatable("ae2lt.railgun.percentage.tooltip"));

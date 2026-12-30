@@ -11,6 +11,7 @@ import com.moakiee.ae2lt.network.railgun.RailgunRecoilFxPacket;
 import com.moakiee.ae2lt.network.tianshu.OpenMaintenanceEditorPacket;
 import com.moakiee.ae2lt.network.tianshu.ClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceEditorSyncPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import com.moakiee.ae2lt.network.tianshu.RequestClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.SaveMaintenanceRulePacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceSummarySyncPacket;
@@ -31,16 +32,23 @@ public final class NetworkInit {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar("5");
+        com.moakiee.ae2lt.tiangong.PhasePackets.register(registrar.versioned("7"));
+        registrar.playToClient(MultiblockIssueHighlightPacket.TYPE, MultiblockIssueHighlightPacket.STREAM_CODEC, MultiblockIssueHighlightPacket::handle);
         registrar.playToServer(ReturnToDeviceManagementPacket.TYPE, ReturnToDeviceManagementPacket.STREAM_CODEC, ReturnToDeviceManagementPacket::handle);
         registrar.playToServer(NetworkManagementRequestPacket.TYPE, NetworkManagementRequestPacket.STREAM_CODEC, NetworkManagementRequestPacket::handle);
         registrar.playToClient(NetworkManagementSyncPacket.TYPE, NetworkManagementSyncPacket.STREAM_CODEC, NetworkManagementSyncPacket::handle);
+        registrar.playToClient(com.moakiee.ae2lt.network.mest.MestMenuSyncPacket.TYPE,
+                com.moakiee.ae2lt.network.mest.MestMenuSyncPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.network.mest.MestMenuSyncPacket::handle);
         registrar.playToClient(com.moakiee.ae2lt.network.tianshu.BigStockPacket.TYPE,
                 com.moakiee.ae2lt.network.tianshu.BigStockPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.tianshu.BigStockPacket::handle);
         registrar.playToServer(com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket.TYPE,
                 com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket::handle);
+        registrar.playToServer(EncodeUnencodedLoopPacket.TYPE,
+                EncodeUnencodedLoopPacket.STREAM_CODEC, EncodeUnencodedLoopPacket::handle);
         registrar.playToServer(com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket.TYPE,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket::handle);
@@ -61,9 +69,9 @@ public final class NetworkInit {
                 FrequencyCardLinkShortcutPacket.STREAM_CODEC,
                 FrequencyCardLinkShortcutPacket::handle);
         registrar.playToServer(
-                ToggleFrequencyCardAutoConnectPacket.TYPE,
-                ToggleFrequencyCardAutoConnectPacket.STREAM_CODEC,
-                ToggleFrequencyCardAutoConnectPacket::handle);
+                CycleFrequencyCardModePacket.TYPE,
+                CycleFrequencyCardModePacket.STREAM_CODEC,
+                CycleFrequencyCardModePacket::handle);
         registrar.playToServer(
                 OpenFrequencyMenuPacket.TYPE,
                 OpenFrequencyMenuPacket.STREAM_CODEC,
@@ -91,19 +99,10 @@ public final class NetworkInit {
                 ChangeMemberPacket.STREAM_CODEC,
                 ChangeMemberPacket::handle);
 
+        registrar.playToClient(EasterEggPacket.TYPE, EasterEggPacket.STREAM_CODEC, EasterEggPacket::handle);
+
         // S→C
-        registrar.playToClient(
-                EasterEggPacket.TYPE,
-                EasterEggPacket.STREAM_CODEC,
-                EasterEggPacket::handle);
-        registrar.playToClient(
-                PigmeeAssemblerAnimationPacket.TYPE,
-                PigmeeAssemblerAnimationPacket.STREAM_CODEC,
-                PigmeeAssemblerAnimationPacket::handle);
-        registrar.playToClient(
-                RitualItemBurstPacket.TYPE,
-                RitualItemBurstPacket.STREAM_CODEC,
-                RitualItemBurstPacket::handle);
+
         registrar.playToClient(
                 SyncFrequencyListPacket.TYPE,
                 SyncFrequencyListPacket.STREAM_CODEC,
@@ -124,7 +123,7 @@ public final class NetworkInit {
                 CelestweaveSubmoduleActivePacket.TYPE,
                 CelestweaveSubmoduleActivePacket.STREAM_CODEC,
                 CelestweaveSubmoduleActivePacket::handle);
-        registrar.playToClient(
+        registrar.versioned("flight-settings-2").playToClient(
                 FlightInertiaSyncPacket.TYPE,
                 FlightInertiaSyncPacket.STREAM_CODEC,
                 FlightInertiaSyncPacket::handle);
@@ -223,6 +222,20 @@ public final class NetworkInit {
                 ClosedLoopResultPagePacket.TYPE,
                 ClosedLoopResultPagePacket.STREAM_CODEC,
                 ClosedLoopResultPagePacket::handle);
+
+        // World Arc Processing (v4)
+        registrar.playToClient(
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket::handle);
+        registrar.playToClient(
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::handle);
+        registrar.playToServer(
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket::handle);
     }
 
     public static ResourceLocation id(String path) {

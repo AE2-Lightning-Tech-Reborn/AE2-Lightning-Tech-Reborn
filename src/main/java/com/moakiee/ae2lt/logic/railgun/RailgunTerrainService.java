@@ -80,9 +80,9 @@ public final class RailgunTerrainService {
         };
 
         BlockPos centerPos = BlockPos.containing(center);
-        if (RailgunSettings.soundEnabled(stack)) {
+        if (tier != RailgunChargeTier.EHV3 && RailgunSettings.soundEnabled(stack)) {
             level.playSound(null, centerPos, ModSounds.RAILGUN_FIRE_IMPACT.get(), SoundSource.BLOCKS,
-                    1.5F + tier.ordinal() * 0.3F, 0.5F);
+                    0.75F + tier.ordinal() * 0.12F, 0.92F);
         }
 
         List<BlockPos> candidates = collectSphere(centerPos, radius);

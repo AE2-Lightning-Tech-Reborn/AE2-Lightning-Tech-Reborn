@@ -3,24 +3,23 @@ package com.moakiee.ae2lt.menu.hub;
 import com.moakiee.ae2lt.celestweave.ArmorWearer;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.PhaseSession;
 import com.moakiee.ae2lt.ui.DeviceHubUi;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
-/** Entry point and access checks for opening the native LDLib DeviceHub UI. */
+/** Entry point and access checks for opening the Tiangong/DeviceHub UI. */
 public final class DeviceHubHost {
     private DeviceHubHost() {
     }
 
-    /** Open the hub for a player with the given default tab. */
     public static void open(ServerPlayer player, int defaultTab) {
-        int resolvedTab = resolveDefaultTab(player, defaultTab);
-        if (resolvedTab < 0) {
-            return;
-        }
-        DeviceHubUi.open(player, resolvedTab, null);
+        if (!player.isAlive() || player.isSpectator() || player.containerMenu != player.inventoryMenu
+                || Gear.equipped(player).isEmpty()) return;
+        PhaseSession.open(player, null, false);
     }
 
     public static boolean canConfigure(Player player, LivingEntity wearer) {
@@ -31,6 +30,10 @@ public final class DeviceHubHost {
     }
 
     public static void openForEntity(ServerPlayer player, LivingEntity wearer) {
+        if (wearer == player) {
+            open(player, DeviceHubUi.TAB_CHESTPLATE);
+            return;
+        }
         if (!canConfigure(player, wearer) || !player.hasLineOfSight(wearer)) {
             return;
         }

@@ -123,6 +123,90 @@ class AE2NativeMachineAdapterTest {
         assertEquals(0L, target.inserted(COBBLESTONE));
     }
 
+    private static final AE2NativeMachineAdapter.PlannedInputs ORDERED_INPUTS =
+            new AE2NativeMachineAdapter.PlannedInputs(
+                    new AEKey[]{STICK, COBBLESTONE}, new long[]{2L, 3L});
+
+    @Test
+    void orderedFallbackCommitsOnlyOneCopyAndUnlocksTheSecondInput() {
+        var target = new OrderedTarget();
+        var batch = AE2NativeMachineAdapter.pushPlannedCopies(
+                target, ORDERED_INPUTS, 64, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(PushResult.FULL, batch);
+        assertEquals(0, target.writes);
+
+        var result = orderedFallback(target);
+        assertEquals(1, result.acceptedCopies());
+        assertTrue(result.overflow().isEmpty());
+        assertEquals(2, target.first);
+        assertEquals(3, target.second);
+        assertEquals(2, target.writes);
+    }
+
+    @Test
+    void orderedFallbackRetainsOnlyTheUnsentSuffixUntilTheMachineUnlocks() {
+        var target = new OrderedTarget();
+        target.secondLimit = 0;
+        var result = orderedFallback(target);
+        assertEquals(1, result.acceptedCopies());
+        assertEquals(2, target.first);
+        assertEquals(List.of(new GenericStack(COBBLESTONE, 3L)), result.overflow());
+        assertEquals(0, orderedFallback(target).acceptedCopies(), "do not stack more A on pending inputs");
+        target.secondLimit = 3;
+        var pending = result.overflow().getFirst();
+        assertEquals(3, target.insert(pending.what(), pending.amount(), Actionable.MODULATE));
+        assertEquals(2, target.first);
+        assertEquals(3, target.second);
+    }
+
+    @Test
+    void orderedFallbackNeedsAFullPrefixAndAnActualTransfer() {
+        var target = new OrderedTarget();
+        target.firstLimit = 1;
+        assertEquals(0, orderedFallback(target).acceptedCopies());
+        assertEquals(0, target.writes);
+
+        target.firstLimit = 64;
+        target.rejectCommit = true;
+        var result = orderedFallback(target);
+        assertEquals(0, result.acceptedCopies());
+        assertTrue(result.overflow().isEmpty());
+        assertEquals(0, target.first);
+        assertEquals(0, target.second);
+    }
+
+    private static PushResult orderedFallback(OrderedTarget target) {
+        return AE2NativeMachineAdapter.pushOrderedCopy(target, ORDERED_INPUTS, Set.of(STICK, COBBLESTONE));
+    }
+
+    private static final class OrderedTarget implements PatternProviderTarget {
+        long firstLimit = 128;
+        long secondLimit = 3;
+        long first;
+        long second;
+        int writes;
+        boolean rejectCommit;
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode) {
+            boolean isFirst = what.equals(STICK);
+            long capacity = isFirst ? firstLimit - first : first >= 2 ? secondLimit - second : 0;
+            long accepted = Math.min(amount, capacity);
+            if (mode == Actionable.MODULATE) {
+                writes++;
+                if (rejectCommit) return 0;
+                if (isFirst) first += accepted;
+                else second += accepted;
+            }
+            return accepted;
+        }
+
+        @Override
+        public boolean containsPatternInput(Set<AEKey> patternInputs) {
+            return first > 0 || second > 0;
+        }
+    }
+
     @Test
     void adaptiveBatchStillRejectsAnIncompleteAggregateBeforeMutation() {
         var target = new CapacityTarget(Map.of(STICK, 16L));
@@ -158,7 +242,7 @@ class AE2NativeMachineAdapterTest {
                 selected,
                 filter,
                 IActionSource.empty(),
-                acceptingSink(accepted));
+                acceptingSink(accepted), false);
 
         assertSame(OutputReturnResult.EXTRACTED, result);
         assertEquals(1, selected.size());
@@ -199,7 +283,7 @@ class AE2NativeMachineAdapterTest {
 
         assertFalse(filter.isEmpty(), "unfiltered AUTO must remain eligible for polling");
         var result = AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted));
+                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted), true);
 
         assertSame(OutputReturnResult.EXTRACTED, result);
         assertEquals(0L, first.amount);
@@ -216,7 +300,7 @@ class AE2NativeMachineAdapterTest {
         filter.allowStrict(STICK);
 
         var result = AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted));
+                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted), true);
 
         assertSame(OutputReturnResult.EXTRACTED, result);
         assertEquals(0L, first.amount);
@@ -248,13 +332,43 @@ class AE2NativeMachineAdapterTest {
         };
 
         assertSame(OutputReturnResult.EXTRACTED, AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink));
+                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink, true));
         assertEquals(12L, storage.amount);
         assertEquals(5L, accepted.get());
         assertSame(OutputReturnResult.BLOCKED, AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink));
+                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink, true));
         assertEquals(12L, storage.amount);
         assertEquals(1, storage.extractCount);
+    }
+
+    @Test
+    void pushPlannedCopiesMatchesCompleteBatchAndRejectsOverflowScaling() {
+        var base = new AE2NativeMachineAdapter.PlannedInputs(
+                new AEKey[] {COBBLESTONE, STICK},
+                new long[] {3L, 2L});
+
+        var enough = new CapacityTarget(Map.of(COBBLESTONE, 12L, STICK, 8L));
+        var ok = AE2NativeMachineAdapter.pushPlannedCopies(
+                enough, base, 4, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(4, ok.acceptedCopies());
+        assertTrue(ok.overflow().isEmpty());
+        assertEquals(12L, enough.inserted.getOrDefault(COBBLESTONE, 0L));
+        assertEquals(8L, enough.inserted.getOrDefault(STICK, 0L));
+
+        // Second input short: rejected cleanly without mutating the first input.
+        var shortSecond = new CapacityTarget(Map.of(COBBLESTONE, 12L, STICK, 6L));
+        var rejected = AE2NativeMachineAdapter.pushPlannedCopies(
+                shortSecond, base, 4, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(0, rejected.acceptedCopies());
+        assertEquals(0L, shortSecond.inserted.getOrDefault(COBBLESTONE, 0L));
+
+        // Multiplication overflow rejects before touching target.
+        var huge = new AE2NativeMachineAdapter.PlannedInputs(
+                new AEKey[] {COBBLESTONE},
+                new long[] {Long.MAX_VALUE / 2});
+        var overflow = AE2NativeMachineAdapter.pushPlannedCopies(
+                enough, huge, 4, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(0, overflow.acceptedCopies());
     }
 
     private static MEStorage storage(String description) {

@@ -1,0 +1,13 @@
+{
+  "type": "ae2lt:crystal_catalyzer",
+  "catalyst": {
+    "item": "minecraft:prismarine_bricks"
+  },
+  "catalystCount": 1,
+  "output": {
+    "id": "minecraft:prismarine_shard",
+    "count": 1
+  },
+  "energyPerCycle": 1,
+  "lightningCost": 1
+}

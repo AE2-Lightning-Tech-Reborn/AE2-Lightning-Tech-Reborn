@@ -22,6 +22,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.client.gui.FrequencyScreen;
 import com.moakiee.ae2lt.client.gui.NetworkManagementScreen;
+import com.moakiee.ae2lt.client.gui.RemoteDeviceMenuNavigation;
+import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.logic.management.ManagementSnapshot;
@@ -61,6 +63,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class RemoteDeviceClientProbe {
     private static final BlockPos C = new BlockPos(0, 100, 0), FAR = new BlockPos(160, 100, 0);
+    private static final BlockPos WORKBENCH = FAR.south(3);
+    private static final String WORKBENCH_ID = "ae2lt:overload_device_workbench";
     private static int ticks, phase;
     private static volatile boolean connected;
     private static boolean started;

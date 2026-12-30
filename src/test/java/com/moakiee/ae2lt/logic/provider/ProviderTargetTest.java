@@ -365,7 +365,7 @@ class ProviderTargetTest {
     }
 
     @Test
-    void overflowKeepsLastChunkThatAvoidedSendList() {
+    void overflowClampsRememberedChunkToOneAndSuppressesGrowth() {
         var pattern = new EmptyPattern();
         target.pushPattern(
                 pattern,
@@ -401,11 +401,11 @@ class ProviderTargetTest {
                     return new ProviderTarget.BatchChunk(copies, true, false);
                 });
 
-        assertEquals(List.of(4), nextChunks);
+        assertEquals(List.of(1), nextChunks);
     }
 
     @Test
-    void overflowOnStartingChunkDegradesNextAttempt() {
+    void overflowOnStartingChunkClampsNextAttemptToOne() {
         var pattern = new EmptyPattern();
         target.pushPattern(
                 pattern,
@@ -432,7 +432,7 @@ class ProviderTargetTest {
                     return new ProviderTarget.BatchChunk(copies, true, false);
                 });
 
-        assertEquals(List.of(2), nextChunks);
+        assertEquals(List.of(1), nextChunks);
     }
 
     @Test
@@ -699,6 +699,54 @@ class ProviderTargetTest {
             tag.getCompound("step").putInt("reservoir_tail_upper", upper);
             assertEquals(null, AdaptiveBatchStatePersistence.readSnapshot(tag));
         }
+    }
+
+    @Test
+    void restoreIndexKeepsFirstLiveInstanceAndMatchesTheCompleteEndpoint() {
+        var first = new WirelessConnection(Level.OVERWORLD, BlockPos.ZERO, Direction.EAST);
+        var duplicate = WirelessConnection.fromTag(first.toTag());
+        var otherFace = new WirelessConnection(Level.OVERWORLD, BlockPos.ZERO, Direction.WEST);
+        var otherLevel = new WirelessConnection(Level.NETHER, BlockPos.ZERO, Direction.EAST);
+        var index = TargetAddress.indexByAddress(List.of(first, otherLevel, otherFace, duplicate));
+        assertEquals(3, index.size());
+        for (var target : List.of(first, otherLevel, otherFace)) {
+            assertSame(target, index.get(WirelessConnection.fromTag(target.toTag())));
+        }
+        assertFalse(index.containsKey(new WirelessConnection(Level.OVERWORLD, BlockPos.ZERO, Direction.UP)));
+    }
+
+    @Test
+    void capacityQueriesDoNotCreateHistoryForUntouchedTargets() {
+        var pattern = new ProviderSchedulerRetentionTest.Pattern();
+        assertEquals(0, target.batchStepCandidate(pattern, 0, 0));
+        assertEquals(1, target.batchStepCandidate(pattern, 32, 0));
+        assertEquals(1, target.batchStepProvenChunk(pattern, 32, 0));
+        assertEquals(32, target.batchStepRampAllowance(pattern, 32, 0));
+        assertEquals(0, target.reservoirRefillCapacity(pattern, 0));
+        assertFalse(target.hasReservoirBatchState(pattern, 0));
+        target.pushPatternStep(pattern, 32, 0, true, () -> true,
+                copies -> { throw new AssertionError("blocked"); });
+        assertTrue(target.adaptiveBatchSnapshots().isEmpty());
+        assertFalse(target.consumeAdaptiveBatchHistoryDirty());
+    }
+
+    @Test
+    void transientCapacityHintCannotInvalidateAProvenReservoirTailOnSave() {
+        var pattern = new EmptyPattern();
+        target.restoreAdaptiveBatchSnapshot(pattern, learnedReservoirSnapshot());
+        var attempts = new ArrayList<Integer>();
+        var result = target.pushPatternStep(pattern, 1000, 3, true, () -> false, copies -> {
+            attempts.add(copies);
+            return attempts.size() == 3
+                    ? ProviderTarget.BatchChunk.rejected(4, false)
+                    : new ProviderTarget.BatchChunk(copies, true, false);
+        });
+        assertEquals(List.of(8, 8, 12), attempts);
+        assertEquals(16, result.ownedCopies());
+        var snapshot = target.adaptiveBatchSnapshots().get(pattern);
+        assertEquals(8, snapshot.step().reservoirTailLower());
+        assertEquals(snapshot, AdaptiveBatchStatePersistence.readSnapshot(
+                AdaptiveBatchStatePersistence.writeSnapshot(snapshot)));
     }
 
     @Test

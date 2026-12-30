@@ -3,13 +3,52 @@ package com.moakiee.ae2lt.blockentity;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity.CooldownTracker;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity.ExportTransferState;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity.IOSpeedMode;
+import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity.IoDirection;
+import com.moakiee.ae2lt.logic.transfer.PeriodicWindow;
 import com.moakiee.ae2lt.logic.transfer.TransferPollSchedule;
 
 /** Exercise production timing against finite machines; delays themselves are not the oracle. */
 class OverloadedInterfaceTransferCadenceTest {
+    @ParameterizedTest
+    @CsvSource({"NORMAL,IMPORT", "FAST,IMPORT", "NORMAL,EXPORT", "FAST,EXPORT"})
+    void coldInventoryFindsPeriodicWindow(IOSpeedMode mode, IoDirection direction) {
+        int maximum = mode == IOSpeedMode.FAST ? 20 : 80;
+        boolean strict = Boolean.getBoolean("ae2lt.interface.acceptance");
+        PeriodicWindow.verify(mode + " " + direction, maximum, strict, phase -> {
+            var pull = new CooldownTracker();
+            var push = new ExportTransferState();
+            long due = 0;
+            int probes = 0;
+            for (int tick = 0; tick < PeriodicWindow.END; tick++) {
+                if (tick < due) continue;
+                probes++;
+                assertTrue(probes <= tick / maximum + 12, "excessive cold polling at " + tick);
+                boolean open = PeriodicWindow.open(tick, phase);
+                if (direction == IoDirection.IMPORT) {
+                    if (open) pull.onSuccess(tick, mode);
+                    else pull.onFail(tick, mode);
+                    due = pull.cooldownUntil();
+                } else {
+                    if (open) push.accepted(tick, 1, false, mode);
+                    else push.rejected(tick, mode);
+                    due = push.untilTick;
+                }
+                assertTrue(due > tick && due <= tick + maximum);
+                if (open) {
+                    assertEquals(tick + 1, due);
+                    return tick;
+                }
+            }
+            return -1;
+        });
+    }
+
     @Test
     void fillingFiniteMachinesPreservesProductionWithBoundedVisits() {
         for (var mode : IOSpeedMode.values()) {

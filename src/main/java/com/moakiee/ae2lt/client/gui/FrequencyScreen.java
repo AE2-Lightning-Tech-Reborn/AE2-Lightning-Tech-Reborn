@@ -26,14 +26,15 @@ import java.util.UUID;
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
-import appeng.client.gui.style.StyleManager;
 import appeng.core.network.serverbound.SwitchGuisPacket;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.frequency.ClientFrequencyCache;
+import com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.CachedFrequency;
 import com.moakiee.ae2lt.client.frequency.ManagementViewCache;
 import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 import com.moakiee.ae2lt.grid.FrequencyAccessLevel;
+import com.moakiee.ae2lt.grid.FrequencyPins;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequency;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
@@ -71,6 +72,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final ResourceLocation TEXTURE_SELECTION = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID, "textures/gui/wireless_overloaded_selection.png");
     private static final LdlibStyleSprite ATLAS_SELECTION = new LdlibStyleSprite(TEXTURE_SELECTION, 256, 256);
+    private static final ResourceLocation TEXTURE_PIN = ResourceLocation.fromNamespaceAndPath(
+            AE2LightningTech.MODID, "textures/gui/buttons/frequency_pin.png");
+    private static final LdlibStyleSprite ATLAS_PIN = new LdlibStyleSprite(TEXTURE_PIN, 32, 16);
     private static final ResourceLocation TEXTURE_LIST = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID, "textures/gui/wireless_overloaded_list.png");
     private static final LdlibStyleSprite ATLAS_LIST = new LdlibStyleSprite(TEXTURE_LIST, 256, 256);
@@ -108,7 +112,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final int FOOTER_Y = GUI_HEIGHT - 24;
     private static final int FOOTER_BUTTON_WIDTH = (GUI_WIDTH - 24) / 3;
 
-    private final ScreenStyle ae2Style = StyleManager.loadStyleDoc("/screens/common/common.json");
+    private ScreenStyle ae2Style = AE2GuiPalette.common();
     private Button channelAutoButton, energyAutoButton;
 
     private FrequencyPage currentTab = FrequencyPage.TAB_HOME;
@@ -116,6 +120,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
      * Top row index currently scrolled to within the Selection / Member tab lists.
      */
     private int selectionScroll = 0;
+    private List<CachedFrequency> selectionRows = List.of();
+    private FrequencyPins lastPins = FrequencyPins.EMPTY;
     private int memberScroll = 0;
     private int connectionScroll = 0;
 
@@ -189,6 +195,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         FieldFocus focus = captureFocus();
         releaseInputs();
         super.init();
+        ae2Style = AE2GuiPalette.common();
         pages.clear();
         visiblePage = null;
         visibleTab = null;
@@ -225,7 +232,10 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                     : !page.isManagement() || managementAvailable());
         });
         int revision = ClientFrequencyCache.revision(), frequency = freqMenu().getCurrentFrequencyId();
-        if (revision != lastCacheRevision || frequency != lastFreqId) {
+        boolean pinsChanged = freqMenu().pins != lastPins;
+        lastPins = freqMenu().pins;
+        if (revision != lastCacheRevision || frequency != lastFreqId
+                || (pinsChanged && currentTab == FrequencyPage.TAB_SELECTION)) {
             lastCacheRevision = revision;
             lastFreqId = frequency;
             refreshPage();
@@ -549,17 +559,10 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             if (page.isManagement() && !showManagement) continue;
             var button = navigationTab(() -> { closePopup(); switchTab(page); }, Component.translatable(page.navigationTranslationKey()))
                     .setId(page.widgetId());
-            String name = switch (page) {
-                case TAB_HOME -> "menu";
-                case TAB_SELECTION -> "frequency_select";
-                case TAB_MEMBER -> "frequency_member";
-                default -> null;
-            };
+            String name = FrequencyNavigation.tabTexture(page);
             var customIcon = name == null ? null
                     : com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton.glyph(name);
-            var itemIcon = page == FrequencyPage.TAB_DEVICES
-                    ? new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(new net.minecraft.world.item.ItemStack(appeng.core.definitions.AEBlocks.DRIVE.block()))
-                    : page == FrequencyPage.TAB_ENERGY
+            var itemIcon = page == FrequencyPage.TAB_ENERGY
                     ? new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(new net.minecraft.world.item.ItemStack(appeng.core.definitions.AEBlocks.ENERGY_CELL.block())) : null;
             var tabNormal = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND);
             var tabFocus = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND_FOCUS);
@@ -750,8 +753,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 Component.translatable("ae2lt.gui.tab.create"), btn -> switchTab(FrequencyPage.TAB_CREATE));
     }
 
-    private java.util.List<com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.CachedFrequency> filteredFrequencies() {
-        var all = ClientFrequencyCache.getAllFrequenciesSorted();
+    private List<CachedFrequency> filteredFrequencies() {
+        var all = ClientFrequencyCache.getAllFrequenciesSorted(freqMenu().pins.ids());
         String q = selectionSearchQuery.trim().toLowerCase(java.util.Locale.ROOT);
         if (q.isEmpty()) return all;
         return all.stream()
@@ -773,7 +776,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         };
         Component display = Component.literal(label)
                 .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(f.color() & 0xFFFFFF)));
-        return rowButton(display, () -> f.id() == freqMenu().getCurrentFrequencyId(), b -> {
+        return pinnableRow(display, () -> f.id() == freqMenu().getCurrentFrequencyId(), f, b -> {
             if (needsPasswordUnlock(f)) {
                 passwordPromptFreqId = f.id();
                 passwordPromptFreqName = f.name();
@@ -1292,7 +1295,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     private void buildSelectionSummary() {
         Supplier<Component> total = () -> Component.translatable("ae2lt.gui.frequency.total")
-                .append(": " + ClientFrequencyCache.getAllFrequenciesSorted().size());
+                .append(": " + ClientFrequencyCache.getAllFrequencies().size());
         var prefix = Component.translatable("ae2lt.gui.frequency.current").append(": ");
         int swatchX = 10 + font.width(prefix);
         text(() -> prefix, 10, 37, font.width(prefix));
@@ -1393,6 +1396,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private FrequencyAccessLevel selfAccess() {
+        if (freqMenu().isFrequencySuperadminModeEnabled()) {
+            return FrequencyAccessLevel.OWNER;
+        }
         var members = ClientFrequencyCache.getMembers(freqMenu().getCurrentFrequencyId());
         var mc = Minecraft.getInstance();
         if (mc.player == null) return FrequencyAccessLevel.BLOCKED;
@@ -1432,8 +1438,26 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         return button;
     }
 
-    private static final class FrequencyRow extends Button {
+    private interface BindingRow {
+        Runnable refreshBinding();
+    }
+
+    private static final class FrequencyRow extends Button implements BindingRow {
         Runnable refreshBinding;
+
+        @Override
+        public Runnable refreshBinding() {
+            return refreshBinding;
+        }
+    }
+
+    private static final class PinnableFrequencyRow extends UIElement implements BindingRow {
+        Runnable refreshBinding;
+
+        @Override
+        public Runnable refreshBinding() {
+            return refreshBinding;
+        }
     }
 
     private Button rowButton(Component message, java.util.function.Consumer<Button> action) {
@@ -1494,6 +1518,86 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         return button;
     }
 
+    private UIElement pinnableRow(Component message, java.util.function.BooleanSupplier bound,
+            CachedFrequency frequency, java.util.function.Consumer<Button> action) {
+        int fullWidth = LIST_ROW_WIDTH, height = LIST_ROW_BUTTON_HEIGHT;
+        int clickWidth = fullWidth - height;
+        var container = new PinnableFrequencyRow();
+        container.layout(layout -> layout.width(fullWidth).height(height));
+        var button = new Button().noText();
+        var boundLabel = Component.translatable("ae2lt.gui.frequency.bound");
+        var plain = LdlibScreens.either(() -> button.isActive() && (button.isHover() || button.isFocused()),
+                ATLAS_SELECTION.slice(0, 232, fullWidth, height), ATLAS_SELECTION.slice(0, 208, fullWidth, height));
+        var selected = LdlibScreens.either(() -> button.isActive() && (button.isHover() || button.isFocused()),
+                new ColorRectTexture(0xFF88C0F4), new ColorRectTexture(0xFF78B0E4));
+        var face = LdlibScreens.either(bound, selected, plain);
+        // Paint the full card behind both buttons, but keep their click targets disjoint.
+        container.style(style -> style.background(face));
+        var topEdge = block(container, 0, 0, fullWidth, 1, 0xFFDAFFFF);
+        var bottomEdge = block(container, 0, height - 1, fullWidth, 1, 0xFF5282B8);
+        var leftEdge = block(container, 0, 0, 2, height, 0xFF1864AB);
+        button.buttonStyle(style -> style.baseTexture(IGuiTexture.EMPTY)
+                .hoverTexture(IGuiTexture.EMPTY).pressedTexture(IGuiTexture.EMPTY));
+        button.setOnClick(event -> action.accept(button));
+        TextColor styleColor = message.getStyle().getColor();
+        int textX = styleColor == null ? 6 : 16;
+        if (styleColor != null) {
+            block(button, 6, (height - 6) / 2, 6, 6, 0xFF202430);
+            block(button, 7, (height - 6) / 2 + 1, 4, 4, 0xFF000000 | styleColor.getValue());
+        }
+        var label = LdlibScreens.label(Component.empty(), textColor());
+        label.setAllowHitTest(false);
+        button.addChild(LdlibScreens.at(label, textX, (height - 8) / 2, clickWidth - 22, 9));
+        int badgeWidth = font.width(boundLabel) + 6;
+        var badge = block(button, clickWidth - badgeWidth - 4, (height - 12) / 2, badgeWidth, 12, 0x44183858);
+        rowText(badge, boundLabel, 3, 2, badgeWidth - 6, 0xFF102840);
+        badge.getChildren().forEach(child -> child.setAllowHitTest(false));
+        boolean[] previous = {!bound.getAsBoolean()};
+        boolean[] truncated = {false};
+        Runnable update = () -> {
+            boolean activeBinding = bound.getAsBoolean();
+            if (previous[0] == activeBinding) return;
+            previous[0] = activeBinding;
+            int labelWidth = clickWidth - 22 - (activeBinding ? font.width(boundLabel) + 14 : 0);
+            String fitted = FittingText.fit(message.getString(), labelWidth, font::width);
+            truncated[0] = !message.getString().equals(fitted);
+            label.setText(Component.literal(fitted));
+            label.layout(layout -> layout.width(labelWidth));
+            label.textStyle(style -> style.textColor(activeBinding ? 0xFF102840 : textColor()));
+            topEdge.setVisible(activeBinding);
+            bottomEdge.setVisible(activeBinding);
+            leftEdge.setVisible(activeBinding);
+            badge.setVisible(activeBinding);
+        };
+        update.run();
+        container.refreshBinding = update;
+        LdlibScreens.tooltip(button, () -> bound.getAsBoolean()
+                ? List.of(Component.empty().append(message).append(" — ").append(boundLabel))
+                : truncated[0] ? List.of(message) : List.of());
+        container.addChild(LdlibScreens.at(button, 0, 0, clickWidth, height));
+
+        var pin = new Button().noText();
+        var pinOn = ATLAS_PIN.slice(16, 0, 16, 16);
+        var pinOff = ATLAS_PIN.slice(0, 0, 16, 16);
+        IGuiTexture pinFace = (g, mx, my, x, y, w, h, ticks) -> {
+            int inset = (height - 16) / 2;
+            int ix = (int) x + inset, iy = (int) y + inset;
+            if (pin.isHover() || pin.isFocused()) {
+                GuiSprite.COMMON_OUTLINE.drawTinted(g, ix - 1, iy - 1, 18, 18,
+                        ae2Style.getColor(PaletteColor.SELECTION_COLOR).toARGB());
+            }
+            (freqMenu().pins.ids().contains(frequency.id()) ? pinOn : pinOff)
+                    .draw(g, mx, my, ix, iy, 16, 16, ticks);
+        };
+        pin.buttonStyle(style -> style.baseTexture(pinFace).hoverTexture(pinFace).pressedTexture(pinFace));
+        pin.setOnClick(event -> freqMenu().togglePin(frequency.id()));
+        LdlibScreens.tooltip(pin, () -> List.of(Component.translatable(
+                freqMenu().pins.ids().contains(frequency.id()) ? "ae2lt.gui.frequency.unpin" : "ae2lt.gui.frequency.pin",
+                frequency.name())));
+        container.addChild(LdlibScreens.at(pin, clickWidth, 0, height, height));
+        return container;
+    }
+
     private <T> void addList(Supplier<List<T>> source, IntSupplier savedScroll, java.util.function.IntConsumer onScroll,
             java.util.function.Function<T, UIElement> rowProvider) {
         class State {
@@ -1506,10 +1610,11 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         var view = pages.get(currentTab);
         var rows = LdlibScreens.<T>virtualRows(LIST_ROW_HEIGHT, item -> {
             var element = rowProvider.apply(item);
-            if (element instanceof FrequencyRow row) {
-                view.visuals.add(row.refreshBinding);
+            if (element instanceof BindingRow row) {
+                var refresh = row.refreshBinding();
+                view.visuals.add(refresh);
                 element.addEventListener(UIEvents.REMOVED, event -> {
-                    if (event.target == row) view.visuals.remove(row.refreshBinding);
+                    if (event.target == element) view.visuals.remove(refresh);
                 });
             }
             return element;

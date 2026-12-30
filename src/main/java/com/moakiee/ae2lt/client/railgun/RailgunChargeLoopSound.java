@@ -21,7 +21,7 @@ import com.moakiee.ae2lt.registry.ModSounds;
 public final class RailgunChargeLoopSound extends AbstractTickableSoundInstance {
 
     private static final int FADE_TICKS = 4;
-    private static final float TARGET_VOLUME = 0.7F;
+    private static final float TARGET_VOLUME = 0.65F;
 
     private final LocalPlayer player;
     private boolean active = true;
@@ -62,7 +62,7 @@ public final class RailgunChargeLoopSound extends AbstractTickableSoundInstance 
             return;
         }
         ItemStack using = player.getUseItem();
-        if (!player.isUsingItem() || !(using.getItem() instanceof ElectromagneticRailgunItem)) {
+        if (!player.isUsingItem() || !ElectromagneticRailgunItem.active(using)) {
             requestStop();
         }
         long chargeTicks = using.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);

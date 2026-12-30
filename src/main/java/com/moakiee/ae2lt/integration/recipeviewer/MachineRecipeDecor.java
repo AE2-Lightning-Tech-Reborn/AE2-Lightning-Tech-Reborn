@@ -42,16 +42,14 @@ public final class MachineRecipeDecor {
     }
 
     public static RecipeDecor crystalForeground(RecipeDecor decor, CrystalCatalyzerRecipe recipe, TextLayout text) {
-        int cycleSeconds = recipe.mode() == Mode.CRYSTAL ? 1 : 2;
-        decor.processArrow(CRYSTAL_TEXTURE, 52, 19, 35, 10, 176, 18, cycleSeconds * 1_000L);
+        decor.processArrow(CRYSTAL_TEXTURE, 52, 19, 35, 10, 176, 18,
+                Math.max(50L, recipe.durationTicks() * 50L));
         return text.draw(decor,
                 Component.translatable("jei.ae2lt.crystal_catalyzer.energy", compactEnergy(recipe.energyPerCycle())),
-                Component.translatable("jei.ae2lt.crystal_catalyzer.time",
-                        Component.translatable(recipe.mode().translationKey()), cycleSeconds + "s"),
+                CrystalCatalyzerDisplay.time(recipe),
                 Component.translatable("jei.ae2lt.crystal_catalyzer.lightning",
                         recipe.lightningCost(), tierName(recipe.lightningTier())),
-                Component.translatable("jei.ae2lt.crystal_catalyzer.matrix_note",
-                        CrystalCatalyzerBlockEntity.MATRIX_OUTPUT_MULTIPLIER));
+                CrystalCatalyzerDisplay.matrix(recipe));
     }
 
     public static RecipeDecor overload(OverloadProcessingRecipe recipe) {
@@ -73,7 +71,7 @@ public final class MachineRecipeDecor {
     public static List<Component> crystalFluidTooltip(CrystalCatalyzerRecipe recipe) {
         var lines = new ArrayList<Component>();
         lines.add(Component.translatable("jei.ae2lt.crystal_catalyzer.fluid_fixed", recipe.fluidInput().getAmount()));
-        if (!recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
+        if (recipe.requiresMatrix() || !recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
             lines.add(Component.translatable("jei.ae2lt.crystal_catalyzer.normal_only"));
         }
         return lines;

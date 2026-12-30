@@ -1,12 +1,10 @@
 package com.moakiee.ae2lt.client.equipment;
 
-
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
@@ -37,10 +35,11 @@ public final class LightningKeyClientInit {
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             RailgunClientBootstrap.install();
+            ItemProperties.register(ModItems.TIANGONG.get(),
+                    ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "form"),
+                    (stack, level, entity, seed) -> com.moakiee.ae2lt.tiangong.Form.of(stack).ordinal() / 16f);
             ShieldHitFeedbackClientBootstrap.install();
-            if (ModList.get().isLoaded("curios")) {
-                PigmeeCuriosClientBridge.registerRenderers();
-            }
+
             AEKeyRendering.register(LightningKeyType.INSTANCE, LightningKey.class, LightningKeyRenderHandler.INSTANCE);
 
             ItemProperties.register(
@@ -75,7 +74,17 @@ public final class LightningKeyClientInit {
 
     @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(RailgunClientExtensions.INSTANCE, ModItems.ELECTROMAGNETIC_RAILGUN.get());
+        event.registerFluidType(new net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions() {
+            @Override public net.minecraft.resources.ResourceLocation getStillTexture() {
+                return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_still");
+            }
+            @Override public net.minecraft.resources.ResourceLocation getFlowingTexture() {
+                return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_flow");
+            }
+            @Override public int getTintColor() { return 0xff9bef32; }
+        }, com.moakiee.ae2lt.registry.LiquidExperience.TYPE.get());
+        event.registerItem(RailgunClientExtensions.INSTANCE,
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
     }
 
     @SubscribeEvent
@@ -92,8 +101,7 @@ public final class LightningKeyClientInit {
                 ModItems.LIGHTNING_STORAGE_COMPONENT_II.get(),
                 ModItems.LIGHTNING_STORAGE_COMPONENT_III.get(),
                 ModItems.LIGHTNING_STORAGE_COMPONENT_IV.get(),
-                ModItems.LIGHTNING_STORAGE_COMPONENT_V.get(),
-                ModItems.PIGMEE_STORAGE_CELL.get());
+                ModItems.LIGHTNING_STORAGE_COMPONENT_V.get());
     }
 
     @SubscribeEvent

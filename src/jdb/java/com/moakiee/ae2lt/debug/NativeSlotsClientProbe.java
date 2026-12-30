@@ -117,7 +117,7 @@ public final class NativeSlotsClientProbe {
                         var player = player(mc);
                         var coil = (TeslaCoilBlockEntity) player.level().getBlockEntity(POS);
                         teslaState = new TeslaState(coil.getInventory().getStackInSlot(0).getCount(),
-                                coil.isMatrixInstalled(), coil.getRedstoneControl().hasCard(),
+                                coil.getInstalledMatrixCount() > 0, coil.getRedstoneControl().hasCard(),
                                 coil.getSelectedMode(), coil.getRedstoneControl().getMode(),
                                 player.containerMenu.getCarried().getCount());
                     });

@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
@@ -22,16 +23,87 @@ import appeng.api.stacks.KeyCounter;
 import appeng.core.network.clientbound.CraftingStatusPacket;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.menu.AEBaseMenu;
+import appeng.menu.guisync.GuiSync;
 import appeng.menu.me.common.IncrementalUpdateHelper;
 import appeng.menu.me.crafting.CraftingCPUMenu;
 import appeng.menu.me.crafting.CraftingStatus;
 import appeng.menu.me.crafting.CraftingStatusEntry;
+import appeng.menu.me.crafting.CraftingStatusMenu;
 
 import com.moakiee.ae2lt.crafting.timewheel.Ae2LtTimeWheelCraftingCpuLogic;
+import com.moakiee.ae2lt.crafting.timewheel.SeedRecoveryMenuState;
+import com.moakiee.ae2lt.crafting.timewheel.DispatchWait;
+import com.moakiee.ae2lt.crafting.timewheel.DispatchWaitMenu;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 
 @Mixin(value = CraftingCPUMenu.class, remap = false)
-public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
+public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implements SeedRecoveryMenuState, DispatchWaitMenu {
+    @Shadow @Final private appeng.api.networking.IGrid grid;
+    @Unique @GuiSync(30301) private String ae2lt$waitRows = "";
+    @Unique @GuiSync(30302) private int ae2lt$waitRevision;
+    @Unique @GuiSync(30303) private String ae2lt$located = "";
+    @Unique private java.util.Map<Long, DispatchWait> ae2lt$observations = java.util.Map.of();
+    @Unique private long ae2lt$nextRefresh;
+
+    @Override public String ae2lt$waits() {
+        String prefix = ae2lt$selectedSerial() + "/";
+        return ae2lt$waitRows.startsWith(prefix) ? ae2lt$waitRows.substring(prefix.length()) : "";
+    }
+    @Override public int ae2lt$revision() { return ae2lt$waitRevision; }
+    @Override public String ae2lt$location() { return ae2lt$located; }
+    @Override public void ae2lt$locate(long serial, int index) {
+        if (isClientSide()) sendClientAction("ltLocate",new DispatchWaitMenu.Request(
+                ae2lt$selectedSerial(),serial,index,ae2lt$waitRevision));
+    }
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void ae2lt$initWait(MenuType<?> type,int id,Inventory inventory,Object host,CallbackInfo ci) {
+        registerClientAction("ltLocate", DispatchWaitMenu.Request.class, this::ae2lt$locateServer);
+    }
+
+    @Unique private void ae2lt$locateServer(DispatchWaitMenu.Request request) {
+        if (request == null || request.cpu() != ae2lt$selectedSerial() || request.revision() != ae2lt$waitRevision
+                || !isValidMenu() || !stillValid(getPlayer()) || getPlayer().containerMenu != this) return;
+        var previous = ae2lt$observations.get(request.serial());
+        if (previous == null || previous.providers().isEmpty()) return;
+        var current = ae2lt$collectWaits().get(request.serial());
+        if (!previous.equals(current)) return;
+        var location = current.location(request.index(),grid);
+        if (location != null) ae2lt$located = System.nanoTime() + "/" + location.pos().asLong() + "/" + location.face() + "/" + location.dimension();
+    }
+
+    @Unique private java.util.Map<Long, DispatchWait> ae2lt$collectWaits() {
+        var rows = new java.util.LinkedHashMap<Long, DispatchWait>();
+        if (thunderbolt$timeWheelCpu != null && thunderbolt$timeWheelCpu.getGrid() == grid) {
+            var waits = thunderbolt$timeWheelCpu.getCraftingLogic().dispatchWaits(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
+            waits.forEach((key,wait) -> {
+                var serial = incrementalUpdateHelper.getSerial(key);
+                if (serial != null) rows.put(serial,wait);
+            });
+        } else if (ae2lt$bigCpu != null && ae2lt$bigCpu.isBusy()) {
+            var job = ae2lt$bigCpu.job();
+            if (job.dispatchWait != null && job.waitKey != null && !job.returning && !job.suspended && !job.dispatchFailed) {
+                var status = com.moakiee.ae2lt.crafting.big.BigCraftingStatus.create(ae2lt$bigCpu);
+                for (var entry : status.getEntries())
+                    if (job.waitKey.equals(entry.getWhat())) rows.put(entry.getSerial(),job.dispatchWait);
+            }
+        }
+        return rows;
+    }
+
+    @Unique private void ae2lt$refreshWaits() {
+        if (thunderbolt$timeWheelCpu == null && ae2lt$bigCpu == null) return;
+        long now = getPlayer().level().getGameTime();
+        if (now < ae2lt$nextRefresh) return;
+        ae2lt$nextRefresh = now+5;
+        var rows = ae2lt$collectWaits();
+        var out = new StringBuilder().append(ae2lt$selectedSerial()).append('/');
+        rows.forEach((serial,wait) -> out.append(serial).append('=').append(wait.providers().size()).append(','));
+        if (!rows.equals(ae2lt$observations)) ae2lt$waitRevision++;
+        ae2lt$observations = rows;
+        ae2lt$waitRows = out.toString();
+    }
+
     @Final
     @Shadow
     private IncrementalUpdateHelper incrementalUpdateHelper;
@@ -55,6 +127,21 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
     @Unique
     private TimeWheelCraftingCPU thunderbolt$timeWheelCpu;
 
+    // The terminal changes its selection locally before the server acknowledges the switch.
+    @Unique
+    @GuiSync(30_300)
+    private int ae2lt$recoveringCpu = -1;
+
+    @Unique
+    private int ae2lt$selectedSerial() {
+        return (Object) this instanceof CraftingStatusMenu status ? status.getSelectedCpuSerial() : 0;
+    }
+
+    @Override
+    public boolean ae2lt$isRecoveringSeeds() {
+        return ae2lt$recoveringCpu >= 0 && ae2lt$recoveringCpu == ae2lt$selectedSerial();
+    }
+
     @Unique private com.moakiee.ae2lt.crafting.big.BigCraftingCpu ae2lt$bigCpu;
     @Unique private int ae2lt$bigStatusTicks;
 
@@ -62,8 +149,15 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
         super(menuType, id, playerInventory, host);
     }
 
-    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"), cancellable = true)
-    private void thunderbolt$setTimeWheelCpu(ICraftingCPU selected, CallbackInfo ci) {
+    // AdvancedAE and NeoECOAE can cancel setCPU at HEAD. Detach before their hooks and
+    // claim our CPUs afterwards so their previous listeners are detached as well.
+    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"), order = 900)
+    private void ae2lt$detachPreviousCpu(ICraftingCPU selected, CallbackInfo ci) {
+        ae2lt$waitRows = "";
+        ae2lt$observations = java.util.Map.of();
+        ae2lt$waitRevision++;
+        ae2lt$nextRefresh = 0;
+        ae2lt$recoveringCpu = -1;
         if (this.thunderbolt$timeWheelCpu != null) {
             this.thunderbolt$timeWheelCpu.getCraftingLogic().removeListener(cpuChangeListener);
             this.thunderbolt$timeWheelCpu = null;
@@ -75,7 +169,12 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
             }
         }
 
-        ae2lt$bigCpu=null;
+        ae2lt$bigCpu = null;
+    }
+
+    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"),
+            order = 1100, cancellable = true)
+    private void thunderbolt$setTimeWheelCpu(ICraftingCPU selected, CallbackInfo ci) {
         if (selected instanceof com.moakiee.ae2lt.crafting.big.BigCraftingCpu big) {
             if (cpu != null) { cpu.craftingLogic.removeListener(cpuChangeListener); cpu=null; }
             incrementalUpdateHelper.reset(); cachedSuspend=false;
@@ -118,7 +217,12 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
         if (!isClientSide() && ae2lt$bigCpu != null) ae2lt$bigCpu.toggleSuspended();
         if (!isClientSide() && this.thunderbolt$timeWheelCpu != null) {
             var logic = this.thunderbolt$timeWheelCpu.getCraftingLogic();
-            logic.setJobSuspended(!logic.isJobSuspended());
+            boolean resuming = logic.isJobSuspended();
+            logic.setJobSuspended(!resuming);
+            if (resuming && logic.isJobSuspended()) {
+                getPlayer().displayClientMessage(Component.translatable(
+                        "gui.ae2lt.crafting_status.dispatch_failure"), true);
+            }
         }
     }
 
@@ -131,6 +235,7 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
 
     @Inject(method = "broadcastChanges", at = @At("HEAD"))
     private void thunderbolt$broadcastTimeWheelStatus(CallbackInfo ci) {
+        if (isServerSide()) ae2lt$refreshWaits();
         if (isServerSide() && ae2lt$bigCpu != null) {
             schedulingMode=ae2lt$bigCpu.getSelectionMode();
             cantStoreItems=ae2lt$bigCpu.isBusy() && ae2lt$bigCpu.job().returning;
@@ -142,6 +247,7 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
         }
 
         var logic = this.thunderbolt$timeWheelCpu.getCraftingLogic();
+        ae2lt$recoveringCpu = logic.isSoftCancelling() ? ae2lt$selectedSerial() : -1;
         this.schedulingMode = this.thunderbolt$timeWheelCpu.getSelectionMode();
         this.cantStoreItems = logic.isCantStoreItems();
 

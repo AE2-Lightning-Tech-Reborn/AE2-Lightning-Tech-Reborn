@@ -10,6 +10,7 @@ import appeng.api.stacks.AmountFormat;
 import appeng.client.gui.AEBaseScreen;
 import guideme.PageAnchor;
 import appeng.menu.SlotSemantics;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.ReservedStockMatchMode;
@@ -211,8 +212,10 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
             text(name, Component.literal(font.plainSubstrByWidth(entry.key.getDisplayName().getString(),
                     69 - indent)), entry.craftable ? textColor : style.getColor(PaletteColor.ERROR).toARGB());
             text(stock, Component.literal(compactAmount(entry.key, entry.storedAmount)), textColor);
-            text(global, reserveText(entry.globalAmount, entry.globalMode), entry.globalAmount == 0L ? textColor : 0x245E91);
-            text(rule, reserveText(entry.ruleAmount, entry.ruleMode), entry.ruleAmount == 0L ? textColor : 0x794D91);
+            text(global, reserveText(entry.globalAmount, entry.globalMode),
+                    entry.globalAmount == 0L ? textColor : AE2GuiPalette.accent(style, 0x245E91));
+            text(rule, reserveText(entry.ruleAmount, entry.ruleMode),
+                    entry.ruleAmount == 0L ? textColor : AE2GuiPalette.accent(style, 0x794D91));
         }
     }
 
@@ -330,12 +333,12 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         return "ae2lt.tianshu.maintenance.status." + status.name().toLowerCase(Locale.ROOT);
     }
 
-    private static int statusColor(InventoryMaintenanceStatus status) {
+    private int statusColor(InventoryMaintenanceStatus status) {
         return switch (InventoryMaintenanceBadge.from(status)) {
-            case GREEN -> 0x2B8E43;
-            case YELLOW -> 0x9B6A16;
-            case RED -> 0xB2353B;
-            case GRAY -> 0x6E7379;
+            case GREEN -> AE2GuiPalette.accent(style, 0x2B8E43);
+            case YELLOW -> AE2GuiPalette.accent(style, 0x9B6A16);
+            case RED -> style.getColor(PaletteColor.ERROR).toARGB();
+            case GRAY -> style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         };
     }
 

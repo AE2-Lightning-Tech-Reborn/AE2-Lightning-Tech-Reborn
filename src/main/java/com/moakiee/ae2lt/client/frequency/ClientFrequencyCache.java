@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.client.frequency;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,8 +115,20 @@ public final class ClientFrequencyCache {
     }
 
     public static List<CachedFrequency> getAllFrequenciesSorted() {
+        return getAllFrequenciesSorted(List.of());
+    }
+
+    public static List<CachedFrequency> getAllFrequenciesSorted(List<Integer> pins) {
+        var byId = Comparator.comparingInt(CachedFrequency::id);
         var list = new ArrayList<>(cache.values());
-        list.sort((a, b) -> Integer.compare(a.id(), b.id()));
+        if (pins.isEmpty()) {
+            list.sort(byId);
+        } else {
+            var ranks = new HashMap<Integer, Integer>();
+            for (int id : pins) ranks.put(id, ranks.size());
+            list.sort(Comparator.<CachedFrequency>comparingInt(f -> ranks.getOrDefault(f.id(), Integer.MAX_VALUE))
+                    .thenComparing(byId));
+        }
         return list;
     }
 

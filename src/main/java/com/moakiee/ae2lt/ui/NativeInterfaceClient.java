@@ -108,4 +108,18 @@ public final class NativeInterfaceClient {
     public static int textWidth(String text) {
         return Minecraft.getInstance().font.width(text);
     }
+
+    /** Opens the Vacuum Card panel on the client and relays its actions through the LDLib root. */
+    public static void attachVacuumPanel(UIElement button, net.minecraft.world.entity.player.Player player,
+            UIElement root, java.util.function.LongSupplier state) {
+        button.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_DOWN, event -> {
+            if (event.button != 0 || state.getAsLong() < 0) return;
+            Minecraft.getInstance().pushGuiLayer(new com.moakiee.ae2lt.client.tianshu.VacuumPanel(
+                    player.containerMenu, state, action -> {
+                        var data = new net.minecraft.nbt.CompoundTag();
+                        data.putInt("action", action);
+                        root.sendMessage("vacuum", data);
+                    }, false));
+        });
+    }
 }

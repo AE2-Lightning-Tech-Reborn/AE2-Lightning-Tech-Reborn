@@ -22,7 +22,7 @@ final class EmiTeslaCoilRecipe extends BasicEmiRecipe {
                 AE2LTEmiCategories.TESLA_COIL,
                 EmiRecipeWidgets.syntheticId("tesla_coil/" + mode.getSerializedName()),
                 WIDTH,
-                90);
+                96);
         this.mode = mode;
         if (mode == TeslaCoilMode.HIGH_VOLTAGE) {
             inputs.add(EmiStack.of(
@@ -42,7 +42,7 @@ final class EmiTeslaCoilRecipe extends BasicEmiRecipe {
         if (!inputs.isEmpty()) {
             EmiRecipeWidgets.addLargeStackSlot(widgets, inputs.getFirst(), 12, 8);
         }
-        EmiRecipeWidgets.addDecor(widgets, EmiRecipeWidgets.decor(widgets)
+        var decor = EmiRecipeWidgets.decor(widgets)
                 .horizontalRevealWallClock(ARROW_TEXTURE, 54, 11, 35, 10, 176, 18, 1_500)
                 .lightningIcon(118, 8, mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE
                         ? LightningKey.EXTREME_HIGH_VOLTAGE : LightningKey.HIGH_VOLTAGE)
@@ -61,7 +61,12 @@ final class EmiTeslaCoilRecipe extends BasicEmiRecipe {
                                 : mode.requiredHighVoltage()), 58, EmiRecipeWidgets.TEXT_COLOR)
                 .centeredText(Component.translatable(mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE
                         ? "jei.ae2lt.tesla_coil.output_ehv"
-                        : "jei.ae2lt.tesla_coil.output_hv"), 70, EmiRecipeWidgets.TEXT_COLOR));
+                        : "jei.ae2lt.tesla_coil.output_hv"), 70, EmiRecipeWidgets.TEXT_COLOR);
+        if (mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE) {
+            decor.centeredText(Component.translatable("jei.ae2lt.tesla_coil.parallel"),
+                    82, EmiRecipeWidgets.TEXT_COLOR);
+        }
+        EmiRecipeWidgets.addDecor(widgets, decor);
     }
 
     @Override

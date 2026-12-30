@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.integration.emi;
 
+import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.integration.recipeviewer.RecipeDecor;
 import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
@@ -56,6 +57,11 @@ final class EmiRecipeWidgets {
     static SlotWidget addLargeStackSlot(
             WidgetHolder widgets, EmiIngredient ingredient, int x, int y) {
         return widgets.add(new EmiLargeStackSlotWidget(ingredient, x - 1, y - 1));
+    }
+
+    static SlotWidget addLargeStackSlot(
+            WidgetHolder widgets, EmiIngredient ingredient, int x, int y, AEKey displayKey, long amount) {
+        return widgets.add(new EmiLargeStackSlotWidget(ingredient, x - 1, y - 1, displayKey, amount));
     }
 
     static SlotWidget addSlot(

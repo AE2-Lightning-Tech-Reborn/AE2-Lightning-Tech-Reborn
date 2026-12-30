@@ -5,12 +5,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
@@ -26,8 +25,7 @@ import com.moakiee.ae2lt.overload.runtime.pattern.OverloadedProviderOnlyPatternD
  */
 @Mixin(PatternProviderLogic.class)
 public abstract class PatternProviderLogicMixin {
-
-    @WrapOperation(
+    @ModifyExpressionValue(
             method = "updatePatterns",
             at = @At(
                     value = "INVOKE",
@@ -36,8 +34,7 @@ public abstract class PatternProviderLogicMixin {
             remap = false
     )
     private @Nullable IPatternDetails ae2lt$rejectOverloadPatternsInNormalProviders(
-            ItemStack stack, Level level, Operation<IPatternDetails> original) {
-        var details = original.call(stack, level);
+            @Nullable IPatternDetails details) {
         return details instanceof OverloadedProviderOnlyPatternDetails ? null : details;
     }
 
@@ -47,5 +44,16 @@ public abstract class PatternProviderLogicMixin {
                 && overloadedLogic.handleOverloadUnlockOnReturnedStack(genericStack)) {
             ci.cancel();
         }
+    }
+
+    @WrapMethod(method = "sendStacksOut", remap = false)
+    private boolean ae2lt$scheduleOverloadedRefill(Operation<Boolean> original) {
+        if ((Object) this instanceof OverloadedPatternProviderLogic logic) {
+            if (!logic.canRetryLocalRefill()) return false;
+            boolean progressed = original.call();
+            logic.recordLocalRefillAttempt(progressed);
+            return progressed;
+        }
+        return original.call();
     }
 }

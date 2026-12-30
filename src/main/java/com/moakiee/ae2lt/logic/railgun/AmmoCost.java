@@ -25,6 +25,11 @@ public record AmmoCost(long feEnergy, long ehv) {
         return new AmmoCost(fe, ehv);
     }
 
+    /** Tier prices are cumulative. Never turn a lower configured price into a refund. */
+    public AmmoCost additionalAfter(AmmoCost paid) {
+        return new AmmoCost(Math.max(0L, feEnergy - paid.feEnergy), Math.max(0L, ehv - paid.ehv));
+    }
+
     public static long beamFeCost(RailgunModuleEntries mods) {
         return AE2LTCommonConfig.railgunBeamFeCostPerSettle();
     }

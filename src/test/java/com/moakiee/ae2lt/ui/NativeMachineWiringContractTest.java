@@ -15,18 +15,10 @@ class NativeMachineWiringContractTest {
     }
 
     @Test
-    void assemblerUsesOnlyTheNativeMenu() throws Exception {
-        assertTrue(read("block/PigmeeMolecularAssemblerBlock.java").contains("NativeUi.open(player, blockEntity)"));
-        assertFalse(read("registry/ModMenuTypes.java").contains("PigmeeMolecularAssemblerMenu"));
-        assertFalse(read("client/ModScreens.java").contains("PigmeeMolecularAssemblerScreen"));
-    }
-
-    @Test
     void nativeOnlyMachinesOpenWithoutAnAe2Fallback() throws Exception {
         for (String name : List.of("AtmosphericIonizer", "LightningCollector", "TeslaCoil", "LightningAssemblyChamber",
                 "LightningSimulationChamber", "MiningFactory", "CrystalCatalyzer", "OverloadProcessingFactory",
-                "OverloadedPowerSupply", "PigmeePatternProvider", "TianshuSeedStorage", "TianshuPatternStorage",
-                "OverloadDeviceWorkbench")) {
+                "OverloadedPowerSupply", "TianshuSeedStorage", "TianshuPatternStorage")) {
             String entity = read("blockentity/" + name + "BlockEntity.java");
             assertTrue(entity.contains("NativeUi.open(player, this)"), name);
             assertFalse(entity.contains("NativeUi.enabled()"), name);

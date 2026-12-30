@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "tag": "c:ingots/firmament"
+    }
+  ],
+  "result": {
+    "id": "ae2lt:firmament_alloy_nugget",
+    "count": 9
+  }
+}

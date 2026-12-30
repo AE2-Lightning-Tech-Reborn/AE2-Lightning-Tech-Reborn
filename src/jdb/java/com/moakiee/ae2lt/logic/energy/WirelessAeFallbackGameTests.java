@@ -50,7 +50,6 @@ public final class WirelessAeFallbackGameTests {
         return fixture(h, POS);
     }
     private static Fixture fixture(GameTestHelper h, BlockPos pos) {
-        WirelessEnergySettings.runningNetworkFeFallback.set(true);
         h.setBlock(pos, ModBlocks.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get());
         h.setBlock(pos.west(), AEBlocks.DRIVE.block());
         var drive = (DriveBlockEntity) h.getBlockEntity(pos.west());
@@ -67,6 +66,44 @@ public final class WirelessAeFallbackGameTests {
     }
     private static void close(GameTestHelper h, double actual, double expected, String message) {
         h.assertTrue(Math.abs(actual - expected) < 1e-8, message + ": " + actual + " != " + expected);
+    }
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
+    public static void controllerSettingPersistsAndOldSavesDefaultEnabled(GameTestHelper h) {
+        var f = fixture(h);
+        ready(h, f, () -> {
+            f.controller.setFeToAeEnabled(false);
+            var tag = f.controller.saveWithoutMetadata(h.getLevel().registryAccess());
+            var copy = new AdvancedWirelessOverloadedControllerBlockEntity(POS, f.controller.getBlockState());
+            copy.loadTag(tag, h.getLevel().registryAccess());
+            h.assertTrue(!copy.isFeToAeEnabled(), "disabled setting was not persisted");
+            tag.remove("FeToAeEnabled"); copy.loadTag(tag, h.getLevel().registryAccess());
+            h.assertTrue(copy.isFeToAeEnabled(), "old saves defaulted to disabled"); h.succeed();
+        });
+    }
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
+    public static void disablingDuringWithdrawalRetainsOwnedFe(GameTestHelper h) {
+        var f = fixture(h);
+        ready(h, f, () -> {
+            var store = f.mount(1000); f.emptyAe(); var fe = f.fe();
+            store.onExtract = () -> f.controller.setFeToAeEnabled(false);
+            close(h, f.request(10, Actionable.MODULATE), 0, "disabled controller paid during callback");
+            h.assertTrue(fe.available() == 1000 - store.fe && fe.available() > 0, "withdrawal was lost");
+            store.onExtract = () -> {}; f.controller.setFeToAeEnabled(true);
+            close(h, f.request(10, Actionable.MODULATE), 10, "retained FE could not resume"); h.succeed();
+        });
+    }
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
+    public static void disabledControllerDoesNotPreventAnotherEnabledController(GameTestHelper h) {
+        var f = fixture(h);
+        h.setBlock(POS.east(), ModBlocks.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get());
+        ready(h, f, () -> {
+            var second = (AdvancedWirelessOverloadedControllerBlockEntity) h.getBlockEntity(POS.east());
+            f.controller.setFeToAeEnabled(false); var store = f.mount(1000000); f.emptyAe();
+            close(h, f.request(100000, Actionable.MODULATE), 100000, "enabled peer was ignored");
+            second.setFeToAeEnabled(false); long before = store.fe;
+            close(h, f.request(100000, Actionable.MODULATE), 0, "all controllers disabled but FE was spent");
+            h.assertTrue(store.fe == before, "disabled peers withdrew FE"); h.succeed();
+        });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
     public static void normalAePrecedesRealFluxCellShortfall(GameTestHelper h) {
@@ -112,6 +149,21 @@ public final class WirelessAeFallbackGameTests {
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
+    public static void maintenanceReservesFeOnlyForNormalAeShortfall(GameTestHelper h) {
+        var f = fixture(h);
+        ready(h, f, () -> {
+            var store = f.mount(100000);
+            h.assertTrue(f.service().maintenanceReserveFe() == 0, "healthy normal AE reserved output FE");
+            f.emptyAe();
+            h.assertTrue(f.service().maintenanceReserveFe() > 0, "AE shortfall had no maintenance FE reserve");
+            h.assertTrue(store.fe == 100000 && store.extractCalls == 0 && store.insertCalls == 0,
+                    "reserve preview used FE storage or converted FE");
+            f.controller.setFeToAeEnabled(false);
+            h.assertTrue(f.service().maintenanceReserveFe() == 0, "disabled fallback reserved FE");
+            h.succeed();
+        });
+    }
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
     public static void maintenanceStaysPoweredUntilRealExhaustionThenCannotColdStart(GameTestHelper h) {
         var f = fixture(h);
         ready(h, f, () -> {
@@ -127,23 +179,17 @@ public final class WirelessAeFallbackGameTests {
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
-    public static void multipleControllersAndOutputShareOneBudget(GameTestHelper h) {
+    public static void multipleControllersConvertBeyondOldAmountQuota(GameTestHelper h) {
         var f = fixture(h);
         h.setBlock(POS.east(), ModBlocks.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get());
         ready(h, f, () -> {
             var second = (AdvancedWirelessOverloadedControllerBlockEntity) h.getBlockEntity(POS.east());
             h.assertTrue(second.getMainNode().getGrid() == f.grid(), "controllers are not on one grid");
-            var store = f.mount(100000); f.emptyAe(); int old = WirelessEnergySettings.networkFe.get();
-            try {
-                WirelessEnergySettings.networkFe.set(64);
-                long reserved = f.service().maintenanceReserveFe();
-                double total = f.request(1000, Actionable.MODULATE) + f.request(1000, Actionable.MODULATE);
-                close(h, total, (64 - reserved) * PowerUnit.FE.convertTo(PowerUnit.AE, 1), "controllers duplicated budget");
-                h.assertTrue(store.fe == 100000 - (64 - reserved), "FE extraction exceeded shared budget");
-                h.assertTrue(f.service().reserve(h.getLevel().getServer().getTickCount(), 10, 64, 32) == 0, "external output obtained a second budget");
-                f.energy().onServerEndTick();
-                h.assertTrue(f.energy().isNetworkPowered() && store.fe >= 100000 - 64, "maintenance lost its shared allowance");
-            } finally { WirelessEnergySettings.networkFe.set(old); }
+            var store = f.mount(10000000); f.emptyAe();
+            double total = f.request(100000, Actionable.MODULATE) + f.request(100000, Actionable.MODULATE);
+            close(h, total, 200000, "same-tick requests were amount-limited");
+            close(h, (10000000 - store.fe) * PowerUnit.FE.convertTo(PowerUnit.AE, 1), total,
+                    "multiple controllers duplicated or lost FE");
             h.succeed();
         });
     }
@@ -198,16 +244,15 @@ public final class WirelessAeFallbackGameTests {
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
-    public static void enormousRequestStaysWithinSharedFeLimit(GameTestHelper h) {
+    public static void enormousRequestConservesLongSizedFeWithoutAnAmountQuota(GameTestHelper h) {
         var f = fixture(h);
         ready(h, f, () -> {
             var store = f.mount(Long.MAX_VALUE); f.emptyAe();
-            long limit = WirelessEnergySettings.networkFe.get();
-            long reserved = f.service().maintenanceReserveFe();
             double paid = f.request(Double.MAX_VALUE, Actionable.MODULATE);
-            close(h, paid, (limit - reserved) * PowerUnit.FE.convertTo(PowerUnit.AE, 1), "large request bypassed FE limit");
-            h.assertTrue(store.fe == Long.MAX_VALUE - (limit - reserved) && f.ae().pendingFeWithdrawal() == 0,
-                    "large request overflowed ownership or withdrawal"); h.succeed();
+            double available = Long.MAX_VALUE * PowerUnit.FE.convertTo(PowerUnit.AE, 1);
+            h.assertTrue(paid > available * .999999 && paid <= available && store.fe == 0
+                    && f.ae().pendingFeWithdrawal() == 0, "large request overflowed or was amount-limited");
+            h.succeed();
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
@@ -278,7 +323,6 @@ public final class WirelessAeFallbackGameTests {
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
     public static void physicalSplitMergePreservesFractionalClaimIdentities(GameTestHelper h) {
-        WirelessEnergySettings.runningNetworkFeFallback.set(true);
         var bridge = POS.south(); var other = POS.south(2);
         h.setBlock(POS, ModBlocks.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get());
         h.setBlock(bridge, AEBlocks.CREATIVE_ENERGY_CELL.block());
@@ -326,19 +370,20 @@ public final class WirelessAeFallbackGameTests {
             close(h, f.request(one, Actionable.MODULATE), 0, "ordinary call took maintenance visit");
             f.energy().onServerEndTick();
             h.assertTrue(f.energy().isNetworkPowered() && store.extractCalls == limit, "maintenance visit was not retained");
-            h.assertTrue(1000000 - store.fe <= WirelessEnergySettings.networkFe.get(), "priority bypassed hard budget"); h.succeed();
+            h.assertTrue(store.fe >= 0, "maintenance overdrew storage"); h.succeed();
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
-    public static void ordinaryRequestsLeaveMaintenanceFe(GameTestHelper h) {
+    public static void largeOrdinaryRequestAndMaintenanceHaveNoAmountQuota(GameTestHelper h) {
         var f = fixture(h);
         ready(h, f, () -> {
             var store = f.mount(1000000); f.controller.getMainNode().setIdlePowerUsage(1000); f.emptyAe();
-            double paid = f.request(Double.MAX_VALUE, Actionable.MODULATE);
-            h.assertTrue(paid > 0, "ordinary request received nothing");
+            close(h, f.request(100000, Actionable.MODULATE), 100000, "large request was capped");
+            long afterRequest = store.fe;
+            h.assertTrue(1000000 - afterRequest > 65536, "fixture did not exceed old cap");
             f.energy().onServerEndTick();
-            h.assertTrue(f.energy().isNetworkPowered() && 1000000 - store.fe <= WirelessEnergySettings.networkFe.get(),
-                    "ordinary demand consumed maintenance FE or maintenance exceeded hard budget"); h.succeed();
+            h.assertTrue(f.energy().isNetworkPowered() && store.fe < afterRequest,
+                    "maintenance did not use its reserved IO visit"); h.succeed();
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
@@ -366,39 +411,36 @@ public final class WirelessAeFallbackGameTests {
         });
     }
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
-    public static void disablingExperimentNeverSpendsFeOrConvertedAe(GameTestHelper h) {
+    public static void controllerTogglePreservesFeAndConvertedAe(GameTestHelper h) {
         var f = fixture(h);
         ready(h, f, () -> {
+            h.assertTrue(f.controller.isFeToAeEnabled(), "controller is not enabled by default");
             f.fillFe(50000); f.emptyAe(); f.fe().credit(1); f.ae().convert(f.fe(), 1, .5);
-            long before = f.storedFe(); boolean old = WirelessEnergySettings.runningNetworkFeFallback.get();
-            try {
-                WirelessEnergySettings.runningNetworkFeFallback.set(false);
-                close(h, f.request(.125, Actionable.SIMULATE), 0, "disabled simulation advertised FE");
-                close(h, f.request(.125, Actionable.MODULATE), 0, "disabled experiment paid AE");
-                close(h, f.ae().available(), .5, "disabled experiment spent converted AE");
-                h.assertTrue(f.storedFe() == before, "disabled experiment withdrew FE");
-            } finally { WirelessEnergySettings.runningNetworkFeFallback.set(old); }
-            close(h, f.request(.125, Actionable.MODULATE), .125, "reenabled experiment did not resume"); h.succeed();
+            long before = f.storedFe();
+            f.controller.setFeToAeEnabled(false);
+            close(h, f.request(.125, Actionable.SIMULATE), 0, "disabled simulation advertised FE");
+            close(h, f.request(.125, Actionable.MODULATE), 0, "disabled controller paid AE");
+            close(h, f.ae().available(), .5, "disabled controller spent converted AE");
+            h.assertTrue(f.storedFe() == before, "disabled controller withdrew FE");
+            f.controller.setFeToAeEnabled(true);
+            close(h, f.request(.125, Actionable.MODULATE), .125, "reenabled controller did not resume"); h.succeed();
         });
     }
-
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
-    public static void zeroNewFeBudgetStillPaysAlreadyConvertedAeWithoutStorageCalls(GameTestHelper h) {
+    public static void exhaustedIoVisitsStillPayConvertedAeWithoutStorageCalls(GameTestHelper h) {
         var f = fixture(h);
         ready(h, f, () -> {
             var store = f.mount(100000); f.emptyAe(); f.fe().credit(1); f.ae().convert(f.fe(), 1, .5);
-            int old = WirelessEnergySettings.networkFe.get();
-            try {
-                WirelessEnergySettings.networkFe.set(0);
-                close(h, f.request(.125, Actionable.SIMULATE), .125, "simulation ignored owned converted AE");
-                close(h, f.request(.125, Actionable.MODULATE), .125, "owned converted AE incorrectly needs a new FE budget");
-                close(h, f.ae().available(), .375, "converted payment not charged exactly");
-                h.assertTrue(store.extractCalls == 0 && store.insertCalls == 0 && store.fe == 100000, "zero grant performed storage IO");
-            } finally { WirelessEnergySettings.networkFe.set(old); }
-            h.succeed();
+            long tick = h.getLevel().getServer().getTickCount();
+            for (int i = 0; i < WirelessEnergySettings.networkTargets.get(); i++)
+                f.service().reserveFallback(tick, 1, WirelessEnergySettings.networkTargets.get(), false);
+            close(h, f.request(.125, Actionable.SIMULATE), .125, "simulation ignored converted AE");
+            close(h, f.request(.125, Actionable.MODULATE), .125, "converted AE incorrectly needs storage IO");
+            close(h, f.ae().available(), .375, "converted payment not charged exactly");
+            h.assertTrue(store.extractCalls == 0 && store.insertCalls == 0 && store.fe == 100000,
+                    "zero grant performed storage IO"); h.succeed();
         });
     }
-
     @GameTest(template = "wireless_io_empty", timeoutTicks = 180)
     public static void unresolvedJournalBlocksBothSimulationAndRealPayment(GameTestHelper h) {
         var f = fixture(h);

@@ -1,8 +1,8 @@
 package com.moakiee.ae2lt.registry;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.menu.OverloadedPatternProviderMenu;
-import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
@@ -24,10 +24,10 @@ public final class ModMenuTypes {
                     "overloaded_pattern_provider",
                     () -> OverloadedPatternProviderMenu.TYPE);
 
-    public static final DeferredHolder<MenuType<?>, MenuType<PigmeeSynthesisStationMenu>>
-            PIGMEE_SYNTHESIS_STATION = MENU_TYPES.register(
-                    "pigmee_synthesis_station",
-                    () -> PigmeeSynthesisStationMenu.TYPE);
+    public static final DeferredHolder<MenuType<?>, MenuType<OverloadDeviceWorkbenchMenu>>
+            OVERLOAD_DEVICE_WORKBENCH = MENU_TYPES.register(
+                    "overload_device_workbench",
+                    () -> OverloadDeviceWorkbenchMenu.TYPE);
 
     public static final DeferredHolder<MenuType<?>, MenuType<com.moakiee.ae2lt.menu.NetworkManagementMenu>>
             NETWORK_MANAGEMENT = MENU_TYPES.register("network_management", () -> com.moakiee.ae2lt.menu.NetworkManagementMenu.TYPE);
@@ -51,6 +51,9 @@ public final class ModMenuTypes {
             TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL = MENU_TYPES.register(
                     "wireless_tianshu_pattern_encoding_terminal",
                     () -> TianshuWirelessPatternEncodingTermMenu.TYPE);
+
+    public static final DeferredHolder<MenuType<?>, MenuType<com.moakiee.ae2lt.menu.SmartFilterMenu>>
+            SMART_FILTER = MENU_TYPES.register("smart_filter", () -> com.moakiee.ae2lt.menu.SmartFilterMenu.TYPE);
 
     private ModMenuTypes() {
     }

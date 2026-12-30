@@ -4,9 +4,15 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:lightning_cell_component_v"
       },
-      "count": 16
+      "count": 3
     },
     {
       "ingredient": {
@@ -19,7 +25,7 @@
     "id": "ae2lt:bulk_lightning_cell_component",
     "count": 1
   },
-  "totalEnergy": 1000000,
-  "lightningCost": 32,
+  "totalEnergy": 16000000,
+  "lightningCost": 64,
   "lightningTier": "extreme_high_voltage"
 }

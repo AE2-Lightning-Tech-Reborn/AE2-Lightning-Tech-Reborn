@@ -7,6 +7,7 @@ allprojects {
         def fullWt = providers.gradleProperty('ae2ltWorkstationFullWt').getOrElse('true').toBoolean()
         sourceSets.jdb.java.setIncludes(suite == 'jei' ? ['**/JeiWirelessSupplyGameTests.java'] : [
                 '**/TianshuWorkCraftingGameTests.java', '**/TianshuCraftingGameTests.java',
+                '**/SupplyActionGameTests.java', '**/SupplyFluidGameTests.java',
                 '**/TianshuWirelessGameTestChecks.java', '**/TianshuCellScrollFixture.java'])
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics', 'top.theillusivec4.curios']

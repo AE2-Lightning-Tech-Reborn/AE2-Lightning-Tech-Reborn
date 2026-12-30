@@ -93,7 +93,7 @@ class CraftingReportPresentationContractTest {
         assertTrue(submit.contains("menu.hasNoCPU()"));
         assertTrue(submit.indexOf("EaepForceCraftingAccess.synchronize(menu, forceStart)")
                 < submit.indexOf("menu.startJob()"));
-        assertFalse(screen.contains("public boolean keyPressed"), "native Enter must use the same guarded start hook");
+        assertTrue(screen.substring(screen.indexOf("public boolean keyPressed")).contains("startJob();"));
         for (String language : new String[] {"en_us", "zh_cn"}) {
             var translations = JsonParser.parseString(Files.readString(ROOT.resolve(
                     "resources/assets/ae2lt/lang/" + language + ".json"))).getAsJsonObject();

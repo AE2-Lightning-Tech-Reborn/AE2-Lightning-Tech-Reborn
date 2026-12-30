@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:copper_ingot"
+    },
+    "B": {
+      "item": "ae2lt:overload_alloy"
+    },
+    "C": {
+      "item": "ae2lt:overload_crystal_dust"
+    },
+    "D": {
+      "item": "ae2:fluix_glass_cable"
+    }
+  },
+  "result": {
+    "id": "ae2lt:arc_conductor",
+    "count": 16
+  }
+}

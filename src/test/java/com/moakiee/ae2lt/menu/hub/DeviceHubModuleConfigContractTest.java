@@ -11,6 +11,22 @@ import org.junit.jupiter.api.Test;
 final class DeviceHubModuleConfigContractTest {
 
     @Test
+    void personalGearUsesPhaseSettingsWhileOwnedEntitiesKeepTheirOwnMenu() throws Exception {
+        var root = Path.of("src/main/java/com/moakiee/ae2lt");
+        var keys = Files.readString(root.resolve("client/hub/DeviceHubKeyMappings.java"));
+        var host = Files.readString(root.resolve("menu/hub/DeviceHubHost.java"));
+        var hub = Files.readString(root.resolve("ui/DeviceHubUi.java"));
+        var screen = Files.readString(root.resolve("client/phase/PhaseScreen.java"));
+        assertTrue(keys.contains("ArmorWearer.isOwnedBy(wearer, player)"));
+        assertTrue(keys.contains("new OpenEntityDeviceHubPacket(wearer.getId())"));
+        assertTrue(keys.contains("PhaseKeys.open()"));
+        assertTrue(host.contains("PhaseSession.open(player, null, false)"));
+        assertTrue(host.contains("DeviceHubUi.open(player, tab, wearer)"));
+        assertFalse(hub.contains("PhaseKeys::open"));
+        assertFalse(screen.contains("to_hub"));
+    }
+
+    @Test
     void hubSyncCarriesSelectedModuleConfigRowsWithoutLegacyPackets() throws Exception {
         String ui = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/ui/DeviceHubUi.java"));

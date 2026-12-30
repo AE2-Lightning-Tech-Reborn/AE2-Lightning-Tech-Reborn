@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.menu;
 
 import appeng.api.stacks.AEKey;
 import appeng.menu.me.common.MEStorageMenu;
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.*;
 import com.moakiee.ae2lt.logic.tianshu.terminal.MaintenanceEditorData;
 import com.moakiee.ae2lt.network.tianshu.*;
@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 /** Shared terminal session; the bound supercomputer owns all rules and running jobs. */
 public final class TianshuMaintenanceSession {
     private final MEStorageMenu menu;
-    private final Supplier<TianshuSupercomputerPortBlockEntity> target;
+    private final Supplier<TianshuTerminalEndpoint> target;
     private final IntSupplier selectionRevision;
     private final Consumer<MaintenanceAction> actionSender;
     @Nullable private MaintenanceEditorData maintenanceEditorData;
@@ -32,7 +32,7 @@ public final class TianshuMaintenanceSession {
     private List<MaintenanceSummarySyncPacket.Entry> maintenanceSummary = List.of();
 
     public TianshuMaintenanceSession(MEStorageMenu menu,
-            Supplier<TianshuSupercomputerPortBlockEntity> target, IntSupplier selectionRevision,
+            Supplier<TianshuTerminalEndpoint> target, IntSupplier selectionRevision,
             Consumer<MaintenanceAction> actionSender) {
         this.menu = menu;
         this.target = target;
@@ -44,7 +44,7 @@ public final class TianshuMaintenanceSession {
     private boolean isClientSide() { return menu.isClientSide(); }
     private boolean isServerSide() { return !menu.isClientSide(); }
     private void broadcastChanges() { menu.broadcastChanges(); }
-    @Nullable private TianshuSupercomputerPortBlockEntity resolveBoundTianshu() { return target.get(); }
+    @Nullable private TianshuTerminalEndpoint resolveBoundTianshu() { return target.get(); }
 
     public void invalidateTarget() {
         maintenanceEditorData = null;

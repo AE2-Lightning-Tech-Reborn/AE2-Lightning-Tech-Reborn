@@ -17,6 +17,11 @@ public final class SmallScrollbarTrack {
 
     private SmallScrollbarTrack() {}
 
+    public static void draw(GuiGraphics graphics, appeng.client.gui.widgets.Scrollbar scrollbar,
+            int offsetX, int offsetY) {
+        draw(graphics, scrollbar.getBounds(), offsetX, offsetY);
+    }
+
     public static void draw(GuiGraphics graphics, Rect2i bounds, int offsetX, int offsetY) {
         int x = offsetX + bounds.getX();
         int y = offsetY + bounds.getY();

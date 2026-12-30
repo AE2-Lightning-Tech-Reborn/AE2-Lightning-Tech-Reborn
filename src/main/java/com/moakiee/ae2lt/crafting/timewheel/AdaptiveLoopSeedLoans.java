@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import com.moakiee.thunderbolt.core.crafting.planner.Sat;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,15 @@ import java.util.function.ToLongFunction;
 
 /** Optional whole-cycle loans from spare host stock, after the minimum job inputs are secured. */
 final class AdaptiveLoopSeedLoans {
-    record Request(UUID group, boolean shared, Map<AEKey, Long> unit, int maximumMultiplier) {
+    static int smartLimit(long cycles, int dispatches, long copies) {
+        return (int) Math.max(1L, Math.min(Math.min(cycles, copies), Math.min(dispatches, AutoLoopSettings.MAX)));
+    }
+
+    record Request(UUID group, boolean shared, Map<AEKey, Long> unit, int maximumMultiplier, boolean smart) {
+        Request(UUID group, boolean shared, Map<AEKey, Long> unit, int maximumMultiplier) {
+            this(group, shared, unit, maximumMultiplier, false);
+        }
+
         Request {
             unit = Map.copyOf(unit);
             if (maximumMultiplier < 1 || unit.isEmpty()
@@ -45,8 +54,12 @@ final class AdaptiveLoopSeedLoans {
                 held.put(seed.getKey(), current);
                 long limit = Sat.mul(seed.getValue(), request.maximumMultiplier());
                 long wanted = Math.max(0L, limit - current);
-                long available = wanted > 0 ? Math.max(0L, Math.min(wanted,
-                        stock.extract(seed.getKey(), wanted, Actionable.SIMULATE))) : 0L;
+                // Leave one startup set in the drive for another job. The current job already
+                // owns its minimum, so this only limits optional parallelism.
+                long reserve = request.smart() ? seed.getValue() : 0L;
+                long simulated = wanted > 0 ? stock.extract(seed.getKey(), Sat.add(wanted, reserve),
+                        Actionable.SIMULATE) : 0L;
+                long available = simulated > reserve ? Math.min(wanted, simulated - reserve) : 0L;
                 multiplier = Math.min(multiplier, Sat.add(current, available) / seed.getValue());
             }
             // The planner already secured one complete seed set. Optional stock never changes

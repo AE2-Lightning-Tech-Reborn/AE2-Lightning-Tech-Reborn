@@ -1,12 +1,20 @@
 // Base movement regression: ./gradlew -I scripts/phase-conveyor-test.init.gradle runGameTestServer
 // Also exercise the real MGU conveyor: add -Pae2ltJdbProbeMods=/path/to/mob_grinding_utils.jar
+// Independently test Dark Utilities: add -Pae2ltVectorPlateMods=darkutils.jar:bookshelf.jar:prickle.jar
 allprojects {
     afterEvaluate {
         def withConveyor = !providers.gradleProperty('ae2ltJdbProbeMods').getOrElse('').isBlank()
+        def plateMods = providers.gradleProperty('ae2ltVectorPlateMods').getOrElse('')
+                .split(File.pathSeparator).findAll { !it.isBlank() }
         def testSources = [
+                '**/PhaseLockBlockContactGameTests.java',
                 '**/PhaseLockMovementGameTests.java',
                 '**/PhaseLockCreativeRecoveryGameTests.java']
         if (withConveyor) testSources.add('**/PhaseLockConveyorGameTests.java')
+        if (plateMods) {
+            dependencies.add('runtimeOnly', files(plateMods))
+            testSources.add('**/PhaseLockVectorPlateGameTests.java')
+        }
         sourceSets.jdb.java.setIncludes(testSources)
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
@@ -14,8 +22,10 @@ allprojects {
         }
         neoForge.runs.gameTestServer {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt'
+            systemProperty 'ae2lt.phaseContactTests', 'true'
             gameDirectory = project.layout.buildDirectory
-                    .dir(withConveyor ? 'phase-conveyor-gametest' : 'phase-movement-gametest').get().asFile
+                    .dir(plateMods ? 'phase-vector-gametest' :
+                            withConveyor ? 'phase-conveyor-gametest' : 'phase-movement-gametest').get().asFile
         }
     }
 }

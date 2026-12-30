@@ -20,7 +20,7 @@ public class TeslaCoilInventory extends LargeStackItemHandler {
     @Override
     public int getSlotLimit(int slot) {
         validateSlotIndex(slot);
-        return slot == SLOT_MATRIX ? 1 : DUST_SLOT_LIMIT;
+        return slot == SLOT_MATRIX ? TeslaCoilBatch.MATRIX_LIMIT : DUST_SLOT_LIMIT;
     }
 
     @Override

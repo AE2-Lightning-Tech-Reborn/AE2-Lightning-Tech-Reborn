@@ -56,6 +56,7 @@ public final class LdlibAmountInput {
     private BigInteger amount;
     private BigInteger validatedMaximum;
     private Component hint;
+    private @Nullable Consumer<BigInteger> onChange;
 
     public LdlibAmountInput(UIElement root, ScreenStyle style, Rect2i screen, String groupId, String inputId,
             NumberEntryType type, long minimum, Supplier<BigInteger> maximum, boolean extended, BigInteger initial) {
@@ -181,6 +182,10 @@ public final class LdlibAmountInput {
         field.setSelection(Math.min(old.getSelectionStart(), length), Math.min(old.getSelectionEnd(), length));
     }
 
+    public void setOnChange(@Nullable Consumer<BigInteger> onChange) {
+        this.onChange = onChange;
+    }
+
     public void setAmount(BigInteger value) {
         field.setText(display(value), false);
         parse();
@@ -211,6 +216,10 @@ public final class LdlibAmountInput {
             }
         }
         updateColor();
+        if (onChange != null) {
+            var current = currentAmount();
+            if (current != null) onChange.accept(current);
+        }
     }
 
     private void validateAmount(String raw, boolean exact) {

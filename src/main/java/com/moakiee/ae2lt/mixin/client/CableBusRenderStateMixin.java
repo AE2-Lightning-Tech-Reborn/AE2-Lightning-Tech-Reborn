@@ -1,10 +1,9 @@
 package com.moakiee.ae2lt.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.client.render.cablebus.CableBusRenderState;
 
@@ -25,20 +24,17 @@ public class CableBusRenderStateMixin implements OverloadedCableRenderStateAcces
         this.ae2lt$overloadedCable = overloadedCable;
     }
 
-    @Inject(method = "hashCode", at = @At("RETURN"), cancellable = true)
-    private void ae2lt$includeOverloadedFlagInHash(CallbackInfoReturnable<Integer> cir) {
-        cir.setReturnValue(31 * cir.getReturnValue() + Boolean.hashCode(ae2lt$overloadedCable));
+    @ModifyReturnValue(method = "hashCode", at = @At("RETURN"))
+    private int ae2lt$includeOverloadedFlagInHash(int original) {
+        return 31 * original + Boolean.hashCode(ae2lt$overloadedCable);
     }
 
-    @Inject(method = "equals", at = @At("RETURN"), cancellable = true)
-    private void ae2lt$includeOverloadedFlagInEquals(Object obj, CallbackInfoReturnable<Boolean> cir) {
-        if (!Boolean.TRUE.equals(cir.getReturnValue())) {
-            return;
+    @ModifyReturnValue(method = "equals", at = @At("RETURN"))
+    private boolean ae2lt$includeOverloadedFlagInEquals(boolean original, Object obj) {
+        if (!original) {
+            return false;
         }
-        if (!(obj instanceof OverloadedCableRenderStateAccess access)) {
-            cir.setReturnValue(false);
-            return;
-        }
-        cir.setReturnValue(ae2lt$overloadedCable == access.ae2lt$isOverloadedCable());
+        return obj instanceof OverloadedCableRenderStateAccess access
+                && ae2lt$overloadedCable == access.ae2lt$isOverloadedCable();
     }
 }

@@ -205,7 +205,17 @@ final class PhaseLockProjectionSynchronizer {
     }
 
     private static boolean isMirrored(DataComponentType<?> type) {
-        return type != ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE.get()
+        return type != ModDataComponents.PHASE_OWNER.get()
+                && type != ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE.get()
+                && type != ModDataComponents.EQUIPPED_MYTHIC_MODULE.get()
+                && type != ModDataComponents.MODULE_CONTENTS.get()
+                && type != ModDataComponents.LOCAL_ENCHANTMENTS.get()
+                && type != ModDataComponents.SEALED_ENCHANTMENTS.get()
+                && type != ModDataComponents.SEALED_MYTHIC.get()
+                && type != ModDataComponents.PHASE_ENCHANTMENTS.get()
+                && type != ModDataComponents.PHASE_ARMOR.get()
+                && type != ModDataComponents.PHASE_SUMMARY.get()
+                && type != ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE.get()
                 && type != ModDataComponents.CELESTWEAVE_ENERGY_BUFFER.get()
                 && type != ModDataComponents.CELESTWEAVE_MODULES.get()
                 && type != ModDataComponents.CELESTWEAVE_MODULES_POWERED.get()
@@ -218,6 +228,11 @@ final class PhaseLockProjectionSynchronizer {
         armor.remove(ModDataComponents.PHASE_LOCK_PROJECTION_LINK.get());
         armor.remove(ModDataComponents.PHASE_LOCK_ENERGY_SNAPSHOT.get());
         projection.remove(ModDataComponents.PHASE_LOCK_ARMOR_UPDATE.get());
+        projection.remove(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE);
+        projection.remove(ModDataComponents.EQUIPPED_MYTHIC_MODULE);
+        projection.remove(ModDataComponents.SEALED_ENCHANTMENTS);
+        projection.remove(ModDataComponents.SEALED_MYTHIC);
+        projection.remove(ModDataComponents.MODULE_CONTENTS);
         projection.remove(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE.get());
         projection.remove(ModDataComponents.CELESTWEAVE_ENERGY_BUFFER.get());
         projection.remove(ModDataComponents.CELESTWEAVE_MODULES.get());

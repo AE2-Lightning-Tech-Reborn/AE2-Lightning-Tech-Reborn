@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "ae2lt:block/arc_deflector_off"
+    },
+    "active=true": {
+      "model": "ae2lt:block/arc_deflector_on"
+    }
+  }
+}

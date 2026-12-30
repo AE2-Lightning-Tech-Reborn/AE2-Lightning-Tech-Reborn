@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.blockentity;
 
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.ae2lt.block.TianshuSupercomputerPortBlock;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -14,13 +15,15 @@ import org.jetbrains.annotations.Nullable;
 
 import com.google.common.collect.ImmutableSet;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.TianshuFunctionProfile;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.TianshuInventoryMaintenanceService;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolProvider;
+import com.moakiee.ae2lt.crafting.big.BigCraftingPlanningPolicy;
 import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmProvider;
 import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmSelection;
-import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.CraftingAlgorithmProviderMenu;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.CraftingAlgorithmProviderMenuHost;
 
@@ -49,6 +52,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -62,7 +66,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         implements TimeWheelCraftingCpuPoolProvider, ICraftingProvider, ICraftingRequester,
-        CraftingAlgorithmProviderMenuHost {
+        CraftingAlgorithmProviderMenuHost, AutoLoopSettings.Host, TianshuTerminalEndpoint {
     private static final double LINK_IDLE_POWER = 8.0D;
     private static final String TAG_CONTROLLER_POS = "ControllerPos";
     private static final String TAG_FORMED = "Formed";
@@ -115,16 +119,29 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public net.minecraft.resources.ResourceLocation getProvidedAlgorithm() {
-        return ThunderboltV2PlanningEngine.ID;
+    public ResourceLocation getProvidedAlgorithm() {
+        return BigCraftingPlanningPolicy.DEFAULT_ENGINE;
+    }
+
+    public boolean canProvideCraftingAlgorithm() {
+        var controller = getController();
+        return controller != null && controller.isCpuActive();
     }
 
     @Override
-    public net.minecraft.resources.ResourceLocation getSelectedAlgorithm() {
+    public List<ResourceLocation> getProvidedAlgorithms() {
         var controller = getController();
         return controller != null
-                ? controller.getCraftingAlgorithmProvider().getSelectedAlgorithm()
-                : ThunderboltV2PlanningEngine.ID;
+                ? controller.getCraftingAlgorithmProvider().getProvidedAlgorithms() : List.of(getProvidedAlgorithm());
+    }
+
+    @Override
+    public ResourceLocation getSelectedAlgorithm() {
+        var controller = getController();
+        if (controller == null) return getProvidedAlgorithm();
+        var provider = controller.getCraftingAlgorithmProvider();
+        var selected = provider.getSelectedAlgorithm();
+        return provider.canSelectAlgorithm(selected) ? selected : getProvidedAlgorithm();
     }
 
     @Override
@@ -138,6 +155,25 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         var controller = getController();
         if (controller != null) {
             controller.getCraftingAlgorithmProvider().setSelection(selection);
+        }
+    }
+
+    @Override
+    public String autoLoopTranslationPrefix() {
+        return "gui.ae2lt.auto_loop.";
+    }
+
+    @Override
+    public AutoLoopSettings autoLoopSettings() {
+        var controller = getController();
+        return controller == null ? AutoLoopSettings.DEFAULT : controller.autoLoopSettings();
+    }
+
+    @Override
+    public void setAutoLoopSettings(AutoLoopSettings settings) {
+        var controller = getController();
+        if (controller != null && ThunderboltPlanningEngine.supportsAutoLoop(getSelectedAlgorithm())) {
+            controller.setAutoLoopSettings(settings);
         }
     }
 
@@ -271,6 +307,12 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
                 && getMainNode().getGrid() != null;
     }
 
+    @Override
+    public Component getDisplayName() {
+        var controller = getController();
+        return controller != null ? controller.getDisplayName() : getBlockState().getBlock().getName();
+    }
+
     public TianshuFunctionProfile getFunctionProfile() {
         var controller = getController();
         return controller != null ? controller.getFunctionProfile() : TianshuFunctionProfile.empty();
@@ -330,6 +372,18 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
     public long insertReusableSeed(AEKey key, long amount, Actionable mode) {
         var controller = getController();
         return controller != null ? controller.insertReusableSeed(key, amount, mode) : 0L;
+    }
+
+    @Override
+    public long extractReusableSeed(AEKey key, long amount, Actionable mode) {
+        var controller = getController();
+        return controller != null ? controller.extractReusableSeed(key, amount, mode) : 0L;
+    }
+
+    @Override
+    public KeyCounter reusableSeedSnapshot() {
+        var controller = getController();
+        return controller != null ? controller.reusableSeedSnapshot() : new KeyCounter();
     }
 
     public long reusableSeedAmount(AEKey key) {

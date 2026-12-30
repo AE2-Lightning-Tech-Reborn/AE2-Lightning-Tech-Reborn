@@ -1,0 +1,7 @@
+{
+  "parent": "ae2lt:block/large_overload_factory/factory_off",
+  "visibility": {
+    "screen_off": false,
+    "screen_standby": true
+  }
+}

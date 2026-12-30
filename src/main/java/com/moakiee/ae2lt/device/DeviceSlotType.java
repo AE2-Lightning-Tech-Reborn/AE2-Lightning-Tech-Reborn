@@ -11,5 +11,6 @@ public enum DeviceSlotType {
     ACCELERATION,
     RANGE,
     OVERLOAD_EXECUTION,
-    EHV_BEAM
+    EHV_BEAM,
+    MAGNET
 }

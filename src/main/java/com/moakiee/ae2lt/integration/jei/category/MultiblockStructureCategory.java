@@ -44,7 +44,6 @@ public final class MultiblockStructureCategory extends ModularUIRecipeCategory<M
 
     private static final int RECIPE_BORDER_PADDING = 4;
     private static final String TRANSFER_SLOT_PREFIX = "multiblock_transfer_";
-
     public static final RecipeType<MultiblockStructureRecipe> TYPE = RecipeType.create(
             AE2LightningTech.MODID,
             "multiblock_structure",
@@ -114,7 +113,7 @@ public final class MultiblockStructureCategory extends ModularUIRecipeCategory<M
         // JEI 19.64 constructs slots and invokes displayed-update before returning from layout creation.
         // Metadata-only indexing never reaches that callback; retain at most its current build.
         pendingLayout = layout;
-        builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStacks(recipe.focusStacks());
+        builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStacks(recipe.focusStacks());
         for (var binding : layout.bindings()) {
             var element = binding.element();
             var slot = builder.addSlot(binding.role(), Math.round(element.getPositionX()),
@@ -131,6 +130,8 @@ public final class MultiblockStructureCategory extends ModularUIRecipeCategory<M
                     .setSlotName(TRANSFER_SLOT_PREFIX + i)
                     .addItemStack(new ItemStack(material.block(), material.count()));
         }
+        // Index 0 is the transfer button; JEI stacks the bookmark button above it.
+        // Anchor both outside the lower-right corner so neither covers the page.
         builder.moveRecipeTransferButton(WIDTH + 4, getHeight() - 14);
     }
 

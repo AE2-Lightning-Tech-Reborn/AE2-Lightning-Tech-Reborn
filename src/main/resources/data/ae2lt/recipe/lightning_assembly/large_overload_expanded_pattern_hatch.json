@@ -1,0 +1,37 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:ordered_matter"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_pattern_hatch"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:extended_overloaded_pattern_provider"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_superconducting_wire"
+      },
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_expanded_pattern_hatch",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
+}

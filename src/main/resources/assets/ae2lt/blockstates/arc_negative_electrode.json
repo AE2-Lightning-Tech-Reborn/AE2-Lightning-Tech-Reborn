@@ -1,0 +1,50 @@
+{
+  "variants": {
+    "powered=false,facing=north": {
+      "model": "ae2lt:block/arc_negative_electrode_off"
+    },
+    "powered=true,facing=north": {
+      "model": "ae2lt:block/arc_negative_electrode_on"
+    },
+    "powered=false,facing=south": {
+      "model": "ae2lt:block/arc_negative_electrode_off",
+      "y": 180
+    },
+    "powered=true,facing=south": {
+      "model": "ae2lt:block/arc_negative_electrode_on",
+      "y": 180
+    },
+    "powered=false,facing=east": {
+      "model": "ae2lt:block/arc_negative_electrode_off",
+      "y": 90
+    },
+    "powered=true,facing=east": {
+      "model": "ae2lt:block/arc_negative_electrode_on",
+      "y": 90
+    },
+    "powered=false,facing=west": {
+      "model": "ae2lt:block/arc_negative_electrode_off",
+      "y": 270
+    },
+    "powered=true,facing=west": {
+      "model": "ae2lt:block/arc_negative_electrode_on",
+      "y": 270
+    },
+    "powered=false,facing=up": {
+      "model": "ae2lt:block/arc_negative_electrode_off",
+      "x": 270
+    },
+    "powered=true,facing=up": {
+      "model": "ae2lt:block/arc_negative_electrode_on",
+      "x": 270
+    },
+    "powered=false,facing=down": {
+      "model": "ae2lt:block/arc_negative_electrode_off",
+      "x": 90
+    },
+    "powered=true,facing=down": {
+      "model": "ae2lt:block/arc_negative_electrode_on",
+      "x": 90
+    }
+  }
+}

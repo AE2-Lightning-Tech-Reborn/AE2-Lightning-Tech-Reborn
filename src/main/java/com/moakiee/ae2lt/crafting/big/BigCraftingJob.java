@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.stacks.AEKey;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
 
 import com.moakiee.thunderbolt.core.crafting.big.BigExecutionProgram;
 import com.moakiee.thunderbolt.core.storage.big.BigAmounts;
@@ -31,7 +32,11 @@ public final class BigCraftingJob {
     public boolean returning;
     public boolean cancelled;
     public boolean suspended;
+    public int orderPriority = OrderPriority.MANUAL;
     public long elapsedTicks;
+    public com.moakiee.ae2lt.crafting.timewheel.DispatchWait dispatchWait;
+    public AEKey waitKey;
+    public long lastAcceptedTick = Long.MIN_VALUE;
     public String status = "running";
 
     public BigCraftingJob(AEKey target, BigInteger amount, BigExecutionProgram<AEKey> program) {
@@ -58,6 +63,37 @@ public final class BigCraftingJob {
                 throw new IllegalStateException("Escrow cannot execute certified block");
         BigExecutionProgram.apply(escrow, block.delta(), BigInteger.ONE);
         finishBlock();
+    }
+
+    /** Settle the unfired suffix once. Never manufacture a receipt for work sent to a provider. */
+    boolean settleRemaining() {
+        if (returning || !waiting.isEmpty() || readyAt >= 0) return false;
+        var remaining = remainingProgram();
+        if (waitForMaterials(remaining.required())) return false;
+        BigExecutionProgram.apply(escrow, remaining.delta(), BigInteger.ONE);
+        blockIndex = program.blocks().size() - 1;
+        finishBlock();
+        return true;
+    }
+
+    private BigExecutionProgram<AEKey> remainingProgram() {
+        if (!streamingBlock && blockIndex == 0) return program;
+        var blocks = new ArrayList<BigExecutionProgram.Block<AEKey>>();
+        if (streamingBlock) {
+            var steps = current().steps();
+            var tail = new ArrayList<>(steps.subList(acceptedStep, steps.size()));
+            // A provider debits on acceptance. A matrix debits only when its whole step commits.
+            if (!(currentStep().recipe().source() instanceof BigMatrixRecipe)) {
+                var copies = remainingStepCopies();
+                if (copies.signum() == 0) tail.removeFirst();
+                else tail.set(0, new BigExecutionProgram.Step<>(currentStep().recipe(), copies));
+            }
+            if (!tail.isEmpty()) blocks.add(BigExecutionProgram.block(tail, BigInteger.ONE));
+            var repeats = current().repetitions().subtract(completedRepetitions).subtract(BigInteger.ONE);
+            if (repeats.signum() > 0) blocks.add(BigExecutionProgram.block(steps, repeats));
+        }
+        blocks.addAll(program.blocks().subList(streamingBlock ? blockIndex + 1 : blockIndex, program.blocks().size()));
+        return BigExecutionProgram.of(blocks);
     }
 
     private void finishBlock() {
@@ -241,6 +277,7 @@ public final class BigCraftingJob {
         tag.putBoolean("returning", returning);
         tag.putBoolean("cancelled", cancelled);
         tag.putBoolean("suspended", suspended);
+        tag.putInt(OrderPriority.TAG, orderPriority);
         tag.putLong("elapsedTicks", elapsedTicks);
         var blocks = new ListTag();
         for (var block : program.blocks()) {
@@ -297,6 +334,7 @@ public final class BigCraftingJob {
         job.returning = tag.getBoolean("returning");
         job.cancelled = tag.getBoolean("cancelled");
         job.suspended = tag.getBoolean("suspended");
+        if (tag.contains(OrderPriority.TAG, Tag.TAG_INT)) job.orderPriority = tag.getInt(OrderPriority.TAG);
         job.elapsedTicks = tag.getLong("elapsedTicks");
         if (job.dispatchFailed && !job.returning) job.status = "dispatch_failed";
         if (job.blockIndex < 0 || job.blockIndex > blocks.size())

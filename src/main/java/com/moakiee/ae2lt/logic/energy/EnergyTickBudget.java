@@ -27,6 +27,15 @@ final class EnergyTickBudget {
         b.parent = a;
         if (a.rank == b.rank) a.rank++;
     }
+    // Fallback has no FE throughput quota. Only storage callback work is bounded.
+    long previewVisits(long request, int visitLimit, int reservedVisits) {
+        return root().visits >= Math.max(0, visitLimit - reservedVisits) ? 0 : Math.max(0, request);
+    }
+    long reserveVisits(long request, int visitLimit, int reservedVisits) {
+        long allowed = previewVisits(request, visitLimit, reservedVisits);
+        if (allowed > 0) root().visits++;
+        return allowed;
+    }
     long preview(long request, long feLimit, int visitLimit, long reservedFe, int reservedVisits) {
         var r = root();
         if (r.visits >= Math.max(0, visitLimit - reservedVisits)) return 0;

@@ -16,6 +16,10 @@ import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ProviderMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.logic.VacuumCollector;
+import com.moakiee.ae2lt.blockentity.ExtendedOverloadedPatternProviderBlockEntity;
+import com.moakiee.ae2lt.item.ExtendedOverloadedPatternProviderUpgradeItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -98,6 +102,78 @@ public final class ProviderReturnFilterGameTests {
         helper.runAfterDelay(190, () -> {
             assertDrained(helper, fixture);
             helper.succeed();
+        });
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 60)
+    public static void vacuumSlotSurvivesProviderUpgrade(GameTestHelper h) {
+        h.setBlock(POS, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get());
+        var level = h.getLevel();
+        OverloadedPatternProviderBlockEntity provider = h.getBlockEntity(POS);
+        var card = new ItemStack(ModItems.VACUUM_CARD.get());
+        card.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("slot"));
+        h.assertTrue(provider.getVacuumCardInventory().addItems(card.copy()).isEmpty(), "card placement");
+        provider.vacuum.action(VacuumCollector.SHOW);
+        provider.vacuum.action(VacuumCollector.step(5, -5));
+        long expected = provider.vacuum.status(false, false);
+        var upgrade = (ExtendedOverloadedPatternProviderUpgradeItem) ModItems.EXTENDED_OVERLOADED_PATTERN_PROVIDER_UPGRADE.get();
+        upgrade.upgrade(level, provider.getBlockPos(), new ItemStack(upgrade));
+        ExtendedOverloadedPatternProviderBlockEntity extended = h.getBlockEntity(POS);
+        h.assertTrue(extended.hasVacuum() && extended.vacuum.status(false, false) == expected,
+                "provider upgrade preserves vacuum area, display and slot");
+        var drops = new java.util.ArrayList<ItemStack>();
+        extended.addAdditionalDrops(level, extended.getBlockPos(), drops);
+        h.assertTrue(drops.stream().filter(stack -> ItemStack.matches(stack, card)).count() == 1,
+                "one card with components intact");
+        extended.clearContent();
+        drops.clear();
+        extended.addAdditionalDrops(level, extended.getBlockPos(), drops);
+        h.assertTrue(!extended.hasVacuum() && drops.stream().noneMatch(stack -> stack.is(ModItems.VACUUM_CARD.get())),
+                "cleared slot cannot drop twice");
+        h.succeed();
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 130)
+    public static void vacuumReturnsUnlockOnlyAcceptedProducts(GameTestHelper h) {
+        var fixture=fixture(h,false);
+        var provider=fixture.provider;
+        var level=h.getLevel();
+        var pos=provider.getBlockPos();
+        provider.setReturnMode(ReturnMode.OFF);
+        provider.setFilteredImport(true);
+        var item=AEItemKey.of(Items.IRON_INGOT);
+        java.util.function.IntConsumer drop=n->{
+            var entity=new net.minecraft.world.entity.item.ItemEntity(level,pos.getX()+0.5,pos.getY()+1.25,
+                    pos.getZ()+0.5,new ItemStack(Items.IRON_INGOT,n));
+            entity.setNoPickUpDelay();
+            level.addFreshEntity(entity);
+        };
+        h.runAfterDelay(30,()->{
+            h.assertTrue(!provider.vacuumAllows(item),"empty provider filter");
+            var cards=provider.getVacuumCardInventory();
+            h.assertTrue(!cards.isItemValid(0,new ItemStack(Items.DIRT)),"reject non-card");
+            var extra=cards.addItems(new ItemStack(ModItems.VACUUM_CARD.get(),2));
+            h.assertTrue(provider.hasVacuum() && extra.getCount()==1,"one vacuum card per provider");
+            var pattern=PatternDetailsHelper.encodeProcessingPattern(List.of(new GenericStack(AEItemKey.of(Items.DIRT),1)),
+                    List.of(new GenericStack(item,8)));
+            provider.getExposedPatternInventory().setItemDirect(0,pattern);
+            var logic=provider.getLogic();
+            logic.updatePatterns();
+            logic.getConfigManager().putSetting(appeng.api.config.Settings.LOCK_CRAFTING_MODE,appeng.api.config.LockCraftingMode.LOCK_UNTIL_RESULT);
+            ((com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor)logic).invokeOnPushPatternSuccess(logic.getAvailablePatterns().getFirst());
+            h.assertTrue(logic.getUnlockStack().amount()==8 && provider.vacuumAllows(item),"waiting for eight");
+            h.assertTrue(!provider.vacuumAllows(AEItemKey.of(Items.DIRT)),"reject other items");
+            provider.vacuum.configure(3|2<<2|2<<6);
+            drop.accept(3);
+        });
+        h.runAfterDelay(64,()->{
+            h.assertTrue(provider.getLogic().getUnlockStack().amount()==5 && stored(provider,Items.IRON_INGOT)==3,"three credited");
+            provider.setFilteredImport(false);
+            drop.accept(6);
+        });
+        h.runAfterDelay(104,()->{
+            h.assertTrue(provider.getLogic().getUnlockStack()==null && stored(provider,Items.IRON_INGOT)==9,"unlocked and excess stored");
+            h.succeed();
         });
     }
 

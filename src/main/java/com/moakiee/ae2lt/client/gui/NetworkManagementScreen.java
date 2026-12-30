@@ -57,7 +57,6 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
     private static final int COL_MUTED = 0xFF4A5068;
     private static final int COL_RATE = 0xFF144673;
     private static final int COL_LOADED = 0xFF1C6B34;
-    private static final int COL_UNLOADED = 0xFF8F2B23;
 
     private static final IGuiTexture MODE_BUTTON = VanillaSpriteTexture.of("ae2:button");
     private static final IGuiTexture MODE_BUTTON_SELECTED = VanillaSpriteTexture.of("ae2:button_highlighted");
@@ -67,7 +66,7 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
     private static final DecimalFormat RATE = new DecimalFormat("#,##0.##");
     private TextField search;
     private Scroller.Vertical scrollbar;
-    private Button groupButton, windowButton, disconnectButton, configureButton;
+    private Button groupButton, windowButton, disconnectButton, configureButton, feToAeButton;
     private final RowView[] rowButtons = new RowView[ManagementQuery.PAGE_SIZE];
     private Label notice, selectionLabel, summaryLabel;
     private UIElement selectionMarker;
@@ -188,6 +187,9 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
             if (!awaitingResponse && !energy() && row != null && row.canConfigure()) menu.clientConfigure(row.id());
         });
         LdlibScreens.tooltip(configureButton, () -> List.of(tr("configure_help")));
+        feToAeButton = button(root, "fe_to_ae", () -> tr(menu.feToAeEnabled ? "fe_to_ae_on" : "fe_to_ae_off"),
+                () -> menu.clientSetFeToAe(!menu.feToAeEnabled));
+        LdlibScreens.tooltip(feToAeButton, () -> List.of(tr("fe_to_ae_help")));
         var list = new UIElement();
         root.addChild(LdlibScreens.at(list, 8, 66, 224, 105));
         root.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
@@ -264,22 +266,14 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
         for (var page : FrequencyPage.NAVIGATION) {
             var tab = new UIElement();
             if (page == FrequencyPage.TAB_DEVICES) tab.addClass("frequency-navigation-selected");
-            String texture = switch (page) {
-                case TAB_HOME -> "menu";
-                case TAB_SELECTION -> "frequency_select";
-                case TAB_MEMBER -> "frequency_member";
-                default -> null;
-            };
+            String texture = FrequencyNavigation.tabTexture(page);
             var customIcon = texture == null ? null
                     : com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton.glyph(texture);
-            var itemIcon = page == FrequencyPage.TAB_DEVICES
-                    ? new ItemStackTexture(new ItemStack(appeng.core.definitions.AEBlocks.DRIVE.block())) : null;
             tab.style(s -> s.background((g, mx, my, x, y, w, h, ticks) -> {
                 (tab.hasClass("frequency-navigation-selected") || tab.isHover() || tab.isFocused()
                         ? tabFocus : tabNormal).draw(g, mx, my, (int) x, (int) y, 20, 20, ticks);
                 if (customIcon != null) customIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
                 else if (page == FrequencyPage.TAB_SETTING) cogIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
-                else if (itemIcon != null) itemIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
             }));
             bindAction(tab, () -> { if (!page.isManagement()) { rememberView(); menu.clientFrequencyPage(page); } });
             LdlibScreens.tooltip(tab, () -> List.of(Component.translatable(page.navigationTranslationKey())));
@@ -497,6 +491,8 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
         refreshRows();
         disconnectButton.setVisible(energy());
         disconnectButton.setActive(!awaitingResponse && selectedRow != null && selectedRow.canDisconnect());
+        feToAeButton.setVisible(energy() && menu.hasFeToAe);
+        feToAeButton.setActive(menu.canEditFeToAe);
         configureButton.setVisible(!energy());
         configureButton.setActive(!awaitingResponse && !energy() && selectedRow != null && !selectedRow.group() && selectedRow.canConfigure());
         scrollbar.setActive(maxScroll > 0);
@@ -519,7 +515,8 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
         notice.setText(searchTooBroad ? tr("search_too_broad") : !error.isEmpty()
                 ? Component.translatable("ae2lt.wireless_energy." + error)
                 : snapshot != null && rowButtons[0].row == null ? tr("empty") : Component.empty());
-        notice.textStyle(s -> s.textColor(!searchTooBroad && !error.isEmpty() ? COL_UNLOADED : textColor()));
+        notice.textStyle(s -> s.textColor(!searchTooBroad && !error.isEmpty()
+                ? style.getColor(PaletteColor.ERROR).toARGB() : textColor()));
         var label = selectedRow == null ? tr(energy() ? "disconnect_help" : "select_device") : displayName(selectedRow.target());
         int width = selectedRow == null ? 134 : 124;
         selectionLabel.setText(fit(label, width));
@@ -635,8 +632,8 @@ public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManageme
             boolean power = displayedView != null && displayedView.mode() == ManagementMode.ENERGY;
             String value = row.group() ? "×" + row.count() : power ? compactRate(row.rates()[window]) + " FE/t"
                     : row.kind().equals("connection") ? tr("state." + row.state()).getString() : "";
-            int color = row.group() ? textColor() : power ? row.rates()[window] > 0 ? COL_RATE : textColor()
-                    : row.state().equals("loaded") ? COL_LOADED : COL_UNLOADED;
+            int color = row.group() ? textColor() : power ? row.rates()[window] > 0 ? AE2GuiPalette.accent(style, COL_RATE) : textColor()
+                    : row.state().equals("loaded") ? AE2GuiPalette.accent(style, COL_LOADED) : style.getColor(PaletteColor.ERROR).toARGB();
             int textX = iconX + 19;
             int textWidth = value.isEmpty() ? width - textX - 4 : Math.max(24, width - 5 - font.width(value) - textX - 6);
             name.setText(fit(displayName(row.target()), textWidth));

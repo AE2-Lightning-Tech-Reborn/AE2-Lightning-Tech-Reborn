@@ -37,9 +37,9 @@ public final class NativeMachinesClientProbe {
             () -> ModBlocks.TESLA_COIL.get(), () -> ModBlocks.ATMOSPHERIC_IONIZER.get(),
             () -> ModBlocks.LIGHTNING_COLLECTOR.get(), () -> ModBlocks.LIGHTNING_ASSEMBLY_CHAMBER.get(),
             () -> ModBlocks.LIGHTNING_SIMULATION_CHAMBER.get(), () -> ModBlocks.MINING_FACTORY.get(),
-            () -> ModBlocks.CRYSTAL_CATALYZER.get(), () -> ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get(),
+            () -> ModBlocks.CRYSTAL_CATALYZER.get(),
             () -> ModBlocks.OVERLOAD_PROCESSING_FACTORY.get(), () -> ModBlocks.OVERLOADED_IO_PORT.get(),
-            () -> ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get(), () -> ModBlocks.OVERLOADED_INTERFACE.get());
+            () -> ModBlocks.OVERLOADED_INTERFACE.get());
     private static boolean started, done;
     private static int ticks, step, machine;
     private static volatile Throwable serverFailure;

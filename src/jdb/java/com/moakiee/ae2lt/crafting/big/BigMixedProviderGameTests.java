@@ -65,6 +65,68 @@ public final class BigMixedProviderGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 20)
+    public static void neoEcoExactDispatchSettlesOnlyConfirmedOwnership(GameTestHelper h) throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("neoecoae")) { h.succeed(); return; }
+        var input = AEItemKey.of(Items.OAK_LOG);
+        var output = AEItemKey.of(Items.OAK_PLANKS);
+        var holder = h.getLevel().getRecipeManager().byKey(net.minecraft.resources.ResourceLocation.withDefaultNamespace("oak_planks")).orElseThrow();
+        var slots = new net.minecraft.world.item.ItemStack[9];
+        Arrays.fill(slots, net.minecraft.world.item.ItemStack.EMPTY);
+        slots[0] = new net.minecraft.world.item.ItemStack(Items.OAK_LOG);
+        var encoded = PatternDetailsHelper.encodeCraftingPattern(new net.minecraft.world.item.crafting.RecipeHolder<>(
+                holder.id(), (net.minecraft.world.item.crafting.CraftingRecipe) holder.value()), slots,
+                new net.minecraft.world.item.ItemStack(Items.OAK_PLANKS, 4), false, false);
+        var details = PatternDetailsHelper.decodePattern(encoded, h.getLevel());
+        var recipe = Objects.requireNonNull(BigProviderRecipe.capture(details, List.of(Map.of(input, 1L)), h.getLevel()));
+        var requested = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.valueOf(17));
+        var admitted = requested.subtract(BigInteger.ONE);
+        var program = BigExecutionProgram.of(List.of(BigExecutionProgram.block(
+                List.of(new BigExecutionProgram.Step<>(recipe.pattern(), requested)), BigInteger.ONE)));
+        var providerType = Class.forName("cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider");
+        var preparation = Class.forName(providerType.getName() + "$ExactPreparation")
+                .getConstructor(BigInteger.class, java.util.function.BooleanSupplier.class);
+        for (var outcome : List.of("accepted", "rejected", "uncertain")) {
+            var task = new BigCraftingJob(output, requested.multiply(BigInteger.valueOf(4)), program);
+            task.escrow.putAll(program.required());
+            task.beginStreaming();
+            var originalInputs = task.escrow.get(input);
+            var offered = BigCraftingTransfer.of(recipe, admitted);
+            java.util.function.BooleanSupplier submit = () -> {
+                require(task.escrow.get(input).equals(originalInputs.subtract(offered.inputs().get(input)))
+                        && task.waiting.equals(offered.outputs()), "ownership must be reserved before FX submission");
+                if (outcome.equals("uncertain")) throw new IllegalStateException("FX submission receipt unavailable");
+                return outcome.equals("accepted");
+            };
+            var provider = (ICraftingProvider) Proxy.newProxyInstance(providerType.getClassLoader(),
+                    new Class<?>[]{ICraftingProvider.class, providerType}, (proxy, method, args) -> switch (method.getName()) {
+                        case "eco$prepareExactFastPath" -> {
+                            require(requested.equals(args[1]), "ECO received truncated allocation");
+                            yield preparation.newInstance(admitted, submit);
+                        }
+                        case "pushPattern" -> throw new AssertionError("native push instead of FX");
+                        default -> BigServiceTestFixture.defaultValue(method.getReturnType());
+                    });
+            boolean accepted = NeoEcoBigIntegerCompat.dispatch(task, recipe, details, provider,
+                    h.getLevel(), power(Double.MAX_VALUE), () -> {});
+            switch (outcome) {
+                case "accepted" -> {
+                    require(accepted && task.acceptedCopies.equals(admitted) && task.waiting.equals(offered.outputs()),
+                            "settlement differs from admitted count");
+                    require(task.receiveBig(output, offered.outputs().get(output), Actionable.MODULATE)
+                            .equals(offered.outputs().get(output)) && task.waiting.isEmpty(), "exact output receipt was truncated");
+                }
+                case "rejected" -> require(!accepted && !task.dispatchFailed && task.waiting.isEmpty()
+                        && task.escrow.get(input).equals(originalInputs), "confirmed rejection must refund once");
+                case "uncertain" -> require(!accepted && task.dispatchFailed && task.acceptedCopies.signum() == 0
+                        && task.escrow.get(input).equals(originalInputs.subtract(offered.inputs().get(input))),
+                        "unknown receipt must not invent acceptance or refund");
+            }
+        }
+        System.out.println("AE2LT_NEOECO_EXACT_RECEIPT_PASS");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20)
     public static void deferredSingleProviderReturnsAfterExactDispatchAccounting(GameTestHelper h) {
         var details = details(h); var recipe = recipe(h, details); var job = job(recipe, BigInteger.ONE);
         class Deferred extends Provider implements DeferredCraftingProvider {
@@ -277,5 +339,70 @@ public final class BigMixedProviderGameTests {
         require(!ExactPlanReports.isPreview(decoded.plan()), "native decoded plan became preview only");
         buffer.release();
         h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void overloadedProviderBatchDefaultsOnAndCanBeDisabled(GameTestHelper h) {
+        var level = h.getLevel();
+        var base = h.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2));
+        level.setBlockAndUpdate(base, appeng.core.definitions.AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var overloadedPos = base.west();
+        level.setBlockAndUpdate(overloadedPos, com.moakiee.ae2lt.registry.ModBlocks.OVERLOADED_PATTERN_PROVIDER.get()
+                .defaultBlockState().setValue(appeng.block.crafting.PatternProviderBlock.PUSH_DIRECTION,
+                        appeng.block.crafting.PushDirection.DOWN));
+        level.setBlockAndUpdate(overloadedPos.below(), net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState());
+
+        var overloadedBe = (com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity)
+                level.getBlockEntity(overloadedPos);
+        var barrel = (net.minecraft.world.Container) level.getBlockEntity(overloadedPos.below());
+        require(overloadedBe.isAdaptiveBatchEnabled(), "new overloaded providers must default to adaptive batching ON");
+
+        var encoded = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(raw(), 2)), List.of(new GenericStack(output(), 3)));
+        overloadedBe.getExposedPatternInventory().setItemDirect(0, encoded);
+        overloadedBe.getLogic().updatePatterns();
+
+        h.runAfterDelay(5, () -> {
+            var details = overloadedBe.getLogic().getAvailablePatterns().getFirst();
+            var recipe = recipe(h, details);
+            var dispatcher = new BigProviderDispatcher();
+
+            var enabledJob = job(recipe, BigInteger.valueOf(2_000));
+            long enabledReceived = dispatcher.dispatch(enabledJob, recipe, details, overloadedBe.getLogic(),
+                    level, power(Double.MAX_VALUE), 10, () -> {});
+            require(enabledReceived > 1L, "default-on overloaded provider must dispatch multiple copies");
+
+            barrel.clearContent();
+            overloadedBe.setAdaptiveBatchEnabled(false);
+            var disabledJob = job(recipe, BigInteger.valueOf(100));
+            long disabledReceived = dispatcher.dispatch(disabledJob, recipe, details, overloadedBe.getLogic(),
+                    level, power(Double.MAX_VALUE), 11, () -> {});
+            require(disabledReceived == 1L, "per-provider OFF must restore one-copy dispatch");
+
+            var oldSave = overloadedBe.saveWithoutMetadata(level.registryAccess());
+            require(oldSave.contains("AdaptiveBatchEnabled") && !oldSave.getBoolean("AdaptiveBatchEnabled"),
+                    "an explicitly disabled provider must save its OFF state");
+            var loadedDisabled = new com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity(
+                    overloadedPos, overloadedBe.getBlockState());
+            loadedDisabled.loadWithComponents(oldSave, level.registryAccess());
+            require(!loadedDisabled.isAdaptiveBatchEnabled(),
+                    "loading an existing provider must preserve its explicitly saved OFF state");
+
+            overloadedBe.setAdaptiveBatchEnabled(true);
+            var enabledSave = overloadedBe.saveWithoutMetadata(level.registryAccess());
+            var loadedEnabled = new com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity(
+                    overloadedPos, overloadedBe.getBlockState());
+            loadedEnabled.loadWithComponents(enabledSave, level.registryAccess());
+            require(loadedEnabled.isAdaptiveBatchEnabled(),
+                    "loading an existing provider must preserve its explicitly saved ON state");
+
+            oldSave.remove("AdaptiveBatchEnabled");
+            var loadedLegacy = new com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity(
+                    overloadedPos, overloadedBe.getBlockState());
+            loadedLegacy.loadWithComponents(oldSave, level.registryAccess());
+            require(!loadedLegacy.isAdaptiveBatchEnabled(),
+                    "legacy provider data without AdaptiveBatchEnabled must preserve the old OFF default");
+            h.succeed();
+        });
     }
 }

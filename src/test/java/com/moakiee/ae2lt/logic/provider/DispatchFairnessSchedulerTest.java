@@ -15,6 +15,32 @@ class DispatchFairnessSchedulerTest {
             List.of("a", "b", "c", "d");
 
     @Test
+    void inspectingPausedTargetsCannotLoseARefillDeadline() {
+        for (int queries : List.of(0, 1, 3)) {
+            for (long resume : List.of(12L, 18L, 22L)) {
+                var scheduler = new DispatchFairnessScheduler<String, String>();
+                var targets = List.of("M");
+                try (var pass = scheduler.beginPass(PATTERN, targets, 1, 10)) {
+                    pass.successAndCover(pass.poll(), 1, 8);
+                    scheduler.pauseTarget("M");
+                }
+                for (int i = 0; i < queries; i++) {
+                    assertEquals(Long.MIN_VALUE, scheduler.nextWakeTick(PATTERN, 10));
+                }
+                scheduler.resumeTarget("M", resume);
+                if (resume < 18) {
+                    assertEquals(18, scheduler.nextWakeTick(PATTERN, resume));
+                    assertEquals(0, scheduler.activeTargetCount(PATTERN, 17));
+                }
+                try (var pass = scheduler.beginPass(PATTERN, targets, 2, Math.max(18, resume))) {
+                    assertEquals("M", pass.poll());
+                    assertEquals(null, pass.poll());
+                }
+            }
+        }
+    }
+
+    @Test
     void allowanceCountsOwnedBatchCopiesRatherThanPushCalls() {
         var scheduler = new DispatchFairnessScheduler<String, String>();
 
@@ -35,6 +61,28 @@ class DispatchFairnessSchedulerTest {
 
         assertEquals(2L, scheduler.minimumActiveDispatchCount(PATTERN, 2L));
         assertEquals(4L, scheduler.maximumActiveDispatchCount(PATTERN, 2L));
+    }
+
+    @Test
+    void deferredRampNeverExceedsFirstDeliveryAndEndsOnRebinding() {
+        var scheduler = new DispatchFairnessScheduler<String, String>();
+        try (var pass = scheduler.beginPass(PATTERN, FOUR_TARGETS, 1, 0)) {
+            var first = pass.poll();
+            pass.raiseRampAllowance(first, 64);
+            pass.successAndCover(first, 64, 1);
+            pass.deferRamp();
+        }
+        try (var pass = scheduler.beginPass(PATTERN, FOUR_TARGETS, 1, 1)) {
+            var next = pass.poll();
+            assertEquals(64, pass.rampShare(192, 4));
+            assertEquals(64, pass.raiseRampAllowance(next, 256));
+            pass.successAndCover(next, 16, 1);
+        }
+        try (var pass = scheduler.beginPass(PATTERN, FOUR_TARGETS, 2, 2)) {
+            var next = pass.poll();
+            assertEquals(48, pass.rampShare(192, 4));
+            assertEquals(pass.allowance(next), pass.raiseRampAllowance(next, 64));
+        }
     }
 
     @Test

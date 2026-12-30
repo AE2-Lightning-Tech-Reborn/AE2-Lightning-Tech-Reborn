@@ -25,6 +25,7 @@ public final class FlightSubmodule extends AbstractCelestweaveArmorSubmodule {
 
     public static final String INSTALL_GROUP = "flight";
     public static final String INERTIA_CONFIG_KEY = "flight_inertia";
+    public static final String ELYTRA_CONFIG_KEY = "elytra_flight";
 
     private static final String TAG_PREVIOUS_SPEED = "FlightPreviousFlyingSpeed";
     private static final float SPEED_EPSILON = 1.0E-6F;
@@ -90,7 +91,7 @@ public final class FlightSubmodule extends AbstractCelestweaveArmorSubmodule {
 
     @Override
     public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
-        return List.of(speedConfig(armor), inertiaConfig(armor));
+        return List.of(speedConfig(armor), inertiaConfig(armor), elytraConfig(armor));
     }
 
     @Override
@@ -102,9 +103,9 @@ public final class FlightSubmodule extends AbstractCelestweaveArmorSubmodule {
             setOptions(armor, options);
             return true;
         }
-        if (INERTIA_CONFIG_KEY.equals(key)) {
+        if (INERTIA_CONFIG_KEY.equals(key) || ELYTRA_CONFIG_KEY.equals(key)) {
             var options = getOptions(armor);
-            options.put(INERTIA_CONFIG_KEY, value instanceof ByteTag bt ? bt : ByteTag.valueOf(true));
+            options.put(key, value instanceof ByteTag bt ? bt : ByteTag.valueOf(true));
             setOptions(armor, options);
             return true;
         }
@@ -150,6 +151,20 @@ public final class FlightSubmodule extends AbstractCelestweaveArmorSubmodule {
             return true;
         }
         return options.getBoolean(INERTIA_CONFIG_KEY);
+    }
+
+    private CelestweaveArmorSubmoduleConfig elytraConfig(ItemStack armor) {
+        return config(
+                ELYTRA_CONFIG_KEY,
+                Component.translatable("ae2lt.celestweave.config.elytra_flight"),
+                ByteTag.valueOf(isElytraEnabled(armor)),
+                booleanChoices(),
+                Component.translatable("ae2lt.celestweave.config.elytra_flight.hint"));
+    }
+
+    public static boolean isElytraEnabled(ItemStack armor) {
+        var options = INSTANCE.getOptions(armor);
+        return !options.contains(ELYTRA_CONFIG_KEY, Tag.TAG_BYTE) || options.getBoolean(ELYTRA_CONFIG_KEY);
     }
 
     private FlightSpeedOption getSelectedSpeed(ItemStack armor) {

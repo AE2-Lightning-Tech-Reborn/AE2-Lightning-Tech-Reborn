@@ -1,0 +1,41 @@
+{
+  "type": "apotheosis:rarity",
+  "color": "#94DCFF",
+  "material": "ae2lt:firmament_marrow",
+  "sort_index": 900,
+  "weights": {
+    "haven": { "weight": 0 },
+    "frontier": { "weight": 0 },
+    "ascent": { "weight": 0 },
+    "summit": { "weight": 0 },
+    "pinnacle": { "weight": 0 }
+  },
+  "render_data": {
+    "beam_height": 5.0,
+    "beam_radius": 0.05,
+    "beam_texture": "apotheosis:textures/rarity/beam.png",
+    "glow_radius": 0.1,
+    "glow_texture": "apotheosis:textures/rarity/glow.png",
+    "particle": { "enabled": true },
+    "shadow": { "alpha": 255, "frame_time": 1.5, "frames": 7, "size": 0.6, "texture": "apotheosis:textures/rarity/shadow_t4.png" }
+  },
+  "rules": [
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "stat" },
+    { "type": "apotheosis:affix", "affix_type": "basic_effect" },
+    { "type": "apotheosis:affix", "affix_type": "basic_effect" },
+    { "type": "apotheosis:affix", "affix_type": "basic_effect" },
+    { "type": "apotheosis:affix", "affix_type": "basic_effect" },
+    { "type": "apotheosis:affix", "affix_type": "basic_effect" },
+    { "type": "apotheosis:affix", "affix_type": "ability" },
+    { "type": "apotheosis:affix", "affix_type": "ability" },
+    { "type": "apotheosis:affix", "affix_type": "ability" },
+    { "type": "apotheosis:socket", "min": 8, "max": 8 }
+  ]
+}

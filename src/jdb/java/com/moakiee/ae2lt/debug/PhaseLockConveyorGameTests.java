@@ -23,7 +23,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("ae2lt_phase_conveyor")
 @PrefixGameTestTemplate(false)
 public final class PhaseLockConveyorGameTests {
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void lockedPlayerDoesNotDriftDuringNativeTravel(GameTestHelper h) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             PhaseLockMovementGameTests.floor(h, conveyor(h, direction));
@@ -47,7 +47,7 @@ public final class PhaseLockConveyorGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void protectedPlayerCanWalkJumpAndCollideOnConveyor(GameTestHelper h) {
         PhaseLockMovementGameTests.floor(h, conveyor(h, Direction.NORTH));
         for (int z = 0; z < 7; z++) for (int y = 1; y < 4; y++) {
@@ -72,7 +72,7 @@ public final class PhaseLockConveyorGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void disabledProtectionAndSneakingPreserveConveyorBehavior(GameTestHelper h) {
         PhaseLockMovementGameTests.floor(h, conveyor(h, Direction.EAST));
         var player = PhaseLockMovementGameTests.player(h, new Vec3(2.5, 0.875, 3.5));
@@ -104,7 +104,7 @@ public final class PhaseLockConveyorGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void mobsAndItemsStillReceiveConveyorMovement(GameTestHelper h) {
         BlockState state = conveyor(h, Direction.EAST);
         PhaseLockMovementGameTests.floor(h, state);

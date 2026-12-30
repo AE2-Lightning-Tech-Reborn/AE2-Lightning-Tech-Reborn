@@ -29,7 +29,7 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
             RecipeType.create(AE2LightningTech.MODID, "tesla_coil", Page.class);
 
     private static final int WIDTH = 150;
-    private static final int HEIGHT = 90;
+    private static final int HEIGHT = 96;
 
     private static final int ROW_Y = 8;
     private static final int INPUT_X = 12;
@@ -115,7 +115,7 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
     /** Looping arrow, animated lightning output icon and info text as an LDLib2 decoration. */
     private static RecipeDecor decor(Page page) {
         TeslaCoilMode mode = page.mode;
-        return RecipeDecor.of(WIDTH, HEIGHT)
+        var decor = RecipeDecor.of(WIDTH, HEIGHT)
                 .horizontalReveal(ARROW_TEXTURE, ARROW_X, ARROW_Y, ARROW_W, ARROW_H, ARROW_U, ARROW_V, PROCESS_CYCLE_MS)
                 .frames(mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE ? EHV_LIGHTNING_TEXTURE : HV_LIGHTNING_TEXTURE,
                         OUTPUT_X, OUTPUT_Y, ICON_SIZE, ICON_FRAMES, ICON_FRAME_MS)
@@ -133,6 +133,10 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
                         mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE
                                 ? "jei.ae2lt.tesla_coil.output_ehv"
                                 : "jei.ae2lt.tesla_coil.output_hv"), TEXT_LINES[3], TEXT_COLOR);
+        if (mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE) {
+            decor.centeredText(Component.translatable("jei.ae2lt.tesla_coil.parallel"), 82, TEXT_COLOR);
+        }
+        return decor;
     }
 
     public enum Page {

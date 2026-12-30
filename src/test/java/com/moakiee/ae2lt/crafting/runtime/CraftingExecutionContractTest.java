@@ -85,9 +85,12 @@ class CraftingExecutionContractTest {
         assertFalse(budget.begin(10, 2, 5));
         assertEquals(1, budget.remainingOperations());
         assertEquals(2, budget.remainingCopies());
+        assertFalse(budget.exhausted(10));
         assertThrows(IllegalStateException.class, () -> budget.consume(1, 3));
         budget.consume(1, 2);
         assertFalse(budget.tryOperation());
+        assertTrue(budget.exhausted(10));
+        assertFalse(budget.exhausted(11));
         assertEquals(2, budget.usedOperations(10));
         assertEquals(0, budget.usedOperations(11));
         assertTrue(budget.begin(11, 2, Long.MAX_VALUE));
@@ -95,6 +98,7 @@ class CraftingExecutionContractTest {
         budget.consume(1, Long.MAX_VALUE);
         assertEquals(0, budget.remainingOperations());
         assertEquals(Long.MAX_VALUE, budget.remainingCopies());
+        assertTrue(budget.exhausted(11));
     }
 
     @Test

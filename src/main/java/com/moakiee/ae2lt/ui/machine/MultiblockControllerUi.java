@@ -73,6 +73,25 @@ public final class MultiblockControllerUi {
         return button;
     }
 
+    static UIElement previewButton(MachineUiBuilder ui, String id, int x, int y,
+            net.minecraft.core.BlockPos pos, net.minecraft.core.Direction defaultFacing,
+            net.minecraft.world.level.block.state.properties.Property<net.minecraft.core.Direction> facingProperty,
+            Supplier<com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe> recipe,
+            Consumer<ServerPlayer> autoBuild) {
+        var button = new UIElement().setId(id);
+        if (!ui.isClient()) {
+            ui.root().onMessage("preview_auto_build", data -> {
+                if (ui.player() instanceof ServerPlayer serverPlayer) {
+                    autoBuild.accept(serverPlayer);
+                }
+            });
+        } else {
+            Client.decoratePreviewButton(ui.root(), button, pos, defaultFacing, facingProperty, recipe);
+        }
+        ui.place(button, x, y, 16, 16);
+        return button;
+    }
+
     static void footerText(MachineUiBuilder ui, Supplier<String> value, int x, int y, int width) {
         if (ui.isClient()) {
             Client.text(ui, value, x, y, width, false);
@@ -104,6 +123,30 @@ public final class MultiblockControllerUi {
                 }
             });
             com.moakiee.ae2lt.client.ldlib.LdlibScreens.tooltip(button, tooltip);
+        }
+
+        private static void decoratePreviewButton(UIElement root, UIElement button,
+                net.minecraft.core.BlockPos pos, net.minecraft.core.Direction defaultFacing,
+                net.minecraft.world.level.block.state.properties.Property<net.minecraft.core.Direction> facingProperty,
+                Supplier<com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe> recipe) {
+            decorateButton(button, () -> "structure_preview",
+                    () -> List.of(Component.translatable("ae2lt.multiblock.gui.preview")));
+            button.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+                if (event.button != 0) return;
+                var mc = Minecraft.getInstance();
+                if (mc.level == null) return;
+                var state = mc.level.getBlockState(pos);
+                var facing = state.hasProperty(facingProperty) ? state.getValue(facingProperty) : defaultFacing;
+                if (facing.getAxis() == net.minecraft.core.Direction.Axis.Y) {
+                    facing = defaultFacing;
+                }
+                mc.setScreen(new com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen(
+                        mc.screen,
+                        recipe.get(),
+                        pos,
+                        facing,
+                        () -> root.sendMessage("preview_auto_build", new net.minecraft.nbt.CompoundTag())));
+            });
         }
 
         private static void mount(MachineUiBuilder ui, ResourceLocation texture, Component title, int machineIconV,

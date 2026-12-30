@@ -5,8 +5,11 @@ import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.integration.recipeviewer.CrystalCatalyzerDisplay;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
@@ -85,6 +88,11 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
                     MachineRecipeDecor.crystalCatalystTooltip(recipe).forEach(tooltip::add));
         });
 
+        if (recipe.requiresMatrix()) {
+            builder.addSlot(RecipeIngredientRole.CATALYST, 62, 40)
+                    .addItemStack(new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()))
+                    .addRichTooltipCallback((slot, tooltip) -> tooltip.add(CrystalCatalyzerDisplay.matrix(recipe)));
+        }
         var baseOutput = recipe.getOutputTemplate();
         int baseCount = baseOutput.getCount();
         builder.addSlot(RecipeIngredientRole.OUTPUT, OUTPUT_X, OUTPUT_Y)
@@ -105,5 +113,4 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
             double mouseY) {
         decor.draw(recipe, guiGraphics, mouseX, mouseY);
     }
-
 }

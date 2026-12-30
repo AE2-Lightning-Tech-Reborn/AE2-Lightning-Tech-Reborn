@@ -1,107 +1,127 @@
 package com.moakiee.ae2lt.integration.recipeviewer.multiblock;
 
-import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
-import net.minecraft.resources.ResourceLocation;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
+import appeng.client.gui.Icon;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 
-/** LDLib sprite atlas for the shared JEI and EMI preview controls. */
 final class MultiblockPreviewControls {
-    static final int BUTTON_SIZE = 16;
-    private static final LdlibStyleSprite ATLAS = new LdlibStyleSprite(
-            ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/gui/multiblock_controls.png"),
-            96, 32);
-    static final int ICON_COLOR = 0xFFE0E0E0;
-    static final int HOVER_ICON_COLOR = 0xFFFFFFFF;
-    private static final int DISABLED_ICON_COLOR = 0xFFA0A0A0;
-    private static final SpriteTexture NORMAL = frame(0);
-    private static final SpriteTexture HOVERED = frame(16);
-    private static final SpriteTexture PRESSED = frame(32);
-    private static final SpriteTexture PRESSED_HOVERED = frame(48);
-    private static final SpriteTexture DISABLED = frame(64);
-    private static final SpriteTexture INSET = frame(80);
+    static final int INK = 0xFF2D3047;
+    static final int MUTED = 0xFF5A5E78;
+    static final int LIGHT = 0xFFF4F5FF;
+    static final int SHADOW = 0xFFA4A8BA;
+    static final int ACCENT = 0xFF2B6CB0;
+    static final int ACTIVE = 0xFF3E4C80;
+    static final int EDGE = 0xFF7B7F94;
+    static final int DIVIDER = 0xFFC5C8D6;
+    static final int CONTROLLER_MARK = 0xFFD47412;
 
-    static IGuiTexture iconButtonFrame(
-            BooleanSupplier pressed,
-            BooleanSupplier contentPressed,
-            BooleanSupplier enabled,
-            BooleanSupplier hovered) {
-        return IGuiTexture.dynamic(() -> enabled.getAsBoolean()
-                ? buttonFrame(pressed.getAsBoolean() || contentPressed.getAsBoolean(), hovered.getAsBoolean())
-                : DISABLED);
+    // The same swatches also draw pixel icons and selection bars. Only remap lettering.
+    static int textColor(int stockColor) {
+        return AE2GuiPalette.accent(AE2GuiPalette.common(), stockColor);
     }
 
-    static UIElement iconGlyph(Supplier<PixelIcon> icon, BooleanSupplier contentPressed,
-            BooleanSupplier enabled, BooleanSupplier hovered) {
-        var texture = IGuiTexture.dynamic(() ->
-                icon.get().texture(enabled.getAsBoolean(), hovered.getAsBoolean(), contentPressed.getAsBoolean()));
-        return new UIElement().setAllowHitTest(false)
-                .layout(l -> l.width(BUTTON_SIZE).height(BUTTON_SIZE).flexShrink(0))
-                .style(s -> s.background(texture));
-    }
-
-    static IGuiTexture tabFrame(boolean pressed, BooleanSupplier hovered) {
-        return IGuiTexture.dynamic(() -> buttonFrame(pressed, hovered.getAsBoolean()));
-    }
-
-    static IGuiTexture insetFrame() {
-        return INSET;
-    }
-
-    private static SpriteTexture buttonFrame(boolean pressed, boolean hovered) {
-        if (pressed) {
-            return hovered ? PRESSED_HOVERED : PRESSED;
+    record Rect(int x, int y, int w, int h) {
+        int right() {
+            return x + w;
         }
-        return hovered ? HOVERED : NORMAL;
+
+        int bottom() {
+            return y + h;
+        }
+
+        boolean contains(double mouseX, double mouseY) {
+            return mouseX >= x && mouseX < right() && mouseY >= y && mouseY < bottom();
+        }
+
+        void draw(GuiGraphics g, GuiSprite sprite) {
+            sprite.draw(g, x, y, w, h);
+        }
+
+        void label(GuiGraphics g, Font font, String text, int color) {
+            g.drawString(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, textColor(color), false);
+        }
+
+        void badge(GuiGraphics g, Font font, String text, int color) {
+            draw(g, GuiSprite.MULTIBLOCK_BADGE);
+            label(g, font, text, color);
+        }
+
+        void tab(GuiGraphics g, Font font, Component text, boolean active, boolean hover) {
+            int top = background(g, active, hover);
+            String label = text.getString();
+            g.drawString(font, label, x + (w - font.width(label)) / 2, top + 5, textColor(active ? ACCENT : INK), false);
+        }
+
+        int background(GuiGraphics g, boolean active, boolean hover) {
+            // Match AE2 IconButton's hover offset without moving the hitbox.
+            int top = y + (hover ? 1 : 0);
+            Icon bg = hover ? Icon.TOOLBAR_BUTTON_BACKGROUND_HOVER
+                    : active ? Icon.TOOLBAR_BUTTON_BACKGROUND_FOCUS : Icon.TOOLBAR_BUTTON_BACKGROUND;
+            // Keep the AE2 bevel at native pixel size even on wider text buttons.
+            bg.getBlitter().src(bg.x, bg.y, 3, 20).dest(x, top).blit(g);
+            bg.getBlitter().src(bg.x + 3, bg.y, 12, 20).dest(x + 3, top, w - 6, 20).blit(g);
+            bg.getBlitter().src(bg.x + 15, bg.y, 3, 20).dest(right() - 3, top).blit(g);
+            if (active) {
+                GuiSprite.COMMON_ACCENT_BLUE.draw(g, x + 3, top + h - 3, w - 6, 1);
+            }
+            return top;
+        }
+
+        void button(GuiGraphics g, PixelIcon icon, boolean active, boolean hover, boolean enabled) {
+            int top = background(g, active && enabled, enabled && hover);
+            int color = !enabled ? EDGE : active ? ACCENT : INK;
+            int left = x + (w - 9) / 2;
+            icon.sprite.overlayTinted(g, left, top + 5, 9, 9, color);
+        }
+
+        void drawIcon(GuiGraphics g, PixelIcon icon, int color) {
+            icon.sprite.overlayTinted(g, x, y, 9, 9, color);
+        }
     }
 
-    private static SpriteTexture frame(int u) {
-        // Two pixels on each edge stay fixed when the tab or indicator is stretched.
-        return ATLAS.slice(u, 0, BUTTON_SIZE, BUTTON_SIZE).setBorder(2);
+    static Rect rightBadge(Font font, String text, int rightX, int topY, int height) {
+        int width = font.width(text) + 6;
+        return new Rect(rightX - width, topY, width, height);
+    }
+
+    /** GuiGraphics scissor coordinates are absolute and do not follow PoseStack translations. */
+    static void enableLocalScissor(
+            GuiGraphics guiGraphics,
+            int left,
+            int top,
+            int right,
+            int bottom) {
+        Matrix4f pose = guiGraphics.pose().last().pose();
+        Vector3f first = pose.transformPosition(new Vector3f(left, top, 0.0F));
+        Vector3f second = pose.transformPosition(new Vector3f(right, bottom, 0.0F));
+        int screenLeft = (int) Math.floor(Math.min(first.x, second.x));
+        int screenTop = (int) Math.floor(Math.min(first.y, second.y));
+        int screenRight = (int) Math.ceil(Math.max(first.x, second.x));
+        int screenBottom = (int) Math.ceil(Math.max(first.y, second.y));
+        guiGraphics.enableScissor(screenLeft, screenTop, screenRight, screenBottom);
     }
 
     enum PixelIcon {
-        RESET_VIEW(0, 9, 9),
-        PLAY(9, 5, 9),
-        PAUSE(18, 5, 7),
-        SHELL(27, 8, 8),
-        SHELL_HIDDEN(36, 9, 9),
-        LAYERS_FULL(45, 7, 8),
-        LAYERS_UP_TO(54, 7, 5),
-        LAYERS_SINGLE(63, 7, 2),
-        MINUS(72, 5, 1),
-        PLUS(81, 5, 7);
+        RESET_VIEW(GuiSprite.MULTIBLOCK_ICON_RESET_VIEW),
+        PLAY(GuiSprite.MULTIBLOCK_ICON_PLAY),
+        PAUSE(GuiSprite.MULTIBLOCK_ICON_PAUSE),
+        SHELL(GuiSprite.MULTIBLOCK_ICON_SHELL),
+        SHELL_HIDDEN(GuiSprite.MULTIBLOCK_ICON_SHELL_HIDDEN),
+        PLAN(GuiSprite.MULTIBLOCK_ICON_PLAN),
+        MINUS(GuiSprite.MULTIBLOCK_ICON_MINUS),
+        PLUS(GuiSprite.MULTIBLOCK_ICON_PLUS),
+        PROJECTION(GuiSprite.MULTIBLOCK_ICON_PROJECTION);
 
-        private final SpriteTexture normal;
-        private final SpriteTexture highlighted;
-        private final SpriteTexture disabled;
-        private final IGuiTexture normalPressed;
-        private final IGuiTexture highlightedPressed;
-        private final IGuiTexture disabledPressed;
+        private final GuiSprite sprite;
 
-        PixelIcon(int u, int width, int height) {
-            highlighted = ATLAS.slice(u, 16, width, height);
-            highlighted.scale(width / (float) BUTTON_SIZE, height / (float) BUTTON_SIZE);
-            normal = highlighted.copy().setColor(ICON_COLOR);
-            disabled = highlighted.copy().setColor(DISABLED_ICON_COLOR);
-            normalPressed = normal.copy().transform(0.5F, 0.5F);
-            highlightedPressed = highlighted.copy().transform(0.5F, 0.5F);
-            disabledPressed = disabled.copy().transform(0.5F, 0.5F);
-        }
-
-        private IGuiTexture texture(boolean enabled, boolean hovered, boolean pressed) {
-            if (!enabled) {
-                return pressed ? disabledPressed : disabled;
-            }
-            if (hovered) {
-                return pressed ? highlightedPressed : highlighted;
-            }
-            return pressed ? normalPressed : normal;
+        PixelIcon(GuiSprite sprite) {
+            this.sprite = sprite;
         }
     }
 

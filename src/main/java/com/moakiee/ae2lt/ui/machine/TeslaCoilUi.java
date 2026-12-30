@@ -40,13 +40,22 @@ public final class TeslaCoilUi {
         ui.guide(host);
 
         var stored = ui.syncLong(() -> host.getEnergyStorage().getStoredEnergyLong());
-        var consumed = ui.syncLong(host::getConsumedEnergy);
-        var total = ui.syncLong(() -> host.hasLockedMode() ? host.getCurrentTotalEnergy() : 0L);
+        var progressTicks = ui.syncInt(host::getProcessingTicksSpent);
         var mode = ui.syncInt(() -> host.getSelectedMode().ordinal());
-        var status = ui.syncInt(() -> host.getStatus().ordinal());
-        var highVoltage = ui.syncLong(host::getAvailableHighVoltage);
+        var status = ui.syncInt(() -> host.getStatus(host.currentBatch()).ordinal());
+        var batchMode = ui.syncInt(() -> host.currentBatch().mode().ordinal());
+        var batchSize = ui.syncLong(() -> host.currentBatch().size());
+        var nextEnergy = ui.syncLong(() -> host.hasLockedMode()
+                ? host.getRequiredEnergyForNextTick() : host.currentBatch().firstPayment());
+        var pending = ui.syncLong(host::pendingAmount);
+        var highVoltage = ui.syncLong(() -> {
+            var batch = host.currentBatch();
+            return batch.mode() == TeslaCoilMode.EXTREME_HIGH_VOLTAGE
+                    && batch.input() == 0 && batch.mode().requiredHighVoltage() == 0
+                    ? -1L : host.getAvailableHighVoltage();
+        });
         var extremeHighVoltage = ui.syncLong(host::getAvailableExtremeHighVoltage);
-        var matrixInstalled = ui.syncBoolean(host::isMatrixInstalled);
+        var matrices = ui.syncInt(host::getInstalledMatrixCount);
         var redstoneMode = ui.syncInt(() -> host.getRedstoneControl().getMode().ordinal());
         var redstoneCard = ui.syncBoolean(() -> host.getRedstoneControl().hasCard());
 
@@ -91,18 +100,28 @@ public final class TeslaCoilUi {
         ui.gauge("energyBar", images -> MachineGauges.energyBar(images.apply("energyBar"),
                 stored::get, () -> TeslaCoilBlockEntity.ENERGY_CAPACITY,
                 "ae2lt.gui.tesla_coil.energy.tooltip"));
-        ui.gauge("lightningStatus", images -> MachineGauges.statusIcon(() -> List.of(
-                LightningStatusLines.title(),
-                Component.translatable("ae2lt.gui.tesla_coil.status.label",
-                        Component.translatable(TeslaCoilStatus.fromOrdinal(status.get()).translationKey())),
-                LightningStatusLines.progress(progress(consumed.get(), total.get())),
-                LightningStatusLines.energy(stored.get(), TeslaCoilBlockEntity.ENERGY_CAPACITY),
-                LightningStatusLines.highVoltage(highVoltage.get()),
-                LightningStatusLines.extremeHighVoltage(extremeHighVoltage.get()),
-                Component.translatable("ae2lt.gui.tesla_coil.matrix.label",
-                        Component.translatable(matrixInstalled.get()
-                                ? "ae2lt.gui.tesla_coil.matrix.installed"
-                                : "ae2lt.gui.tesla_coil.matrix.missing")))));
+        ui.gauge("lightningStatus", images -> MachineGauges.statusIcon(() -> {
+            var lines = new java.util.ArrayList<Component>();
+            lines.add(LightningStatusLines.title());
+            var currentStatus = TeslaCoilStatus.fromOrdinal(status.get());
+            long amount = currentStatus == TeslaCoilStatus.MATRIX
+                    ? Math.max(1L, (long) Math.ceil(Math.sqrt(batchSize.get()))) : pending.get();
+            lines.add(Component.translatable("ae2lt.gui.tesla_coil.status.label",
+                    Component.translatable(currentStatus.translationKey(), amount)));
+            lines.add(LightningStatusLines.progress((double) progressTicks.get() / TeslaCoilMode.PROCESS_TICKS));
+            lines.add(LightningStatusLines.energy(stored.get(), TeslaCoilBlockEntity.ENERGY_CAPACITY));
+            if (highVoltage.get() >= 0) {
+                lines.add(LightningStatusLines.highVoltage(highVoltage.get()));
+            }
+            lines.add(LightningStatusLines.extremeHighVoltage(extremeHighVoltage.get()));
+            lines.add(Component.translatable("ae2lt.gui.tesla_coil.batch",
+                    Component.translatable(TeslaCoilMode.fromOrdinal(batchMode.get()).translationKey()),
+                    batchSize.get(), nextEnergy.get()));
+            int matrixCount = matrices.get();
+            lines.add(Component.translatable("ae2lt.gui.tesla_coil.matrix.label",
+                    matrixCount, matrixCount * matrixCount));
+            return lines;
+        }));
 
         return ui.build();
     }
@@ -118,9 +137,5 @@ public final class TeslaCoilUi {
 
     private static IGuiTexture modeGlyph(int modeOrdinal) {
         return LdlibToolbarButton.glyph(extreme(modeOrdinal) ? "lightning_high_voltage" : "lightning");
-    }
-
-    private static double progress(long consumed, long total) {
-        return total <= 0L ? 0.0D : Math.min(1.0D, (double) consumed / (double) total);
     }
 }

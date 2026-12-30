@@ -28,7 +28,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class AppGenProcessorGameTests {
     private static final ResourceLocation BULK = ResourceLocation.parse("ae2lt:overload_processing/appgen_origination_processor");
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void originationProcessorLoadsMatchesAndSyncsOnlyWithAppGen(GameTestHelper helper) {
         var level = helper.getLevel();
         var manager = level.getRecipeManager();
@@ -101,17 +101,17 @@ public final class AppGenProcessorGameTests {
         return new ItemStack(BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElseThrow());
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void emberSynthesisPreservesUpstreamReaction(GameTestHelper helper) throws Exception {
         assertReactionRecipe(helper, "ember_crystal");
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void emberDuplicationPreservesUpstreamReaction(GameTestHelper helper) throws Exception {
         assertReactionRecipe(helper, "ember_crystal_duplicate");
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void emberChargingPreservesUpstreamReaction(GameTestHelper helper) throws Exception {
         assertReactionRecipe(helper, "charged_ember_crystal");
     }

@@ -1,7 +1,7 @@
 package com.moakiee.ae2lt.celestweave;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,22 +35,38 @@ final class ArmorMitigationRulesTest {
     }
 
     @Test
-    void phaseShieldCancelsEveryDamageClass() {
+    void phaseShieldFullyAbsorbsAndBillsOnlyTheFirst1024OfEachHit() {
         for (var damageClass : ArmorMitigationRules.DamageClass.values()) {
-            assertEquals(0.0F, ArmorMitigationRules.apply("phase_shield", damageClass, 8.0F));
+            assertEquals(0.0F, ArmorMitigationRules.apply("phase_shield", damageClass, 512.0F));
             assertEquals(0.0F, ArmorMitigationRules.apply("phase_shield", damageClass, 1024.0F));
-            assertEquals(1.0F, ArmorMitigationRules.apply("phase_shield", damageClass, 1025.0F));
-            assertEquals(1024.0F, ArmorMitigationRules.apply("phase_shield", damageClass, 2048.0F));
+            assertEquals(512.0F, ArmorMitigationRules.preventedDamage("phase_shield", damageClass, 512.0F));
+            assertEquals(1024.0F, ArmorMitigationRules.preventedDamage("phase_shield", damageClass, 2048.0F));
         }
+    }
+
+    @Test
+    void phaseShieldAppliesMatrixReductionOnceToTheRemainder() {
+        var ordinary = ArmorMitigationRules.DamageClass.ORDINARY;
+        var hard = ArmorMitigationRules.DamageClass.HARD;
+        assertEquals(0.2F, ArmorMitigationRules.apply("phase_shield", ordinary, 1025.0F));
+        assertEquals(0.5F, ArmorMitigationRules.apply("phase_shield", hard, 1025.0F));
+        assertEquals(204.8F, ArmorMitigationRules.apply("phase_shield", ordinary, 2048.0F));
+        assertEquals(512.0F, ArmorMitigationRules.apply("phase_shield", hard, 2048.0F));
+    }
+
+    @Test
+    void phaseShieldCancelsEnvironmentalOverflowAndExtinguishesFire() {
+        assertEquals(0.0F, ArmorMitigationRules.apply(
+                "phase_shield", ArmorMitigationRules.DamageClass.ENVIRONMENT, Float.MAX_VALUE));
+        assertTrue(ArmorMitigationRules.extinguishesFire("phase_shield"));
     }
 
     @Test
     void phaseStillBillsItsAbsorptionWhenAnExtremeFloatCannotRepresentTheSubtraction() {
         assertEquals(1024.0F, ArmorMitigationRules.preventedDamage(
                 "phase_shield", ArmorMitigationRules.DamageClass.ORDINARY, Float.MAX_VALUE));
-        assertEquals(Float.MAX_VALUE, ArmorMitigationRules.apply(
+        assertEquals(Float.MAX_VALUE * 0.2F, ArmorMitigationRules.apply(
                 "phase_shield", ArmorMitigationRules.DamageClass.ORDINARY, Float.MAX_VALUE));
-        assertFalse(ArmorMitigationRules.extinguishesFire("phase_shield"));
     }
 
     @Test

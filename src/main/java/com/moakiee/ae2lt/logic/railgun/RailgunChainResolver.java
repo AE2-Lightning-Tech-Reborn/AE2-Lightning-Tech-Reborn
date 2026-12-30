@@ -27,20 +27,20 @@ public final class RailgunChainResolver {
      *                     impact center rather than continuing from the primary chain's tail.
      */
     public record Hit(
-            LivingEntity target,
+            Entity target,
             double damage,
             boolean penetration,
             boolean pulse,
             @Nullable Vec3 chainStartAt,
             boolean chainPropagation) {
         /** Direct, penetration or local-area hit with no chain-start override. */
-        public Hit(LivingEntity target, double damage, boolean penetration, boolean pulse) {
+        public Hit(Entity target, double damage, boolean penetration, boolean pulse) {
             this(target, damage, penetration, pulse, null, false);
         }
 
         /** Chain-propagated hit; the optional point only controls the first visual segment. */
         public Hit(
-                LivingEntity target,
+                Entity target,
                 double damage,
                 boolean penetration,
                 boolean pulse,
@@ -77,7 +77,7 @@ public final class RailgunChainResolver {
             return resolveChainFrom(level, source, start, ctx, initiallyVisited, firstSegmentVisualStart);
         }
         List<Hit> out = new ArrayList<>();
-        if (ctx.chainSegments() <= 0) return out;
+        if (ctx.chainSegments() <= 0 || !RailgunTargetRules.canChainThrough(start)) return out;
 
         // 共享 visited：所有分支看到的"已命中名单"是同一份。
         Set<Integer> visited = new HashSet<>(initiallyVisited);
@@ -92,15 +92,18 @@ public final class RailgunChainResolver {
                 ? firstSegmentVisualStart
                 : start.position().add(0.0D, start.getBbHeight() / 2.0D, 0.0D);
 
+        // Reserve every first hop so another branch cannot visit the same seed.
         for (LivingEntity seed : seeds) {
             visited.add(seed.getId());
+        }
+        for (LivingEntity seed : seeds) {
             out.addAll(walkBranch(level, source, seed, ctx, visited, branchVisualStart));
         }
         return out;
     }
 
     /**
-     * Starts one ordinary beam chain at a world position when the ray has no living primary
+     * Starts one ordinary beam chain at a world position when the ray has no primary
      * target. The nearest legal entity becomes the first hit and the remaining segments
      * continue with the same decay and target rules as {@link #resolveChain}.
      */
@@ -169,7 +172,7 @@ public final class RailgunChainResolver {
             Set<Integer> initiallyVisited,
             @Nullable Vec3 firstSegmentVisualStart) {
         List<Hit> out = new ArrayList<>();
-        if (ctx.chainSegments() <= 0) return out;
+        if (ctx.chainSegments() <= 0 || !RailgunTargetRules.canChainThrough(start)) return out;
 
         Set<Integer> visited = new HashSet<>(initiallyVisited);
         visited.add(start.getId());
@@ -210,7 +213,7 @@ public final class RailgunChainResolver {
 
         AABB box = new AABB(from, to).inflate(1.5D);
         List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != source && e != firstHit && shouldTarget(e, ctx.pvp()));
+                e -> e != firstHit && RailgunTargetRules.canAffect(source, e, ctx.pvp()));
         // Sort by projected distance along dir
         candidates.sort((a, b) -> {
             double da = a.position().subtract(from).dot(dir);
@@ -244,8 +247,8 @@ public final class RailgunChainResolver {
         if (!ctx.isMaxCharged() || radius <= 0) return out;
         AABB box = new AABB(center, center).inflate(radius);
         double r2 = radius * radius;
-        for (LivingEntity ent : level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != source && e.getId() != excludeId && shouldTarget(e, ctx.pvp()))) {
+        for (Entity ent : areaTargets(level, source, box, ctx.pvp())) {
+            if (ent.getId() == excludeId) continue;
             if (ent.position().distanceToSqr(center) > r2) continue;
             double dmg = ctx.firstDamage() * damageRatio;
             if (ent instanceof Player) {
@@ -277,8 +280,7 @@ public final class RailgunChainResolver {
         if (radius <= 0 || damageRatio <= 0) return out;
         AABB box = new AABB(center, center).inflate(radius);
         double r2 = radius * radius;
-        for (LivingEntity ent : level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != source && shouldTarget(e, ctx.pvp()))) {
+        for (Entity ent : areaTargets(level, source, box, ctx.pvp())) {
             if (ent.getId() == primaryId) continue;
             double d2 = ent.position().distanceToSqr(center);
             if (d2 > r2) continue;
@@ -306,8 +308,7 @@ public final class RailgunChainResolver {
         LivingEntity best = null;
         double r2 = radius * radius;
         double bestDistSqr = Double.MAX_VALUE;
-        for (LivingEntity ent : level.getEntitiesOfClass(LivingEntity.class, box, e -> shouldTarget(e, pvp))) {
-            if (ent == source) continue;
+        for (LivingEntity ent : chainTargets(level, source, box, pvp)) {
             if (visited.contains(ent.getId())) continue;
             double d2 = ent.position().distanceToSqr(c);
             if (d2 > r2) continue;
@@ -343,8 +344,7 @@ public final class RailgunChainResolver {
         AABB box = new AABB(center, center).inflate(radius);
         double r2 = radius * radius;
         List<LivingEntity> all = new ArrayList<>();
-        for (LivingEntity ent : level.getEntitiesOfClass(LivingEntity.class, box, e -> shouldTarget(e, pvp))) {
-            if (ent == source) continue;
+        for (LivingEntity ent : chainTargets(level, source, box, pvp)) {
             if (visited.contains(ent.getId())) continue;
             if (ent.position().distanceToSqr(center) > r2) continue;
             all.add(ent);
@@ -358,7 +358,12 @@ public final class RailgunChainResolver {
         return all;
     }
 
-    private static boolean shouldTarget(LivingEntity entity, boolean pvp) {
-        return RailgunTargetRules.canAffect(null, entity, pvp);
+    private static List<Entity> areaTargets(ServerLevel level, ServerPlayer source, AABB box, boolean pvp) {
+        return level.getEntities(source, box, entity -> RailgunTargetRules.canAffect(source, entity, pvp));
+    }
+
+    private static List<LivingEntity> chainTargets(ServerLevel level, ServerPlayer source, AABB box, boolean pvp) {
+        return level.getEntitiesOfClass(LivingEntity.class, box, entity ->
+                RailgunTargetRules.canChainThrough(entity) && RailgunTargetRules.canAffect(source, entity, pvp));
     }
 }

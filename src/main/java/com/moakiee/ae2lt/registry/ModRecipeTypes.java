@@ -8,16 +8,10 @@ import com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipe;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe;
-import com.moakiee.ae2lt.recipe.CreativePigmeeDuplicationRecipe;
-import com.moakiee.ae2lt.recipe.HyperdimensionalPigmeeConversionRecipe;
-import com.moakiee.ae2lt.recipe.PigmeeBuildingRecipe;
-import com.moakiee.ae2lt.recipe.RainbowPigmeeDyeRecipe;
-import com.moakiee.ae2lt.recipe.RainbowPigmeeColorCycleRecipe;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -26,6 +20,9 @@ public final class ModRecipeTypes {
             DeferredRegister.create(Registries.RECIPE_SERIALIZER, AE2LightningTech.MODID);
     public static final DeferredRegister<RecipeType<?>> RECIPE_TYPES =
             DeferredRegister.create(Registries.RECIPE_TYPE, AE2LightningTech.MODID);
+
+    public static final DeferredHolder<RecipeSerializer<?>, com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.Serializer> TIANSHU_UPGRADE =
+            RECIPE_SERIALIZERS.register("tianshu_upgrade", com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.Serializer::new);
 
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<LightningTransformRecipe>>
             LIGHTNING_TRANSFORM_SERIALIZER =
@@ -104,30 +101,16 @@ public final class ModRecipeTypes {
                             AE2LightningTech.MODID,
                             "crystal_catalyzer")));
 
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<CreativePigmeeDuplicationRecipe>>
-            CREATIVE_PIGMEE_DUPLICATION_SERIALIZER =
-                    RECIPE_SERIALIZERS.register(
-                            "creative_pigmee_duplication",
-                            () -> new SimpleCraftingRecipeSerializer<>(CreativePigmeeDuplicationRecipe::new));
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe>>
+            ARC_PROCESSING_SERIALIZER =
+                    RECIPE_SERIALIZERS.register("arc_processing", com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe.Serializer::new);
 
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<HyperdimensionalPigmeeConversionRecipe>>
-            HYPERDIMENSIONAL_PIGMEE_CONVERSION_SERIALIZER =
-                    RECIPE_SERIALIZERS.register(
-                            "hyperdimensional_pigmee_conversion",
-                            () -> new SimpleCraftingRecipeSerializer<>(HyperdimensionalPigmeeConversionRecipe::new));
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<PigmeeBuildingRecipe>>
-            PIGMEE_BUILDING_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("pigmee_building", PigmeeBuildingRecipe.Serializer::new);
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<RainbowPigmeeDyeRecipe>>
-            RAINBOW_PIGMEE_DYE_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("rainbow_pigmee_dye", RainbowPigmeeDyeRecipe.Serializer::new);
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<RainbowPigmeeColorCycleRecipe>>
-            RAINBOW_PIGMEE_COLOR_CYCLE_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("rainbow_pigmee_color_cycle",
-                            () -> new SimpleCraftingRecipeSerializer<>(RainbowPigmeeColorCycleRecipe::new));
+    public static final DeferredHolder<RecipeType<?>, RecipeType<com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe>> ARC_PROCESSING_TYPE =
+            RECIPE_TYPES.register(
+                    "arc_processing",
+                    () -> RecipeType.simple(ResourceLocation.fromNamespaceAndPath(
+                            AE2LightningTech.MODID,
+                            "arc_processing")));
 
     private ModRecipeTypes() {
     }

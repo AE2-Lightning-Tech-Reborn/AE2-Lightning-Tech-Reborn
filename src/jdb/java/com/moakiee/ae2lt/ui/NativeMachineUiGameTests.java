@@ -264,11 +264,6 @@ public final class NativeMachineUiGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void pigmeeCrystalCatalyzer(GameTestHelper h) {
-        checkFluidMachineSlots(h, ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get(), 1, false);
-    }
-
-    @GameTest(template = "empty")
     public static void overloadProcessingFactory(GameTestHelper h) {
         checkFluidMachineSlots(h, ModBlocks.OVERLOAD_PROCESSING_FACTORY.get(), 9, true);
     }
@@ -341,43 +336,6 @@ public final class NativeMachineUiGameTests {
                     && !menu.getSlot(12).mayPlace(cell), "Filter slot validation changed");
             h.assertTrue(menu.getSlot(13).mayPlace(ModItems.LIGHTNING_COLLAPSE_MATRIX.toStack())
                     && !menu.getSlot(13).mayPlace(cell), "Matrix slot validation changed");
-        } finally {
-            menu.setCarried(ItemStack.EMPTY);
-        }
-        h.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void pigmeeMolecularAssembler(GameTestHelper h) {
-        var menu = open(h, ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get());
-        var player = FakePlayerFactory.getMinecraft(h.getLevel());
-        var recipe = h.getLevel().getRecipeManager()
-                .byKey(net.minecraft.resources.ResourceLocation.withDefaultNamespace("oak_planks")).orElseThrow();
-        var crafting = new net.minecraft.world.item.crafting.RecipeHolder<>(
-                recipe.id(), (net.minecraft.world.item.crafting.CraftingRecipe) recipe.value());
-        var inputs = new ItemStack[9];
-        java.util.Arrays.fill(inputs, ItemStack.EMPTY);
-        inputs[0] = new ItemStack(Items.OAK_LOG);
-        var pattern = appeng.api.crafting.PatternDetailsHelper.encodeCraftingPattern(
-                crafting, inputs, new ItemStack(Items.OAK_PLANKS, 4), false, false);
-        try {
-            menu.setCarried(new ItemStack(Items.OAK_LOG));
-            menu.clicked(0, 0, ClickType.PICKUP, player);
-            h.assertTrue(!menu.getSlot(0).hasItem(), "Empty assembler accepted an ingredient");
-            menu.clicked(9, 0, ClickType.PICKUP, player);
-            h.assertTrue(!menu.getSlot(9).hasItem(), "Pattern slot accepted an ordinary item");
-            menu.setCarried(pattern);
-            menu.clicked(9, 0, ClickType.PICKUP, player);
-            h.assertTrue(menu.getSlot(9).hasItem() && menu.getCarried().isEmpty(), "Encoded pattern was rejected");
-            menu.setCarried(new ItemStack(Items.OAK_LOG));
-            menu.clicked(0, 0, ClickType.PICKUP, player);
-            h.assertTrue(menu.getSlot(0).getItem().is(Items.OAK_LOG) && menu.getCarried().isEmpty(),
-                    "Matching ingredient was rejected");
-            menu.clicked(0, 0, ClickType.PICKUP, player);
-            h.assertTrue(!menu.getSlot(0).hasItem() && menu.getCarried().is(Items.OAK_LOG),
-                    "Could not take the ingredient back");
-            menu.clicked(10, 0, ClickType.PICKUP, player);
-            h.assertTrue(!menu.getSlot(10).hasItem(), "Output slot accepted an ingredient");
         } finally {
             menu.setCarried(ItemStack.EMPTY);
         }

@@ -4,8 +4,10 @@ import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreCalculator;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanIssue;
@@ -19,6 +21,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -42,10 +45,21 @@ public final class TianshuSupercomputerControllerUi {
                 host.getMainMenuIcon().getHoverName());
 
         MultiblockControllerUi.sideButton(ui, "autoBuild", -18, 0, () -> "quick_build",
-                host::autoBuild, () -> List.of(Component.translatable("ae2lt.tianshu.gui.build")));
+                host::autoBuild, () -> List.of(
+                        Component.translatable("ae2lt.multiblock.gui.auto_build"),
+                        Component.translatable("ae2lt.multiblock.gui.auto_build_hint")
+                                .withStyle(ChatFormatting.GRAY)));
         MultiblockControllerUi.sideButton(ui, "algorithmSelection", -18, 22, () -> "algorithm_settings",
                 serverPlayer -> openAlgorithmSelection(host, serverPlayer),
                 () -> List.of(Component.translatable("ae2lt.tianshu.gui.algorithm_selection")));
+        MultiblockControllerUi.previewButton(ui, "structurePreview", -18, 44, host.getBlockPos(),
+                Direction.WEST, TianshuSupercomputerControllerBlock.FACING,
+                MultiblockStructureRecipes::tianshu, host::autoBuild);
+        MultiblockControllerUi.sideButton(ui, "structureScan", -18, 66, () -> "structure_scan",
+                host::diagnose, () -> List.of(
+                        Component.translatable("ae2lt.multiblock.gui.scan"),
+                        Component.translatable("ae2lt.multiblock.gui.scan_hint")
+                                .withStyle(ChatFormatting.GRAY)));
 
         UIElement priority = ui.isClient()
                 ? NativeInterfaceClient.priorityTab(Component.translatable("ae2lt.tianshu.gui.cpu_priority"))

@@ -9,6 +9,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AmountFormat;
 import com.moakiee.ae2lt.mixin.client.GuiGraphicsBatchAccessor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.moakiee.ae2lt.client.ldlib.LdlibText;
@@ -43,6 +46,28 @@ public final class LargeStackCountRenderer {
         }
 
         drawLabel(guiGraphics, font, slotX, slotY, formatCount(count), SCALE, 0, 300);
+    }
+
+    /**
+     * Renders an abbreviated {@link AEKey} amount at a slot position.
+     * Items omit {@code 1}; fluids, chemicals, and other keyed stacks always display their unit label.
+     */
+    public static void renderAmountAt(GuiGraphics guiGraphics, Font font, int slotX, int slotY, AEKey key, long amount) {
+        if (key == null || amount <= 0) {
+            return;
+        }
+        if (key instanceof AEItemKey && amount <= 1) {
+            return;
+        }
+        drawLabel(guiGraphics, font, slotX, slotY, formatKeyAmount(key, amount), SCALE, 0, 300);
+    }
+
+    /** Formats a slot corner amount label for any {@link AEKey} type. */
+    public static String formatKeyAmount(AEKey key, long amount) {
+        if (key instanceof AEItemKey) {
+            return formatCount(amount);
+        }
+        return key.formatAmount(amount, AmountFormat.SLOT);
     }
 
     /**

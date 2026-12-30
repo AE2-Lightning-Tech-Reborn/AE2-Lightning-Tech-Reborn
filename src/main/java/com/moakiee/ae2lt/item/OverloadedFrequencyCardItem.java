@@ -3,7 +3,6 @@ package com.moakiee.ae2lt.item;
 import com.moakiee.ae2lt.grid.FrequencyDisplayName;
 import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
 import com.moakiee.ae2lt.network.FrequencyCardUsePacket;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +30,7 @@ import appeng.items.materials.UpgradeCardItem;
 
 public class OverloadedFrequencyCardItem extends UpgradeCardItem {
     private static final String TAG_FREQUENCY_ID = "FrequencyId";
+    private static final String TAG_MANUAL_MODE = "ManualConnectionMode";
     private static final String TAG_AUTO_CONNECT = "AutoConnect";
     private static final String TAG_AUTO_CONNECT_ENERGY = "AutoConnectEnergy";
     private static final String TAG_BOUND_CONTROLLER_DIM = "BoundControllerDim";
@@ -120,35 +120,59 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
                     .withStyle(ChatFormatting.GRAY));
         }
 
-        tooltip.add(Component.translatable(
-                        data.autoConnect()
-                                ? "tooltip.ae2lt.frequency_card.auto_on"
-                                : "tooltip.ae2lt.frequency_card.auto_off")
-                .withStyle(data.autoConnect() ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+        boolean fe = AppFluxBridge.canUseEnergyHandler();
+        tooltip.add(manualModeLabel(data.manualMode()));
+        var meState = autoState("ME", true, data.autoConnect());
+        var feState = autoState("FE", fe, data.autoConnectEnergy());
+        tooltip.add(Component.translatable("tooltip.ae2lt.frequency_card.automatic", meState, feState)
+                .withStyle(ChatFormatting.GRAY));
 
-        boolean energyAvailable = isAutoConnectEnergyAvailable();
-        tooltip.add(Component.translatable(!energyAvailable
-                        ? "ae2lt.frequency_card.auto_energy_requires_appflux"
-                        : data.autoConnectEnergy() ? "tooltip.ae2lt.frequency_card.auto_energy_on"
-                        : "tooltip.ae2lt.frequency_card.auto_energy_off")
-                .withStyle(energyAvailable && data.autoConnectEnergy() ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+        boolean details = FMLEnvironment.dist == Dist.CLIENT && net.minecraft.client.gui.screens.Screen.hasShiftDown();
+        appendControls(tooltip, data, fe, details);
+        if (details) super.appendHoverText(stack, context, tooltip, tooltipFlag);
+    }
 
-        if (data.isBound()) {
-            tooltip.add(Component.translatable("tooltip.ae2lt.frequency_card.bound_hint")
-                    .withStyle(ChatFormatting.GRAY));
-        } else {
-            tooltip.add(Component.translatable("tooltip.ae2lt.frequency_card.bind_hint")
-                    .withStyle(ChatFormatting.GRAY));
+    private static void appendControls(List<Component> tooltip, OverloadedFrequencyCardData data, boolean fe, boolean details) {
+        if (!data.isBound()) tooltip.add(hint("bind_hint", "shift_click"));
+        if (data.manualMode().canCycle(fe)) {
+            tooltip.add(hint("scroll", "shift_scroll"));
+        } else if (!details) {
+            tooltip.add(hint("details", "shift"));
         }
-        tooltip.add(Component.translatable("tooltip.ae2lt.frequency_card.controls")
-                .withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("tooltip.ae2lt.frequency_card.bulk_power").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("tooltip.ae2lt.frequency_card.auto_controls").withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable(
-                        "tooltip.ae2lt.frequency_card.link_shortcut",
-                        Component.keybind("key.ae2lt.toggle_frequency_card_link"))
-                .withStyle(ChatFormatting.DARK_GRAY));
-        super.appendHoverText(stack, context, tooltip, tooltipFlag);
+        if (details) {
+            if (data.isBound()) {
+                tooltip.add(hint("bound_hint", "click"));
+                if (fe) tooltip.add(hint("bulk_power", "ctrl_click"));
+            }
+            tooltip.add(hint("settings", "air"));
+            if (data.isBound()) tooltip.add(hint("clear", "shift_air"));
+        }
+    }
+
+    private static Component autoState(String channel, boolean available, boolean enabled) {
+        String state = !available ? "unavailable" : enabled ? "on" : "off";
+        return Component.translatable("tooltip.ae2lt.frequency_card." + state, channel)
+                .withStyle(available && enabled ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY);
+    }
+
+    private static Component hint(String action, String key) {
+        var input = Component.translatable("tooltip.ae2lt.frequency_card.key." + key)
+                .withStyle(style -> style.withColor(0xB6C9EF));
+        var description = Component.translatable("tooltip.ae2lt.frequency_card." + action)
+                .withStyle(style -> style.withColor(0xB2ABC4));
+        return Component.translatable("tooltip.ae2lt.frequency_card.control", input, description);
+    }
+
+    public static Component manualModeLabel(ManualConnectionMode mode) {
+        boolean fe = AppFluxBridge.canUseEnergyHandler();
+        var value = switch (mode) {
+            case ME -> Component.literal("ME").withStyle(ChatFormatting.LIGHT_PURPLE);
+            case FE -> fe ? Component.literal("FE").withStyle(ChatFormatting.GOLD)
+                    : Component.translatable("ae2lt.gui.home.auto_energy_unavailable").withStyle(ChatFormatting.DARK_GRAY);
+            case BOTH -> fe ? Component.literal("ME + FE").withStyle(ChatFormatting.GREEN)
+                    : Component.literal("ME").withStyle(ChatFormatting.LIGHT_PURPLE);
+        };
+        return Component.translatable("tooltip.ae2lt.frequency_card.manual", value).withStyle(ChatFormatting.GRAY);
     }
 
     public static OverloadedFrequencyCardData getData(ItemStack stack) {
@@ -157,12 +181,7 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
     }
 
     public static void setData(ItemStack stack, OverloadedFrequencyCardData data) {
-        var tag = toTag(data);
-        if (tag.isEmpty()) {
-            stack.remove(DataComponents.CUSTOM_DATA);
-        } else {
-            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-        }
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(toTag(data)));
     }
 
     public static void bindFrequency(
@@ -178,10 +197,8 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
                 ownerUuid));
     }
 
-    public static boolean toggleAutoConnect(ItemStack stack) {
-        var data = getData(stack).toggleAutoConnect();
-        setData(stack, data);
-        return data.autoConnect();
+    public static ItemStack heldCard(ItemStack held) {
+        return held.getItem() instanceof OverloadedFrequencyCardItem ? held : TerminalCardAccess.findCard(held);
     }
 
     public static Optional<ItemStack> findAutoConnectCard(Player player) {
@@ -190,7 +207,7 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
 
     public static Optional<ItemStack> findAutoConnectEnergyCard(Player player) {
         if (!isAutoConnectEnergyAvailable()) return Optional.empty();
-        return selectCard(player, true, true, true).selected();
+        return cards(player).select(OverloadedFrequencyCardData::autoConnectEnergy).selected();
     }
 
     public static boolean isAutoConnectEnergyAvailable() {
@@ -204,101 +221,42 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
         return FrequencyDisplayName.of(frequencyId, frequencyName);
     }
 
-    public static boolean hasMultipleAutoConnectCandidates(Player player) {
-        return selectAutoConnectCard(player).ambiguous();
-    }
-
-    public static FrequencyCardCandidateSelector.Selection<ItemStack> selectToggleCard(Player player) {
-        return selectCard(player, false, false);
-    }
-
     public static FrequencyCardCandidateSelector.Selection<ItemStack> selectLinkCard(Player player) {
-        return selectCard(player, false, true);
+        return cards(player).select(data -> true);
     }
 
-    private static FrequencyCardCandidateSelector.Selection<ItemStack> selectAutoConnectCard(Player player) {
-        return selectCard(player, true, true);
+    public static FrequencyCardCandidateSelector.Selection<ItemStack> selectAutoConnectCard(Player player) {
+        return cards(player).select(OverloadedFrequencyCardData::autoConnect);
     }
 
-    private static FrequencyCardCandidateSelector.Selection<ItemStack> selectCard(
-            Player player,
-            boolean requireAutoConnect,
-            boolean requireBound) {
-        return selectCard(player, requireAutoConnect, requireBound, false);
+    public static FrequencyCardCandidateSelector.AutoFrequencies placementFrequencies(Player player) {
+        return cards(player).automatic(isAutoConnectEnergyAvailable());
     }
 
-    private static FrequencyCardCandidateSelector.Selection<ItemStack> selectCard(
-            Player player, boolean requireAutoConnect, boolean requireBound, boolean energy) {
-        UUID playerUuid = player.getUUID();
-        var candidates = new ArrayList<FrequencyCardCandidateSelector.Candidate<ItemStack>>();
-
-        var main = player.getMainHandItem();
-        addCandidate(candidates, FrequencyCardCandidateSelector.Source.MAIN_HAND, main, playerUuid,
-                requireAutoConnect, requireBound, energy);
-
-        var offhand = player.getOffhandItem();
-        addCandidate(candidates, FrequencyCardCandidateSelector.Source.OFF_HAND, offhand, playerUuid,
-                requireAutoConnect, requireBound, energy);
-
+    private static FrequencyCardCandidateSelector<ItemStack> cards(Player player) {
+        var cards = new FrequencyCardCandidateSelector<ItemStack>(player.getUUID());
+        addCard(cards, FrequencyCardCandidateSelector.Source.MAIN_HAND, player.getMainHandItem());
+        addCard(cards, FrequencyCardCandidateSelector.Source.OFF_HAND, player.getOffhandItem());
         for (var stack : CuriosFrequencyCardFinder.findFrequencyCards(player)) {
-            addCandidate(candidates, FrequencyCardCandidateSelector.Source.CURIOS, stack, playerUuid,
-                    requireAutoConnect, requireBound, energy);
+            addCard(cards, FrequencyCardCandidateSelector.Source.CURIOS, stack);
         }
-
         var inventory = player.getInventory();
-        for (int slot = 0; slot < 9 && slot < inventory.items.size(); slot++) {
-            var stack = inventory.items.get(slot);
-            addCandidate(candidates, FrequencyCardCandidateSelector.Source.HOTBAR, stack, playerUuid,
-                    requireAutoConnect, requireBound, energy);
+        for (int slot = 0; slot < inventory.items.size(); slot++) {
+            if (slot == inventory.selected) continue;
+            addCard(cards, slot < 9 ? FrequencyCardCandidateSelector.Source.HOTBAR
+                    : FrequencyCardCandidateSelector.Source.BACKPACK, inventory.items.get(slot));
         }
-
-        for (int slot = 9; slot < inventory.items.size(); slot++) {
-            var stack = inventory.items.get(slot);
-            addCandidate(candidates, FrequencyCardCandidateSelector.Source.BACKPACK, stack, playerUuid,
-                    requireAutoConnect, requireBound, energy);
+        for (var card : TerminalFrequencyCardFinder.findFrequencyCards(player)) {
+            addCard(cards, FrequencyCardCandidateSelector.Source.WIRELESS_TERMINAL, card);
         }
-
-        // Both automatic and manual linking only read the bound card, so they
-        // can use terminal upgrade snapshots. The toggle path must still skip
-        // them: changing a snapshot would not persist into the terminal.
-        if (requireBound) {
-            for (var stack : TerminalFrequencyCardFinder.findFrequencyCards(player)) {
-                addCandidate(candidates, FrequencyCardCandidateSelector.Source.WIRELESS_TERMINAL,
-                        stack, playerUuid, requireAutoConnect, requireBound, energy);
-            }
-        }
-
-        return FrequencyCardCandidateSelector.select(candidates);
+        return cards;
     }
 
-    private static void addCandidate(
-            List<FrequencyCardCandidateSelector.Candidate<ItemStack>> candidates,
-            FrequencyCardCandidateSelector.Source source,
-            ItemStack stack,
-            UUID playerUuid,
-            boolean requireAutoConnect,
-            boolean requireBound,
-            boolean energy) {
-        if ((requireAutoConnect ? isUsableAutoCard(stack, playerUuid, energy) : isToggleCandidate(stack, playerUuid))
-                && (!requireBound || getData(stack).isBound())) {
-            candidates.add(new FrequencyCardCandidateSelector.Candidate<>(source, stack));
+    private static void addCard(FrequencyCardCandidateSelector<ItemStack> cards,
+                                FrequencyCardCandidateSelector.Source source, ItemStack stack) {
+        if (stack.getItem() instanceof OverloadedFrequencyCardItem) {
+            cards.add(source, stack, getData(stack));
         }
-    }
-
-    private static boolean isUsableAutoCard(ItemStack stack, UUID playerUuid, boolean energy) {
-        if (!(stack.getItem() instanceof OverloadedFrequencyCardItem)) {
-            return false;
-        }
-        var data = getData(stack);
-        return data.isBound() && (energy ? data.autoConnectEnergy() : data.autoConnect()) && data.canBeUsedBy(playerUuid);
-    }
-
-    private static boolean isToggleCandidate(ItemStack stack, UUID playerUuid) {
-        if (!(stack.getItem() instanceof OverloadedFrequencyCardItem)) {
-            return false;
-        }
-        var data = getData(stack);
-        return !data.isBound() || data.canBeUsedBy(playerUuid);
     }
 
     private static OverloadedFrequencyCardData fromTag(CompoundTag tag) {
@@ -321,7 +279,7 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
             }
         }
         return new OverloadedFrequencyCardData(frequencyId, autoConnect,
-                tag.contains(TAG_AUTO_CONNECT_ENERGY) ? tag.getBoolean(TAG_AUTO_CONNECT_ENERGY) : autoConnect,
+                tag.getBoolean(TAG_AUTO_CONNECT_ENERGY), ManualConnectionMode.fromTag(tag.getString(TAG_MANUAL_MODE)),
                 dim, pos, owner);
     }
 
@@ -334,6 +292,9 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
             tag.putBoolean(TAG_AUTO_CONNECT, true);
         }
         tag.putBoolean(TAG_AUTO_CONNECT_ENERGY, data.autoConnectEnergy());
+        if (data.manualMode() != ManualConnectionMode.BOTH) {
+            tag.putString(TAG_MANUAL_MODE, data.manualMode().name());
+        }
         data.boundControllerDimension().ifPresent(value -> tag.putString(TAG_BOUND_CONTROLLER_DIM, value));
         data.boundControllerPos().ifPresent(value -> tag.putLong(TAG_BOUND_CONTROLLER_POS, value));
         data.ownerUuid().ifPresent(value -> tag.putString(TAG_OWNER_UUID, value.toString()));

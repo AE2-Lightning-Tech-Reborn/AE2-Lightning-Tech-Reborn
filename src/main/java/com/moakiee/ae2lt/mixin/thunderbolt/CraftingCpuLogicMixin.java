@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -75,33 +76,32 @@ public abstract class CraftingCpuLogicMixin {
         return strictMatched;
     }
 
-    @Inject(method = "insert", at = @At("RETURN"), cancellable = true)
-    private void ae2lt$claimOverloadRemainder(AEKey what, long amount, Actionable type,
-                                              CallbackInfoReturnable<Long> cir) {
+    @ModifyReturnValue(method = "insert", at = @At("RETURN"))
+    private long ae2lt$claimOverloadRemainder(long original, AEKey what, long amount, Actionable type) {
         var ctx = this.ae2lt$insertContext;
         this.ae2lt$insertContext = null;
         if (ctx == null || what == null || ctx.getRequestedAmount() <= 0) {
-            return;
+            return original;
         }
 
         long remainder = Math.max(0L, ctx.getRequestedAmount() - ctx.getStrictMatched());
         if (remainder <= 0) {
-            return;
+            return original;
         }
 
         var logic = (appeng.crafting.execution.CraftingCpuLogic) (Object) this;
         if (!OverloadCpuStateManager.INSTANCE.hasAnyPending(logic)) {
-            return;
+            return original;
         }
 
         var preview = OverloadCpuStateManager.INSTANCE.claim(
                 logic, what, remainder, Actionable.SIMULATE);
         if (!preview.claimedAnything()) {
-            return;
+            return original;
         }
 
         var job = ((CraftingCpuLogicAccessor) logic).ae2lt$getJob();
-        if (job == null) return;
+        if (job == null) return original;
         var jobAccessor = (ExecutingCraftingJobAccessor) job;
         var link = jobAccessor.ae2lt$getLink();
         long requesterLimit = Math.min(
@@ -118,7 +118,7 @@ public abstract class CraftingCpuLogicMixin {
         if (type == Actionable.MODULATE) {
             claims = OverloadCpuStateManager.INSTANCE.commitPreview(logic, claims);
         }
-        if (!claims.claimedAnything()) return;
+        if (!claims.claimedAnything()) return original;
 
         if (type == Actionable.MODULATE) {
             ae2lt$deductClaimedWaitingFor(job, claims);
@@ -129,13 +129,13 @@ public abstract class CraftingCpuLogicMixin {
                     claims.claimedForRequester(),
                     requesterAccepted);
             cluster.markDirty();
-            cir.setReturnValue(cir.getReturnValue() + supplementalReturn);
+            return original + supplementalReturn;
         } else {
             long simulatedReturn = FinalOutputProgress.physicallyAcceptedAmount(
                     claims.claimedForInventory(),
                     claims.claimedForRequester(),
                     requesterAccepted);
-            cir.setReturnValue(cir.getReturnValue() + simulatedReturn);
+            return original + simulatedReturn;
         }
     }
 

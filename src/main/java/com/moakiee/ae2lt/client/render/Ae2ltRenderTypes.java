@@ -14,6 +14,7 @@ import net.minecraft.world.inventory.InventoryMenu;
 public class Ae2ltRenderTypes extends RenderType {
 
     private static RenderType FACE_SEE_THROUGH;
+    private static RenderType MULTIBLOCK_GHOST;
     private static final RenderType GUI_FLUID_ICON = create("ae2lt_gui_fluid_icon",
             DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS, 1536, false, false,
             CompositeState.builder()
@@ -54,5 +55,27 @@ public class Ae2ltRenderTypes extends RenderType {
                             .createCompositeState(false));
         }
         return FACE_SEE_THROUGH;
+    }
+
+    /**
+     * Translucent block ghost render type that tests against world depth without writing to the
+     * depth buffer, preventing inter-block depth fighting on large multiblock projections.
+     */
+    public static RenderType multiblockGhost() {
+        if (MULTIBLOCK_GHOST == null) {
+            MULTIBLOCK_GHOST = create("ae2lt_multiblock_ghost",
+                    DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 262144, false, true,
+                    CompositeState.builder()
+                            .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
+                            .setTextureState(new TextureStateShard(InventoryMenu.BLOCK_ATLAS, false, false))
+                            .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                            .setDepthTestState(LEQUAL_DEPTH_TEST)
+                            .setWriteMaskState(COLOR_WRITE)
+                            .setCullState(CULL)
+                            .setLightmapState(LIGHTMAP)
+                            .setOverlayState(OVERLAY)
+                            .createCompositeState(false));
+        }
+        return MULTIBLOCK_GHOST;
     }
 }

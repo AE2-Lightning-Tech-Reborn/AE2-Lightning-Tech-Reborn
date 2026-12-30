@@ -25,11 +25,13 @@ import appeng.menu.slot.FakeSlot;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.CarriedItemInventory;
 import appeng.util.inv.PlayerInternalInventory;
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuCraftingTerminalHost;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalTarget;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalViewMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;
+import com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply;
+import com.moakiee.ae2lt.logic.tianshu.terminal.SupplyProfile;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkstationStorage;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -68,7 +70,12 @@ import org.jetbrains.annotations.Nullable;
 
 /** Five manual workstations whose real inputs belong to the terminal host. */
 @IPNIgnore
-public class TianshuCraftingTermMenu extends CraftingTermMenu implements TianshuMaintenanceMenu {
+public class TianshuCraftingTermMenu extends CraftingTermMenu implements TianshuMaintenanceMenu, SmartFilterEditor.View {
+    @GuiSync(168) public String smartPage = "";
+    private final SmartFilterEditor smartEditor = new SmartFilterEditor();
+    @Override public int revision() { return smartRevision; }
+    @Override public String page() { return smartPage; }
+    @Override public boolean invalid() { return smartError; }
     public static final MenuType<TianshuCraftingTermMenu> TYPE = MenuTypeBuilder
             .create((MenuTypeBuilder.MenuFactory<TianshuCraftingTermMenu, TianshuCraftingTerminalHost>)
                     TianshuCraftingTermMenu::new, TianshuCraftingTerminalHost.class)
@@ -90,6 +97,27 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     @GuiSync(160) public int cellUpgradeRow;
     @GuiSync(161) public CopyMode cellCopyMode = CopyMode.CLEAR_ON_REMOVE;
     @GuiSync(162) public String anvilItemName = "";
+    @GuiSync(163) public boolean keepAnvilName;
+    @GuiSync(164) public int anvilRevision;
+    @GuiSync(166) public int smartRevision;
+    @GuiSync(167) public boolean smartError;
+    @GuiSync(165) public String supplyState = "";
+    private int supplyPage = -1;
+    private boolean supplyDirty;
+    private long sampleSerial = -1;
+    public void sampleSerial(long serial) {
+        if(isClientSide()) sendClientAction("sampleSerial",serial);
+        else sampleSerial=serial;
+    }
+    public appeng.api.stacks.AEKey sampleKey() {
+        if (sampleSerial<0 || !canInteractWithGrid()) return null;
+        var key=getStackBySerial(sampleSerial);
+        if(key==null || !isKeyVisible(key)) return null;
+        var filter=ViewCellItem.createItemFilter(getViewCells());
+        return filter==null || filter.isListed(key) ? key : null;
+    }
+    private String retainedName = "";
+    private boolean editedName;
     private ItemStack namedAnvilInput = ItemStack.EMPTY;
 
     protected final TianshuCraftingTerminalHost tianshuHost;
@@ -116,7 +144,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     private final InternalInventory clientCellConfig = new AppEngInternalInventory(null, CELL_CONFIG_SLOTS);
     private final InternalInventory clientCellUpgrades = new AppEngInternalInventory(null, 8) {
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return getCell().getItem() instanceof ICellWorkbenchItem cell
+            return slot >= 0 && slot < size() && getCell().getItem() instanceof ICellWorkbenchItem cell
                     && slot < cell.getUpgrades(getCell()).size()
                     && cell.getUpgrades(getCell()).isItemValid(slot, stack);
         }
@@ -153,7 +181,8 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         var cellSlot = new AppEngSlot(cellInventory, 0) {
             @Override public void setChanged() { super.setChanged(); if (isServerSide()) refreshCell(); }
             @Override public boolean mayPlace(ItemStack stack) {
-                return workPage == TianshuWorkPage.CELL && stack.getItem() instanceof ICellWorkbenchItem cell && cell.isEditable(stack);
+                return workPage == TianshuWorkPage.CELL && (stack.getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem
+                        || stack.getItem() instanceof ICellWorkbenchItem cell && cell.isEditable(stack));
             }
             @Override public boolean mayPickup(Player player) { return workPage == TianshuWorkPage.CELL; }
         };
@@ -193,8 +222,14 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         registerClientAction("cellUpgradeRow", Integer.class, this::setCellUpgradeRow);
         registerClientAction("cellFuzzy", FuzzyMode.class, this::setCellFuzzyMode);
         registerClientAction("cellCopyMode", CopyMode.class, this::setCellCopyMode);
-        registerClientAction("anvilName", String.class, this::setAnvilName);
+        registerClientAction("anvilName", Rename.class, this::rename);
+        registerClientAction("sampleSerial", Long.class, this::sampleSerial);
+        registerClientAction("smart", SmartFilterEditor.Edit.class, this::smart);
+        registerClientAction("supplyPage", Integer.class, this::supplyPage);
+        registerClientAction("supply", PersonalSupply.Edit.class, this::supply);
+        registerClientAction("keepAnvilName", this::toggleKeepAnvilName);
         registerClientAction("stoneRecipe", Integer.class, this::selectStoneRecipe);
+        registerClientAction("refreshSmithing", this::refreshSmithingResult);
         registerClientAction("workRecipe", String.class, this::fillWorkRecipe);
         registerClientAction("craftWorkRecipe", String.class, recipe -> fillWorkRecipe(recipe, true));
         registerClientAction("anvilRecipe", AnvilTransferRequest.class, this::fillAnvilRecipeFromRequest);
@@ -229,16 +264,61 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
                 return upgrades ? cellWorkbench.getUpgrades() : cellWorkbench.getConfig().createMenuWrapper();
             }
             @Override public int size() { return upgrades ? 8 : CELL_CONFIG_SLOTS; }
-            @Override public int getSlotLimit(int slot) { var inv = delegate(); return slot < inv.size() ? inv.getSlotLimit(slot) : 0; }
-            @Override public ItemStack getStackInSlot(int slot) { var inv = delegate(); return slot < inv.size() ? inv.getStackInSlot(slot) : ItemStack.EMPTY; }
-            @Override public void setItemDirect(int slot, ItemStack stack) {
+            private boolean inBounds(int slot, InternalInventory inventory) {
+                return slot >= 0 && slot < size() && slot < inventory.size();
+            }
+            private boolean writable(int slot) {
+                return !closed && !updatingWorkstations && isMainWorkPage() && configuredCell == getCell()
+                        && (upgrades ? isCellUpgradeVisible(slot) : isCellMarkVisible(slot));
+            }
+            @Override public int getSlotLimit(int slot) {
                 var inv = delegate();
-                if (slot < inv.size()) inv.setItemDirect(slot, stack);
+                return inBounds(slot, inv) ? inv.getSlotLimit(slot) : 0;
+            }
+            @Override public ItemStack getStackInSlot(int slot) {
+                var inv = delegate();
+                return inBounds(slot, inv) ? inv.getStackInSlot(slot) : ItemStack.EMPTY;
+            }
+            @Override public void setItemDirect(int slot, ItemStack stack) {
+                if (!writable(slot)) return;
+                var inv = delegate();
+                if (inBounds(slot, inv) && (stack.isEmpty() || inv.isItemValid(slot, stack))) inv.setItemDirect(slot, stack);
             }
             @Override public boolean isItemValid(int slot, ItemStack stack) {
-                var inv = delegate(); return slot < inv.size() && inv.isItemValid(slot, stack);
+                if (!writable(slot)) return false;
+                var inv = delegate();
+                return inBounds(slot, inv) && inv.isItemValid(slot, stack);
             }
         };
+    }
+
+    public void smart(SmartFilterEditor.Edit edit) {
+        if (isClientSide()) { sendClientAction("smart",edit); return; }
+        if (closed || updatingWorkstations || getPlayer().containerMenu != this || !isValidMenu()
+                || !stillValid(getPlayer()) || !isMainWorkPage() || workPage != TianshuWorkPage.CELL) return;
+        var stack = getCell();
+        if (stack != configuredCell || !SmartFilterEditor.valid(edit, smartRevision, stack)) return;
+        if ("page".equals(edit.action())) {
+            smartPage = smartEditor.page(edit, stack, registryAccess());
+            broadcastChanges();
+            return;
+        }
+        var state = workstationStorage.read();
+        var workbench = state.getCompound("cellWorkbench");
+        var current = new CompoundTag();
+        cellInventory.writeToNBT(current, "cell", registryAccess());
+        if (!Objects.equals(workbench.get("cell"), current.get("cell"))) {
+            restoreWorkstations();
+            broadcastChanges();
+            return;
+        }
+        smartError = !smartEditor.change(edit, stack, registryAccess());
+        if (!smartError) {
+            smartRevision++;
+            cellInventory.writeToNBT(workbench, "cell", registryAccess());
+            workstationStorage.update(state, this);
+        }
+        broadcastChanges();
     }
 
     public ItemStack getCell() { return cellInventory.getStackInSlot(0); }
@@ -261,8 +341,27 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     public void setWorkPage(TianshuWorkPage page) {
         if (isClientSide()) { sendClientAction("workPage", page); return; }
         if (!isMainWorkPage()) return;
+        boolean refresh = page == TianshuWorkPage.EXPERIENCE || workPage == TianshuWorkPage.EXPERIENCE;
         workPage = page;
+        if (refresh) refreshSupply();
         updateSlotAccess();
+        if (page == TianshuWorkPage.SMITHING) smithing.createResult();
+        broadcastChanges();
+    }
+
+    /**
+     * Requests the matching output refresh action for Polymorph's optional client widget.
+     * Crafting uses Polymorphic Energistics' menu mixin; smithing refreshes the embedded engine.
+     */
+    public void refreshPolymorphRecipe(TianshuWorkPage page) {
+        if (!isClientSide()) return;
+        if (page == TianshuWorkPage.CRAFTING) sendClientAction("polyeng$selectRecipe");
+        else if (page == TianshuWorkPage.SMITHING) sendClientAction("refreshSmithing");
+    }
+
+    private void refreshSmithingResult() {
+        if (!isServerSide() || !isMainWorkPage() || workPage != TianshuWorkPage.SMITHING) return;
+        smithing.createResult();
         broadcastChanges();
     }
 
@@ -297,10 +396,102 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         }
     }
 
+    @Nullable
+    private SupplyProfile supplyProfile() {
+        if (!(getPlayer() instanceof ServerPlayer p) || closed || p.containerMenu != this || !p.isAlive()
+                || p.isSpectator() || !isValidMenu() || !stillValid(p) || !isMainWorkPage()) return null;
+        return PersonalSupply.profile(tianshuHost, p);
+    }
+
+    @Nullable
+    public PersonalSupply.Access supplyAccess() {
+        return supplyAccess(supplyProfile());
+    }
+
+    @Nullable
+    private PersonalSupply.Access supplyAccess(@Nullable SupplyProfile profile) {
+        if (profile == null || !profile.hasBinding() || !canInteractWithGrid()) return null;
+        var node = getGridNode();
+        if (node == null || !node.isActive()) return null;
+        var filter = ViewCellItem.createItemFilter(getViewCells());
+        return new PersonalSupply.Access(profile, node, storage, getEnergySource(), getActionSource(),
+                key -> isKeyVisible(key) && (filter == null || filter.isListed(key)));
+    }
+
+    public void supplyPage(int page) {
+        if (isClientSide()) { sendClientAction("supplyPage",page); return; }
+        if (page < -1 || page > PersonalSupply.NEW_RULE_PAGE) return;
+        supplyPage = page;
+        refreshSupply();
+    }
+
+    public void invalidateSupply() { supplyDirty = true; }
+
+    public int supplyEquipmentIndex(Slot slot) { return -1; }
+
+    private void refreshSupply() {
+        supplyDirty = false;
+        var profile = supplyPage < 0 && workPage != TianshuWorkPage.EXPERIENCE ? null : supplyProfile();
+        var access = supplyAccess(profile);
+        // The standalone XP page only offers live transfers. The editor also works offline.
+        supplyState = profile == null || access == null && (supplyPage < 0 || !profile.wireless())
+                ? "" : PersonalSupply.summary(profile, access, supplyPage);
+    }
+
+    public void supply(PersonalSupply.Edit edit) {
+        if (isClientSide()) { sendClientAction("supply",edit); return; }
+        if (edit == null || edit.op() == null) return;
+        var profile = supplyProfile();
+        if (profile == null) return;
+        var access = supplyAccess(profile);
+        switch (edit.op()) {
+            case "in1", "in10", "out1", "out10", "allIn", "allOut", "to", "top" -> {
+                if (workPage != TianshuWorkPage.EXPERIENCE || supplyPage != -1) return;
+            }
+            case "xp" -> {
+                if (supplyPage != PersonalSupply.XP_PAGE || edit.index() != supplyPage) return;
+            }
+            case "item" -> {
+                if (supplyPage != PersonalSupply.NEW_RULE_PAGE || edit.index() != supplyPage) return;
+            }
+            case "anvil" -> { if (supplyPage != -1) return; }
+            case "pause", "enable", "regular", "configured", "experience" -> {
+                if (supplyPage < 0 || edit.index() != supplyPage) return;
+            }
+            default -> {
+                if (supplyPage < 0 || supplyPage >= PersonalSupply.XP_PAGE || edit.index() != supplyPage) return;
+            }
+        }
+        int cost = workPage == TianshuWorkPage.ANVIL && anvil.getSlot(2).hasItem()
+                && anvil.getCost() > getPlayer().experienceLevel ? anvil.getCost() : 0;
+        PersonalSupply.edit(profile, access, edit, cost);
+        refreshSupply();
+    }
+
     public void setAnvilName(String name) {
         if (name.length() > 50) return;
-        if (isClientSide()) { anvilItemName = name; sendClientAction("anvilName", name); return; }
-        if (isMainWorkPage() && workPage == TianshuWorkPage.ANVIL) setAnvilNameInternal(name);
+        var change = new Rename(anvilRevision, name);
+        if (isClientSide()) { anvilItemName = name; sendClientAction("anvilName", change); return; }
+        rename(change);
+    }
+
+    public record Rename(int revision, String name) {}
+
+    private void rename(Rename change) {
+        if (change == null || change.revision != anvilRevision || change.name == null || change.name.length() > 50
+                || !isMainWorkPage() || workPage != TianshuWorkPage.ANVIL || getAnvilInput().isEmpty()) return;
+        var name = net.minecraft.util.StringUtil.filterText(change.name);
+        if (name.isBlank() || !name.equals(retainedName)) retainedName = "";
+        editedName = !name.isBlank() && !name.equals(getAnvilInput().getHoverName().getString());
+        setAnvilNameInternal(name);
+    }
+
+    public void toggleKeepAnvilName() {
+        if (isClientSide()) { sendClientAction("keepAnvilName"); return; }
+        if (isMainWorkPage() && workPage == TianshuWorkPage.ANVIL) {
+            keepAnvilName = !keepAnvilName;
+            if (!keepAnvilName) retainedName = "";
+        }
     }
 
     private void setAnvilNameInternal(String name) {
@@ -312,8 +503,11 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
 
     private void updateAnvilInputName() {
         var input = getAnvilInput();
-        if (!ItemStack.matches(namedAnvilInput, input))
-            setAnvilNameInternal(input.isEmpty() ? "" : input.getHoverName().getString());
+        if (ItemStack.matches(namedAnvilInput, input)) return;
+        anvilRevision++;
+        editedName = false;
+        setAnvilNameInternal(input.isEmpty() ? "" : retainedName.isEmpty()
+                ? input.getHoverName().getString() : retainedName);
     }
 
     public void selectStoneRecipe(int index) {
@@ -372,11 +566,15 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
                 : new CarriedItemInventory(this);
         var page = workPage;
         int inputCount = workInputCount();
+        var initialLeft = getAnvilInput().copy();
+        var initialRight = anvil.getSlot(1).getItem().copy();
         boolean tookResult = false;
         for (int i = 0; i < crafts; i++) {
             // Components, batch size, XP and destination capacity are rechecked before every native callback.
             if (workPage != page || !isMainWorkPage() || !allowsSlot(result.index)
                     || !ItemStack.matches(output, result.getItem()) || !result.mayPickup(getPlayer())) break;
+            if (engine == anvil && i > 0 && (!ItemStack.matches(initialLeft, getAnvilInput())
+                    || !ItemStack.matches(initialRight, anvil.getSlot(1).getItem()))) break;
             boolean oversizedSingle = action == InventoryAction.CRAFT_ITEM && getCarried().isEmpty();
             if (!oversizedSingle && !target.simulateAdd(output).isEmpty()) break;
             var before = new ArrayList<ItemStack>(inputCount);
@@ -386,7 +584,9 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
 
             var crafted = result.remove(output.getCount());
             if (crafted.isEmpty()) break;
+            String template = engine == anvil && keepAnvilName && editedName ? anvilItemName : "";
             result.onTake(getPlayer(), crafted.copy());
+            if (!template.isEmpty()) retainedName = template;
             tookResult = true;
             // Replenish only emptied inputs, from ME, using the complete original item key.
             // Variable-count anvil recipes restore the amount the native menu actually consumed.
@@ -576,6 +776,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         if (holder == null) return;
         var ingredients = workIngredients(holder.value());
         if (ingredients.isEmpty()) return;
+        if (workPage == TianshuWorkPage.EXPERIENCE && supplyPage < 0) supplyState = "";
         workPage = holder.value() instanceof SmithingRecipe ? TianshuWorkPage.SMITHING : TianshuWorkPage.STONECUTTING;
         updateSlotAccess();
         var engine = workEngine();
@@ -594,13 +795,14 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
             return;
         }
         if (!isMainWorkPage() || !isValidMenu() || !stillValid(getPlayer())) return;
+        if (workPage == TianshuWorkPage.EXPERIENCE && supplyPage < 0) supplyState = "";
         workPage = TianshuWorkPage.ANVIL;
         updateSlotAccess();
         var toCraft = fillWorkInputs(anvil, anvilIngredients(left, right), craftMissing);
         // Transfer can finish while JEI/EMI still covers the terminal's name editor.
         // Initialize the native name now, so a repair never silently removes a custom name.
         var input = anvil.getSlot(0).getItem();
-        if (!input.isEmpty()) setAnvilNameInternal(input.getHoverName().getString());
+        if (!input.isEmpty()) setAnvilNameInternal(retainedName.isEmpty() ? input.getHoverName().getString() : retainedName);
         broadcastChanges();
         if (!toCraft.isEmpty()) startAutoCrafting(toCraft);
     }
@@ -692,7 +894,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     private void refreshCell() {
         var stack = getCell();
         cellCopyMode = cellWorkbench.getConfigManager().getSetting(Settings.COPY_MODE);
-        if (configuredCell != stack) { cellConfigRow = cellUpgradeRow = 0; configuredCell = stack; }
+        if (configuredCell != stack) { smartRevision++; smartError = false; cellConfigRow = cellUpgradeRow = 0; configuredCell = stack; }
         if (stack.getItem() instanceof ICellWorkbenchItem cell && cell.isEditable(stack)) {
             cellConfigSize = Math.min(CELL_CONFIG_SLOTS, cell.getConfigInventory(stack).size());
             cellUpgradeSize = Math.min(8, cell.getUpgrades(stack).size());
@@ -701,7 +903,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
             cellConfigSize = cellUpgradeSize = 0;
             cellFuzzyMode = FuzzyMode.IGNORE_ALL;
         }
-        if (cellCopyMode == CopyMode.KEEP_ON_REMOVE) cellConfigSize = CELL_CONFIG_SLOTS;
+        if (cellCopyMode == CopyMode.KEEP_ON_REMOVE && !(stack.getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem)) cellConfigSize = CELL_CONFIG_SLOTS;
         cellConfigRow = Math.clamp(cellConfigRow, 0, getMaxCellConfigRow());
         cellUpgradeRow = Math.clamp(cellUpgradeRow, 0, getMaxCellUpgradeRow());
     }
@@ -715,7 +917,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     }
 
     protected boolean allowsSlot(int index) {
-        if (index < 0 || index >= slots.size()) return true;
+        if (index < 0 || index >= slots.size()) return false;
         var slot = slots.get(index);
         if (slot instanceof AppEngSlot aeSlot && !aeSlot.isSlotEnabled()) return false;
         var semantic = getSlotSemantic(slot);
@@ -724,7 +926,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     }
 
     @Override public void clicked(int slot, int button, ClickType type, Player player) {
-        if (!allowsSlot(slot)) return;
+        if (slot != SLOT_CLICKED_OUTSIDE && !allowsSlot(slot)) return;
         if (slot >= 0 && slot < slots.size() && isWorkResult(slots.get(slot))) {
             if (type == ClickType.PICKUP && (button == 0 || button == 1))
                 craftWorkResult((TianshuWorkSlot) slots.get(slot), button == 1 ? InventoryAction.CRAFT_STACK : InventoryAction.CRAFT_ITEM);
@@ -735,14 +937,21 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     }
     @Override public void doAction(ServerPlayer player, InventoryAction action, int slot, long id) {
         if (!allowsSlot(slot)) return;
-        if (slot >= 0 && slot < slots.size() && slots.get(slot) instanceof TianshuWorkSlot work) {
-            if (work.result) craftWorkResult(work, action);
+        if (slots.get(slot) instanceof TianshuWorkSlot work) {
+            if (work.result) {
+                if (workPage != TianshuWorkPage.ANVIL || id == anvilRevision) craftWorkResult(work, action);
+            }
             else if (action == InventoryAction.MOVE_REGION) clearWorkInputs(false);
             return;
         }
         super.doAction(player, action, slot, id);
     }
-    @Override public void setFilter(int slot, ItemStack stack) { if (allowsSlot(slot)) super.setFilter(slot, stack); }
+    @Override public void setFilter(int slot, ItemStack stack) {
+        if (closed || !allowsSlot(slot) || !(slots.get(slot) instanceof FakeSlot fake)
+                || !fake.isSlotEnabled() || !fake.canSetFilterTo(stack)) return;
+        if (isServerSide() && (getPlayer().containerMenu != this || !isValidMenu() || !stillValid(getPlayer()))) return;
+        super.setFilter(slot, stack);
+    }
     @Override public boolean canDragTo(Slot slot) { return allowsSlot(slot.index) && super.canDragTo(slot); }
     @Override public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
         return allowsSlot(slot.index) && !(slot instanceof TianshuWorkSlot work && work.result) && super.canTakeItemForPickAll(stack, slot);
@@ -793,6 +1002,8 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
 
     @Override public void broadcastChanges() {
         if (isServerSide() && maintenanceSession != null) {
+            if ((supplyPage >= 0 || workPage == TianshuWorkPage.EXPERIENCE)
+                    && (supplyDirty || getPlayer().tickCount % 10 == 0)) refreshSupply();
             updateAnvilInputName();
             refreshCell();
             if (boundTianshuTarget == null) {
@@ -861,6 +1072,10 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         if (workstationStorage == null || updatingWorkstations || closed) return;
         updatingWorkstations = true;
         try {
+            // A shared-host update invalidates both the preview and delayed editor packets.
+            retainedName = "";
+            editedName = false;
+            anvilRevision++;
             var data = workstationStorage.read();
             var inputs = data.getList("inputs", Tag.TAG_COMPOUND);
             for (int i = 0; i < extraInputs.size(); i++) {
@@ -892,7 +1107,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         }
     }
 
-    @Nullable private TianshuSupercomputerPortBlockEntity resolveBoundTianshu() { return tianshuHost.resolveTianshuTarget(boundTianshuTarget); }
+    @Nullable private TianshuTerminalEndpoint resolveBoundTianshu() { return tianshuHost.resolveTianshuTarget(boundTianshuTarget); }
     @Override public MEStorageMenu maintenanceMenu() { return this; }
     @Override public TianshuMaintenanceSession getMaintenanceSession() { return maintenanceSession; }
     @Override public int getTianshuSelectionRevision() { return tianshuSelectionRevision; }

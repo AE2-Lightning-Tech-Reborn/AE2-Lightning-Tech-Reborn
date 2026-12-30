@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.RemoteDeviceMenuNavigation;
 import com.moakiee.ae2lt.compat.OptionalIntegrationGuard;
 import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
 import com.moakiee.ae2lt.blockentity.LightningAssemblyChamberBlockEntity;
@@ -12,8 +13,10 @@ import com.moakiee.ae2lt.blockentity.OverloadProcessingFactoryBlockEntity;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
 import com.moakiee.ae2lt.blockentity.TeslaCoilBlockEntity;
+import com.moakiee.ae2lt.integration.jei.category.ArcProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
 import com.moakiee.ae2lt.integration.jei.category.FirmamentConversionCategory;
+import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningAssemblyCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningSimulationCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningStrikeCategory;
@@ -24,26 +27,26 @@ import com.moakiee.ae2lt.integration.jei.category.OverloadProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.TeslaCoilCategory;
 import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.jei.compat.AdvancedAeFactoryJeiCompat;
+import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
-import com.moakiee.ae2lt.registry.ModItems;
-import com.moakiee.ae2lt.registry.ModFumos;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
-import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
-import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
-import tamaized.ae2jeiintegration.integration.modules.jei.transfer.UseCraftingRecipeTransfer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -94,18 +97,9 @@ public class JEIPlugin implements IModPlugin {
     }
 
     @Override
-    public void registerIngredients(IModIngredientRegistration registration) {
-        registration.register(
-                LightningJeiIngredients.TYPE,
-                LightningJeiIngredients.INGREDIENTS,
-                LightningJeiIngredients.HELPER,
-                LightningJeiIngredients.RENDERER,
-                LightningJeiIngredients.CODEC);
-    }
-
-    @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         var guiHelper = registration.getJeiHelpers().getGuiHelper();
+        var ingredientManager = registration.getJeiHelpers().getIngredientManager();
         registration.addRecipeCategories(
                 new OverloadGrowthCategory(guiHelper),
                 new LightningAssemblyCategory(guiHelper),
@@ -115,7 +109,9 @@ public class JEIPlugin implements IModPlugin {
                 new OverloadProcessingCategory(guiHelper),
                 new TeslaCoilCategory(guiHelper),
                 new CrystalCatalyzerCategory(guiHelper),
-                new FirmamentConversionCategory(guiHelper));
+                new FirmamentConversionCategory(guiHelper),
+                new LargeOverloadFactoryCategory(guiHelper, ingredientManager),
+                new ArcProcessingCategory(guiHelper));
         // EMI has a native adapter for this highly interactive page. Avoid also feeding
         // the JEI version through EMI's JEI bridge when both viewers are installed.
         if (!isEmiLoaded()) {
@@ -130,13 +126,6 @@ public class JEIPlugin implements IModPlugin {
         if (!isEmiLoaded()) {
             registration.addRecipes(MultiblockStructureCategory.TYPE, MultiblockStructureRecipes.all());
         }
-        registration.addIngredientInfo(
-                ModItems.PIGMEE_CORE.get(),
-                Component.translatable("jei.ae2lt.pigmee_core.info"));
-
-        registration.addIngredientInfo(ModFumos.RAINBOW_PIGMEE_FUMO_ITEM.get(),
-                Component.translatable("jei.ae2lt.rainbow_pigmee.info"),
-                Component.translatable("jei.ae2lt.rainbow_pigmee.coloring"));
 
         var level = Minecraft.getInstance().level;
         if (level == null) {
@@ -193,6 +182,16 @@ public class JEIPlugin implements IModPlugin {
                         .stream()
                         .map(RecipeHolder::value)
                         .toList());
+        registration.addRecipes(
+                LargeOverloadFactoryCategory.TYPE,
+                LargeFactoryDisplayRecipes.collect(level.getRecipeManager()));
+        registration.addRecipes(
+                ArcProcessingCategory.TYPE,
+                level.getRecipeManager()
+                        .getAllRecipesFor(com.moakiee.ae2lt.registry.ModRecipeTypes.ARC_PROCESSING_TYPE.get())
+                        .stream()
+                        .map(RecipeHolder::value)
+                        .toList());
     }
 
     @Override
@@ -205,14 +204,26 @@ public class JEIPlugin implements IModPlugin {
         }
         registration.addRecipeCatalyst(ModBlocks.TESLA_COIL.toStack(), TeslaCoilCategory.TYPE);
         registration.addRecipeCatalyst(ModBlocks.CRYSTAL_CATALYZER.toStack(), CrystalCatalyzerCategory.TYPE);
-        registration.addRecipeCatalyst(ModBlocks.PIGMEE_CRYSTAL_CATALYZER.toStack(), CrystalCatalyzerCategory.TYPE);
+
         registration.addRecipeCatalyst(ModBlocks.FIRMAMENT_CONVERSION_CORE.toStack(), FirmamentConversionCategory.TYPE);
+        registration.addRecipeCatalyst(
+                new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)),
+                LargeOverloadFactoryCategory.TYPE);
+        registration.addRecipeCatalyst(
+                new net.minecraft.world.item.ItemStack(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DISCHARGER.get()),
+                ArcProcessingCategory.TYPE);
+        registration.addRecipeCatalyst(
+                new net.minecraft.world.item.ItemStack(com.moakiee.ae2lt.arc.ArcRegistration.ARC_ANALYZER.get()),
+                ArcProcessingCategory.TYPE);
         if (!isEmiLoaded()) {
             registration.addRecipeCatalyst(
                     ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.toStack(),
                     MultiblockStructureCategory.TYPE);
             registration.addRecipeCatalyst(
                     ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.toStack(),
+                    MultiblockStructureCategory.TYPE);
+            registration.addRecipeCatalyst(
+                    new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)),
                     MultiblockStructureCategory.TYPE);
         }
     }
@@ -237,9 +248,7 @@ public class JEIPlugin implements IModPlugin {
             return;
         }
         var helper = registration.getTransferHelper();
-        registration.addRecipeTransferHandler(new UseCraftingRecipeTransfer<>(
-                PigmeeSynthesisStationMenu.class, PigmeeSynthesisStationMenu.TYPE, helper),
-                mezz.jei.api.constants.RecipeTypes.CRAFTING);
+
         var visibility = registration.getJeiHelpers().getIngredientVisibility();
         processingPatternTransfer = new TianshuPatternTransferHandler<>(new EncodePatternTransferHandler<>(
                 TianshuPatternEncodingTermMenu.TYPE,
@@ -257,8 +266,18 @@ public class JEIPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGlobalGuiHandler(new IGlobalGuiHandler() {
+            @Override
+            public List<Rect2i> getGuiExtraAreas() {
+                return RemoteDeviceMenuNavigation.extraAreas(Minecraft.getInstance().screen);
+            }
+        });
         registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen.class,
                 new TianshuCraftingGhostHandler());
+        registration.addGuiScreenHandler(com.moakiee.ae2lt.client.tianshu.SmartFilterSamplePanel.class,
+                SmartFilterGhostHandler::layout);
+        registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.SmartFilterSamplePanel.class,
+                new SmartFilterGhostHandler());
         RecipeType<?>[] factoryTypes = {OverloadProcessingCategory.TYPE};
         if (ModList.get().isLoaded("advanced_ae")) {
             factoryTypes = ADVANCED_AE_FACTORY.get(() -> new RecipeType<?>[] {

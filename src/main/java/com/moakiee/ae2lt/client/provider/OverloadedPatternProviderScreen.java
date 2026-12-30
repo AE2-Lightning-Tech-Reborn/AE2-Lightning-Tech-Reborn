@@ -10,11 +10,15 @@ import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.core.localization.GuiText;
 import appeng.menu.SlotSemantics;
+import appeng.client.gui.widgets.UpgradesPanel;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.moakiee.ae2lt.api.client.PageInput;
+import com.moakiee.ae2lt.client.tianshu.VacuumPanel;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.api.client.PatternProviderToolbarButtonHider;
 import com.moakiee.ae2lt.api.patternprovider.PatternSlotPages;
 import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
@@ -51,6 +55,13 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
 
     public OverloadedPatternProviderScreen(M menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        var vacuumSlot = menu.getVacuumSlot();
+        if (vacuumSlot != null) {
+            var label = Component.translatable("item.ae2lt.vacuum_card");
+            vacuumSlot.setEmptyTooltip(() -> List.of(label));
+            widgets.add("upgrades", new UpgradesPanel(List.of(vacuumSlot),
+                    () -> List.of(appeng.core.localization.GuiText.CompatibleUpgrades.text(), label)));
+        }
         var toolbar = ((AEBaseScreenAccessor) this).ae2lt$getVerticalToolbar();
         var buttons = ((VerticalButtonBarAccessor) toolbar).ae2lt$getButtons();
         PatternProviderToolbarButtonHider.removeHiddenToolbarButtons(buttons);
@@ -95,6 +106,15 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
         root.addChild(LdlibScreens.at(lockStatus, lockPosition.getX(), lockPosition.getY(), 126, 16));
 
         controls.clear();
+        if (menu.getVacuumSlot() != null) {
+            var vacuumIcon = new ItemStackTexture(ModItems.VACUUM_CARD.get().getDefaultInstance());
+            var vacuumLabel = List.<Component>of(Component.translatable("item.ae2lt.vacuum_card"));
+            controls.add(LdlibToolbarButton.sideButton(() -> vacuumIcon, () -> false, backwards -> {
+                if (menu.vacuumState >= 0) {
+                    getMinecraft().pushGuiLayer(new VacuumPanel(menu, () -> menu.vacuumState, menu::vacuum, true));
+                }
+            }, () -> vacuumLabel), () -> true);
+        }
         controls.add(LdlibMachineButtons.states(List.of(
                 LdlibAe2Icons.texture(Icon.BLOCKING_MODE_NO), LdlibAe2Icons.texture(Icon.BLOCKING_MODE_YES),
                 LdlibToolbarButton.glyph("same_pattern_blocking_on")),

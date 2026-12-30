@@ -9,72 +9,48 @@ item_ids:
 
 # Overloaded Frequency Card
 
-<ItemGrid>
-  <ItemIcon id="ae2lt:overloaded_frequency_card" />
-  <ItemIcon id="ae2lt:advanced_wireless_overloaded_controller" />
-</ItemGrid>
+<ItemImage id="ae2lt:overloaded_frequency_card" scale="2" float="left" />
 
-The **Overloaded Frequency Card** connects ME devices or parts directly to a wireless frequency without placing a Wireless Receiver. It also supports automatic connections when placing devices and wireless FE power.
+**Shift + right-click an Advanced Wireless Overloaded Controller** to bind its frequency. Right-click air to choose a frequency or configure automatic connections. **Shift + right-click air** clears the binding and keeps your mode and settings.
 
-The card only links targets. The frequency itself must still be transmitted by an **Advanced Wireless Overloaded Controller**. Frequencies broadcast by normal Wireless Overloaded Controllers cannot be used for frequency-card links.
+## Manual connections
 
-## Binding
+Hold the card or a wireless terminal containing it. **Shift + scroll** cycles modes. Check the card tooltip for the current mode. Right-click a device or aim at it and press <KeyBind id="key.ae2lt.toggle_frequency_card_link" />.
 
-1. Put an **Advanced Wireless Overloaded Controller** on the target frequency
-2. Hold an Overloaded Frequency Card and **Shift + right-click** that controller
-3. After binding, the card shows the frequency name and records the bound player
+| Mode | Action |
+|---|---|
+| **ME** | Toggle the ME link for the entire physical cluster containing the device, part or cable. |
+| **FE** | Toggle wireless power for this device only. |
+| **ME + FE** (default) | Add missing links the device supports. Once complete, use again to remove the links the card controls. |
 
-A bound card can only be used by the player who bound it. **Shift + right-click air** clears the binding, while keeping the auto-connect setting.
+For example, right-clicking an ME-connected machine in **ME + FE** mode adds only the missing FE supply. To remove just the power link, switch to **FE** and right-click again.
 
-Hold the card in either hand and **right-click air** to open its frequency screen. The top navigation provides Overview, Frequency, Members, Network management, and Frequency settings; see [Wireless Network](wireless-network.md#frequency-screen) for details. The Frequency page can search and bind existing frequencies or create a new one. Cards cannot broadcast on their own; newly created frequencies still require an Advanced Wireless Overloaded Controller to carry ME channels.
+## Automatic connections on placement
 
-Once bound to an available advanced transmitter, the card provides network management for inspecting devices, power, and frequency connections, locating targets, and opening supported native device screens. Member and frequency settings remain subject to permissions.
+Set **ME network** and **FE power** separately in the card screen. Placement ignores the manual mode. Turning off either option leaves existing links intact.
 
-Settings in the screen apply to the card used to open it; reopen the screen if the held item is changed.
+ME and FE each select a card with the corresponding option enabled. Priority runs from main hand to offhand, accessories, hotbar, backpack and terminal upgrades. A tie at the highest eligible priority skips only the affected connection. Hold the desired card to give it priority.
 
-## Manual Linking
+<OptionalSection modId="ae2wtlib">
+Install the card in a compatible wireless terminal and open its settings from the terminal toolbar.
+</OptionalSection>
 
-Hold a bound frequency card and right-click a supported ME network device, selectable part, or cable body to toggle the entire physical ME cluster.
+<OptionalSection modId="curios">
+Equip the card in its Curios slot to use the link shortcut and automatic placement without taking up a hotbar slot.
+</OptionalSection>
 
-A physical ME cluster is a group of devices connected directly through cables or adjacent grid nodes. New devices added to the group share its frequency, and wireless access expands with channel demand. Groups on the same frequency merge into one managed group when physically connected. If removing cables separates them, each surviving group retains the frequency. Right-click any device, part, or cable in the group to disconnect the entire group.
+<OptionalSection modId="appflux">
+## Wireless FE power
 
-Controllers and blocks without an available grid node cannot be selected. A physical cluster can only use one frequency at a time. If clusters carrying different frequencies are physically joined, wireless connections are suspended while the existing frequency bindings are retained. Splitting the physical cluster restores each component's own link. Alternatively, right-click with either matching card to remove only that card's frequency and let the remaining frequency recover.
+Store FE in the main network to supply machines across dimensions. The card checks the clicked face first, then the other faces. Automatic placement verifies that a machine can receive and store FE. If verification fails, try a manual **FE** connection.
 
-If the card reports that the frequency is temporarily unavailable, the transmitter is usually not loaded. The link will recover once the Advanced Wireless Overloaded Controller is loaded again.
+**Ctrl + right-click** always toggles FE alone for identical machines connected face to face in loaded chunks. Groups larger than **8,192** cancel before changes begin. An interruption during execution leaves completed changes in place.
 
-Configure **Toggle Frequency Card Link** in the game controls (unassigned by default) to toggle an in-range target without right-clicking it. The shortcut uses an eligible card from either hand, Curios, the hotbar, or the main inventory. If several cards share the highest priority, hold the intended card to disambiguate.
+ME interfaces and pattern providers cannot receive wireless FE from the card. Use an induction card to supply adjacent machines or an [Overloaded Power Supply](overloaded-power-supply.md) within the same dimension.
+</OptionalSection>
 
-## Wireless FE Power
+## Troubleshooting ME links
 
-With Applied Flux installed, an Advanced Wireless Overloaded Controller can also send FE stored in its ME network to devices that accept FE. Right-click a device with the bound card to toggle power. The clicked face is checked first, followed by the other five faces, stopping at the first input. For a device supporting both ME and FE, an ordinary right-click handles both connections. Interfaces and Pattern Providers, including their panel versions, cannot receive wireless FE through this feature; their ME links remain available.
-
-Hold **Ctrl + right-click** to toggle a group of devices. The group follows face-adjacent blocks of the **same block type**, including different orientations. If the clicked device is powered by this frequency, the group is disconnected; otherwise, the group is connected. Each device selects its own FE input face. Devices on another frequency or without permission are skipped, and the result reports counts. This action changes FE only and preserves ME links. It also works while holding a wireless terminal with the card installed.
-
-Bulk operations are queued and processed in batches on the server. Completion reports changed, unchanged, and skipped counts with skip reasons. Wait for an existing bulk task to finish before starting another. Only loaded chunks are traversed. If more than 8192 contiguous matching blocks are discovered, the operation is cancelled during the discovery phase without altering any connections. If an active batch task is aborted midway, already applied changes are retained.
-
-## Auto Connect
-
-The card overview has two independent switches:
-
-* **ME** (frequency auto connect) connects compatible blocks or AE2 parts to wireless ME channels when placed.
-* **FE** (FE auto connect) verifies a placed machine's FE input before connecting wireless power.
-
-Turning a switch off only stops future automatic connections. Existing links remain connected. Select and unbind existing wireless power targets from **Network management → FE power** on the controller or card.
-
-Open the held card or use the single frequency-card button in a supported wireless terminal's toolbar. Both switches are on the card's home page. Without Applied Flux, the FE switch is disabled and saved FE preferences do not trigger automatic connections; the preference is kept for when Applied Flux is installed again. **Shift-scroll** and the **Toggle Frequency Card Auto Connect** keybind change frequency auto connect only, leaving FE unchanged.
-
-Bulk placement with **Construction Sticks** also applies the selected card’s ME and FE settings independently. When a machine is placed, a small energy probe is sent to observe its internal storage after an update. A fully charged machine can connect using its existing stored energy without a probe; idle machines can connect too. Once connected, machines keep their connection while fully charged or idle and automatically receive power when needed again. If no FE remains stored or storage cannot be reliably verified during initial admission, automatic binding is skipped; manual linking remains available.
-
-Each automatic connection type considers only cards with its corresponding switch enabled. If several cards qualify, hold the intended card or turn off the corresponding setting on the others.
-
-## Curios Slot
-
-When Curios is installed, the Overloaded Frequency Card can be placed in its dedicated Curios slot. A card in this slot participates in auto connect and keybind toggling; carrying other cards can still cause the multiple-candidate warning.
-
-Manual right-click linking still requires holding the card, or holding a wireless terminal with a bound card installed.
-
-## Wireless Terminals
-
-When AE2WTLib is installed, the Overloaded Frequency Card can be installed in a wireless terminal's upgrade slot. The terminal screen adds frequency-card buttons for selecting a frequency, clearing the binding, or toggling auto connect.
-
-Holding a wireless terminal with a bound card installed can link targets by right-clicking them, matching the held-card behavior. Terminal-installed cards can also participate in auto connect.
+* Check that you own the card, have frequency access and the advanced controller is online. Pending links resume when the controller reloads.
+* Form multiblocks before connecting them. Targets need an ME node. Controllers cannot be targets.
+* Clusters on the same frequency retain their links when merged or split. Joining clusters on different frequencies pauses conflicting links. Separate the clusters or use the matching card in **ME** mode to remove an unwanted link.

@@ -42,10 +42,8 @@ import com.moakiee.ae2lt.item.PhaseFlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.item.PhaseLockSubmoduleItem;
 import com.moakiee.ae2lt.item.PerfectElectroChimeCrystalItem;
-import com.moakiee.ae2lt.item.PigmeeCoreItem;
-import com.moakiee.ae2lt.item.PigmeeStorageCellItem;
-import com.moakiee.ae2lt.item.ResearchNoteItem;
 import com.moakiee.ae2lt.item.WeatherCondensateItem;
+import com.moakiee.ae2lt.tiangong.TiangongItem;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
@@ -77,8 +75,6 @@ public final class ModItems {
             OverloadCrystalItem::new,
             new Item.Properties());
 
-    public static final DeferredItem<Item> DYE_BASE = ITEMS.registerSimpleItem("dye_base");
-
     public static final DeferredItem<Item> OVERLOAD_CRYSTAL_DUST =
             ITEMS.registerSimpleItem("overload_crystal_dust", new Item.Properties());
 
@@ -90,6 +86,9 @@ public final class ModItems {
 
     public static final DeferredItem<RisingItem> FIRMAMENT_ALLOY_INGOT =
             ITEMS.registerItem("firmament_alloy_ingot", RisingItem::new, new Item.Properties());
+
+    public static final DeferredItem<Item> FIRMAMENT_ALLOY_NUGGET =
+            ITEMS.registerSimpleItem("firmament_alloy_nugget", new Item.Properties());
 
     public static final DeferredItem<RisingItem> FIRMAMENT_ESSENCE =
             ITEMS.registerItem("firmament_essence", RisingItem::new, new Item.Properties());
@@ -127,6 +126,9 @@ public final class ModItems {
     public static final DeferredItem<Item> OVERLOAD_ALLOY =
             ITEMS.registerSimpleItem("overload_alloy", new Item.Properties());
 
+    public static final DeferredItem<Item> OVERLOAD_ALLOY_NUGGET =
+            ITEMS.registerSimpleItem("overload_alloy_nugget", new Item.Properties());
+
     public static final DeferredItem<Item> OVERLOAD_ALLOY_BLANK =
             ITEMS.registerSimpleItem("overload_alloy_blank", new Item.Properties());
 
@@ -150,6 +152,15 @@ public final class ModItems {
 
     public static final DeferredItem<Item> HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE =
             ITEMS.registerSimpleItem("hyperdimensional_topological_lattice", new Item.Properties());
+
+    public static final DeferredItem<Item> ORDERED_MATTER =
+            ITEMS.registerSimpleItem("ordered_matter", new Item.Properties());
+
+    public static final DeferredItem<Item> PROGRAMMABLE_MATTER =
+            ITEMS.registerSimpleItem("programmable_matter", new Item.Properties());
+
+    public static final DeferredItem<Item> HYPERDIMENSIONAL_MATTER =
+            ITEMS.registerSimpleItem("hyperdimensional_matter", new Item.Properties());
 
     public static final DeferredItem<LightningCollapseMatrixItem> LIGHTNING_COLLAPSE_MATRIX = ITEMS.registerItem(
             "lightning_collapse_matrix",
@@ -190,23 +201,6 @@ public final class ModItems {
 
     public static final DeferredItem<Item> LIGHTNING_ITEM_CELL_HOUSING =
             ITEMS.registerSimpleItem("lightning_item_cell_housing", new Item.Properties());
-
-    public static final DeferredItem<Item> PIGMEE_ITEM_CELL_HOUSING =
-            ITEMS.registerSimpleItem("pigmee_item_cell_housing", new Item.Properties());
-
-    public static final DeferredItem<PigmeeCoreItem> PIGMEE_CORE =
-            ITEMS.registerItem(
-                    "pigmee_core",
-                    PigmeeCoreItem::new,
-                    new Item.Properties().stacksTo(1));
-
-    public static final DeferredItem<Item> PIGMEE_STORAGE_COMPONENT =
-            ITEMS.registerSimpleItem("pigmee_storage_component", new Item.Properties());
-
-    public static final DeferredItem<PigmeeStorageCellItem> PIGMEE_STORAGE_CELL =
-            ITEMS.register(
-                    "pigmee_storage_cell",
-                    () -> new PigmeeStorageCellItem(new Item.Properties()));
 
     public static final DeferredItem<LightningStorageComponentItem> LIGHTNING_STORAGE_COMPONENT_I =
             registerLightningStorageComponent("lightning_storage_component_i", 256, 32);
@@ -250,12 +244,6 @@ public final class ModItems {
     public static final DeferredItem<FixedInfiniteCellItem> MYSTERIOUS_CELL =
             ITEMS.register("mysterious_cell",
                     () -> new FixedInfiniteCellItem(new Item.Properties()));
-
-    public static final DeferredItem<ResearchNoteItem> RESEARCH_NOTE =
-            ITEMS.registerItem("research_note", ResearchNoteItem::new, new Item.Properties().stacksTo(16));
-
-    public static final DeferredItem<Item> CHARRED_RITUAL_FRAGMENT =
-            ITEMS.registerSimpleItem("charred_ritual_fragment", new Item.Properties());
 
     public static final DeferredItem<Item> OVERLOADED_WIRELESS_CONNECT_TOOL = ITEMS.registerItem(
             "overloaded_wireless_connect_tool",
@@ -321,6 +309,11 @@ public final class ModItems {
             "overloaded_filter_component",
             OverloadedFilterComponentItem::new,
             new Item.Properties().stacksTo(1));
+
+    public static final DeferredItem<com.moakiee.ae2lt.item.SmartFilterItem> SMART_FILTER = ITEMS.registerItem(
+            "smart_overloaded_filter_component", com.moakiee.ae2lt.item.SmartFilterItem::new, new Item.Properties().stacksTo(1));
+    public static final DeferredItem<appeng.items.materials.UpgradeCardItem> VACUUM_CARD = ITEMS.registerItem(
+            "vacuum_card", appeng.items.materials.UpgradeCardItem::new, new Item.Properties());
 
     // ── Celestweave Armor ──────────────────────────────────────────────────────
     public static final DeferredItem<CelestweaveOculusItem> CELESTWEAVE_OCULUS = ITEMS.registerItem(
@@ -489,6 +482,36 @@ public final class ModItems {
     public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
             ITEMS.registerSimpleItem("overload_module_base", new Item.Properties());
 
+    public static final DeferredItem<Item> FIRMAMENT_MARROW =
+            net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
+                    ? ITEMS.registerSimpleItem("firmament_marrow", new Item.Properties().fireResistant()) : null;
+
+    public static final DeferredItem<Item> MYTHIC_MODULE =
+            net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
+                    ? ITEMS.register("mythic_module", () -> new Item(new Item.Properties().stacksTo(1).fireResistant()
+                            .component(ModDataComponents.MYTHIC_SOCKET_BASE.get(), 4)
+                            .component(ModDataComponents.MYTHIC_SOCKET_MODIFIER.get(), 0))) : null;
+    public static final DeferredItem<Item> PHASE_MODULE =
+            ITEMS.registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> CONSTANT_MINING_MODULE =
+            ITEMS.registerSimpleItem("constant_mining_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<RailgunModuleItem> MAGNET_MODULE = ITEMS.register("magnet_module",
+            () -> new RailgunModuleItem(new Item.Properties().stacksTo(16).fireResistant(), RailgunModuleType.MAGNET));
+    public static final DeferredItem<Item> TRIDENT_FORM_MODULE =
+            ITEMS.registerSimpleItem("trident_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MACE_FORM_MODULE =
+            ITEMS.registerSimpleItem("mace_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> RAILGUN_FORM_MODULE =
+            ITEMS.registerSimpleItem("railgun_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> ENCHANTMENT_MODULE =
+            ITEMS.registerSimpleItem("enchantment_module", new Item.Properties().stacksTo(1).fireResistant());
+
+    public static final DeferredItem<TiangongItem> TIANGONG = ITEMS.registerItem(
+            "tiangong", TiangongItem::new, new Item.Properties().durability(2031).setNoRepair()
+                    .component(net.minecraft.core.component.DataComponents.UNBREAKABLE,
+                            new net.minecraft.world.item.component.Unbreakable(false))
+                    .rarity(Rarity.EPIC).fireResistant());
+
     // ── Electromagnetic Railgun (终末期 BiS 武器) ─────────────────────────────
     public static final DeferredItem<ElectromagneticRailgunItem> ELECTROMAGNETIC_RAILGUN = ITEMS.registerItem(
             "electromagnetic_railgun",
@@ -587,7 +610,6 @@ public final class ModItems {
         registerStorageCellModel(BULK_LIGHTNING_STORAGE_COMPONENT);
         registerStorageCellModel(INFINITE_STORAGE_CELL);
         registerStorageCellModel(MYSTERIOUS_CELL, "256k_item_cell");
-        registerStorageCellModel(PIGMEE_STORAGE_CELL);
     }
 
     public static ColoredPartItem<OverloadedCablePart> getOverloadedCable(AEColor color) {
