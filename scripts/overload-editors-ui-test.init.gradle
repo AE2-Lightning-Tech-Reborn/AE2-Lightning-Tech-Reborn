@@ -1,0 +1,45 @@
+// Offline client acceptance for the two overload editor screens.
+// -PoverloadEditorsPhase=before or after selects an isolated client directory.
+allprojects {
+    def phase = gradle.startParameter.projectProperties.getOrDefault('overloadEditorsPhase', 'after')
+    layout.buildDirectory.set(file("build/overload-editors-${phase}"))
+    afterEvaluate {
+        // Optional isolation from unrelated concurrent source edits; only the two screens are rebuilt.
+        if (project.hasProperty('overloadEditorsLocalCompile')) {
+            def baselineClasses = new File(project.projectDir, 'build/overload-editors-before/classes/java/main')
+            assert baselineClasses.isDirectory(): baselineClasses
+            sourceSets.main.compileClasspath += project.files(baselineClasses)
+            sourceSets.jdb.compileClasspath += project.files(baselineClasses)
+            def screenPath = 'src/main/java/com/moakiee/ae2lt/client/machine/'
+            tasks.named('compileJava') {
+                setSource(project.files(new File(project.projectDir, screenPath + 'OverloadPatternEncoderScreen.java'),
+                        new File(project.projectDir, screenPath + 'OverloadDeviceWorkbenchScreen.java')))
+                options.incremental = false
+            }
+            def compiledClasses = tasks.named('compileJava').get().destinationDirectory.get().asFile
+            def prepareBaseline = tasks.register('prepareOverloadEditorBaseline', Copy) {
+                dependsOn tasks.named('compileJava')
+                from baselineClasses
+                into compiledClasses
+                exclude '**/OverloadPatternEncoderScreen*.class', '**/OverloadDeviceWorkbenchScreen*.class'
+                doLast {
+                    assert new File(compiledClasses, 'com/moakiee/ae2lt/client/machine/OverloadPatternEncoderScreen.class').isFile()
+                    assert new File(compiledClasses, 'com/moakiee/ae2lt/client/machine/OverloadDeviceWorkbenchScreen.class').isFile()
+                }
+            }
+            tasks.named('compileJdbJava') { dependsOn prepareBaseline }
+            tasks.named('runClient') { dependsOn prepareBaseline }
+            println "OVERLOAD_EDITORS_LOCAL baseline=${baselineClasses} output=${compiledClasses} sources=${tasks.named('compileJava').get().source.files}"
+        }
+        sourceSets.jdb.java.setIncludes(['**/OverloadEditorsClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+        neoForge.runs.client {
+            logLevel = org.slf4j.event.Level.INFO
+            gameDirectory = project.layout.buildDirectory.dir('client').get().asFile
+            systemProperty 'ae2lt.overloadEditorsProbe', 'true'
+            systemProperty 'ae2lt.overloadEditorsPhase', phase
+        }
+    }
+}

@@ -25,6 +25,10 @@ import appeng.api.storage.ISubMenuHost;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.NativeUi;
 import appeng.menu.locator.ItemMenuHostLocator;
 import appeng.menu.locator.MenuHostLocator;
 
@@ -175,8 +179,19 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
     public static void openRemote(ServerPlayer player, BlockEntity be,
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator locator) {
         if (!locator.valid(player)) return;
+        ISubMenuHost returnHost = new ISubMenuHost() {
+            @Override
+            public ItemStack getMainMenuIcon() {
+                return appeng.core.definitions.AEBlocks.DRIVE.stack();
+            }
+
+            @Override
+            public void returnToMainMenu(Player p, ISubMenu subMenu) {
+                if (p instanceof ServerPlayer sp) locator.session().returnToDevices(sp);
+            }
+        };
         player.openMenu(new Ae2StyleFrequencyMenuProvider(be.getBlockState().getBlock().getName(), (id, inv) -> {
-            var menu = new FrequencyMenu(id, inv, be, null, null, locator.session());
+            var menu = new FrequencyMenu(id, inv, be, null, null, returnHost);
             menu.setLocator(locator);
             return menu;
         }, true), buffer -> writeExtraData(buffer, be, true));
@@ -385,12 +400,20 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
         }
         final MenuType<?> fParentType = parentType;
         final MenuHostLocator fParentLocator = parentLocator;
-        final boolean hasParent = fParentType != null && fParentLocator != null;
+        var nativeReturn = be instanceof MachineUiHost
+                && serverPlayer.containerMenu instanceof ModularUIContainerMenu nativeMenu
+                && (nativeMenu.uiHolder instanceof BlockUIMenuType.BlockUIHolder holder
+                    && holder.pos.equals(be.getBlockPos())
+                    || nativeMenu.uiHolder instanceof com.moakiee.ae2lt.ui.RemoteMachineUi remote
+                    && remote.locator == locator)
+                && nativeMenu.stillValid(serverPlayer)
+                ? new NativeMachineReturnHost(be) : null;
+        final boolean hasParent = nativeReturn != null || (fParentType != null && fParentLocator != null);
 
         serverPlayer.openMenu(new Ae2StyleFrequencyMenuProvider(
                 be.getBlockState().getBlock().getName(),
                 (id, inv) -> {
-                    var menu = new FrequencyMenu(id, inv, be, fParentType, fParentLocator);
+                    var menu = new FrequencyMenu(id, inv, be, fParentType, fParentLocator, nativeReturn);
                     menu.setLocator(locator);
                     menu.setReturnedFromSubScreen(returning);
                     return menu;
@@ -760,6 +783,25 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
         @Override
         public void returnToMainMenu(Player player, ISubMenu subMenu) {
             MenuOpener.open(parentType, player, parentLocator);
+        }
+    }
+
+    private record NativeMachineReturnHost(BlockEntity machine) implements ISubMenuHost {
+        @Override
+        public ItemStack getMainMenuIcon() {
+            return new ItemStack(machine.getBlockState().getBlock());
+        }
+
+        @Override
+        public void returnToMainMenu(Player player, ISubMenu subMenu) {
+            if (subMenu instanceof FrequencyMenu frequency && frequency.stillValid(player)) {
+                if (frequency.getLocator() instanceof com.moakiee.ae2lt.logic.management.RemoteDeviceLocator remote
+                        && player instanceof ServerPlayer serverPlayer) {
+                    new com.moakiee.ae2lt.ui.RemoteMachineUi(remote).open(serverPlayer);
+                } else {
+                    NativeUi.open(player, machine);
+                }
+            }
         }
     }
 

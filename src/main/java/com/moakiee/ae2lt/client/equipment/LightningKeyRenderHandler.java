@@ -41,8 +41,7 @@ public final class LightningKeyRenderHandler implements AEKeyRenderHandler<Light
 
     private static IGuiTexture atlasIcon(ResourceLocation id) {
         return (graphics, mouseX, mouseY, x, y, width, height, ticks) ->
-                appeng.client.gui.style.Blitter.sprite(ModelFactory.getBlockSprite(id))
-                        .dest((int) x, (int) y, 16, 16).blit(graphics);
+                graphics.blit((int) x, (int) y, 0, 16, 16, ModelFactory.getBlockSprite(id));
     }
 
     @Override

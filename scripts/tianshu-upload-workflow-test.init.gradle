@@ -8,6 +8,8 @@ allprojects {
                 project.dependencies.add(name, project.files(localThunderbolt))
             }
         }
+        // Keep these probes separate from previously compiled JDB tests for other mod integrations.
+        sourceSets.jdb.java.destinationDirectory.set(project.layout.buildDirectory.dir('classes/tianshu-upload-jdb'))
         sourceSets.jdb.java.setIncludes([
                 'com/moakiee/ae2lt/client/tianshu/TianshuUploadAliasClientProbe.java',
                 'com/moakiee/ae2lt/debug/TianshuPatternUploadGameTests.java',
@@ -20,7 +22,7 @@ allprojects {
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             dep.group != null && !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
                     'de.mari_023', 'top.theillusivec4.curios', 'mezz.jei', 'dev.emi']
-                    || dep.name == 'ae2-jei-integration-1074338')
+                    || dep.name in ['ae2-jei-integration-1074338', 'jade-324717'])
         }
         neoForge.runs.gameTestServer {
             gameDirectory = project.layout.buildDirectory.dir('tianshu-upload-workflow-gametest').get().asFile

@@ -1,15 +1,10 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.client.gui.Icon;
-import appeng.api.config.ActionItems;
 import appeng.client.gui.me.common.Repo;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import appeng.client.gui.style.ScreenStyle;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
 import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
-import appeng.client.gui.widgets.IconButton;
-import appeng.client.gui.widgets.SettingToggleButton;
-import com.moakiee.ae2lt.client.ldlib.LdlibHorizontalTab;
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.behaviors.EmptyingAction;
 import appeng.api.config.Settings;
@@ -44,10 +39,11 @@ import java.util.Map;
 import net.minecraft.ChatFormatting;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.LDLibFonts;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -70,20 +66,26 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
     private static final Icon BLANK_PATTERN_HINT = Icon.BACKGROUND_BLANK_PATTERN;
     private final Map<EncodingMode, TianshuEncodingModePanel> modePanels =
             new EnumMap<>(EncodingMode.class);
-    private final Map<TianshuEncodingMode, LdlibHorizontalTab> modeTabs =
+    private final Map<TianshuEncodingMode, UIElement> modeTabs =
             new EnumMap<>(TianshuEncodingMode.class);
     private final TianshuClosedLoopEncodingPanel closedLoopPanel;
+    private final Map<String, EncodingControl> encodingControls = new java.util.LinkedHashMap<>();
     private final TianshuOmniversalEncodingPanel omniversalPanel;
     private final List<ProcessingMultiplierButton> processingModeButtons;
-    private final LdlibAe2Button advancedEncoding;
-    private final LdlibAe2Button overloadEncoding;
+    private final CompactButton advancedEncoding;
+    private final CompactButton overloadEncoding;
     private final RepoSlot networkBlankPatternSlot;
     private final Item blankPatternItem;
     @Nullable
     private GridInventoryEntry cachedNetworkBlankPatternEntry;
     private int observedEncodingAck;
 
-    private final LdlibAe2Button encodePatternButton;
+    private final UIElement encodePatternButton;
+    private final TianshuRecipeSelection recipeSelection = new TianshuRecipeSelection(this);
+
+    public TianshuRecipeSelection recipeSelection() {
+        return recipeSelection;
+    }
 
     public TianshuPatternEncodingTermScreen(
             M menu,
@@ -94,39 +96,46 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
 
         for (var mode : EncodingMode.values()) {
             var panel = switch (mode) {
-                case CRAFTING -> new TianshuCraftingEncodingPanel(this, widgets);
+                case CRAFTING -> new TianshuCraftingEncodingPanel(this);
                 case PROCESSING -> new TianshuProcessingEncodingPanel(this, widgets);
-                case SMITHING_TABLE -> new TianshuSmithingTableEncodingPanel(this, widgets);
-                case STONECUTTING -> new TianshuStonecuttingEncodingPanel(this, widgets);
+                case SMITHING_TABLE -> new TianshuSmithingTableEncodingPanel(this);
+                case STONECUTTING -> new TianshuStonecuttingEncodingPanel(this);
             };
-            var tabButton = new LdlibHorizontalTab(
-                    panel.getIcon(),
-                    panel.getTabTooltip(),
-                    () -> menu.setMode(mode));
+            var tabButton = TianshuEncodingControls.tab(LdlibAe2Icons.texture(panel.getIcon()),
+                    () -> menu.tianshuMode == TianshuEncodingMode.fromAe2(mode),
+                    panel.getTabTooltip(), () -> menu.setMode(mode));
 
             var modeIndex = modeTabs.size();
-            widgets.add("modePanel" + modeIndex, panel);
-            widgets.add("modeTabButton" + modeIndex, tabButton);
+            addEncodingControl("modeTabButton" + modeIndex, tabButton, 22, 22);
             modeTabs.put(TianshuEncodingMode.fromAe2(mode), tabButton);
             modePanels.put(mode, panel);
         }
 
-        encodePatternButton = LdlibAe2Button.toolbar(Icon.WHITE_ARROW_DOWN,
-                LdlibAe2Button.actionMessage(ActionItems.ENCODE), menu::encode, this::encodePatternTooltip);
-        widgets.add("encodePattern", encodePatternButton);
+        encodePatternButton = addEncodingControl("encodePattern", LdlibToolbarButton.toolbar(0, 0,
+                () -> LdlibAe2Icons.texture(Icon.WHITE_ARROW_DOWN), menu::encode, this::encodePatternTooltip), 16, 16);
+        encodePatternButton.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                if (hasShiftDown()) {
+                    var selection = TianshuUploadSourceSelection.collect(menu);
+                    switchToScreen(new TianshuUploadAliasManagementScreen<>(
+                            this, selection.sourceKey(), selection.initialQuery()));
+                } else {
+                    menu.undoLastUpload();
+                }
+                event.stopPropagation();
+            }
+        });
 
         addExtraTab(TianshuEncodingMode.CLOSED_LOOP, ModItems.CLOSED_LOOP_PATTERN.get().getDefaultInstance(),
                 Component.translatable("ae2lt.tianshu.terminal.mode.closed_loop"), "modeTabButton4");
-        closedLoopPanel = new TianshuClosedLoopEncodingPanel(this, widgets,
+        closedLoopPanel = new TianshuClosedLoopEncodingPanel(this,
                 () -> switchToScreen(new TianshuClosedLoopPatternConfigScreen<>(this)));
-        widgets.add("closedLoopPanel", closedLoopPanel);
         if (com.moakiee.ae2lt.integration.useless.UselessModCompat.isLoaded()) {
             addExtraTab(TianshuEncodingMode.OMNIVERSAL,
                     com.moakiee.ae2lt.integration.useless.UselessModCompat.icon(),
                     Component.translatable("ae2lt.tianshu.terminal.mode.omniversal"), "modeTabButton5");
         }
-        omniversalPanel = new TianshuOmniversalEncodingPanel(this, widgets);
-        widgets.add("omniversalPanel", omniversalPanel);
+        omniversalPanel = new TianshuOmniversalEncodingPanel(this);
 
         processingModeButtons = List.of(
                 addProcessingMultiplierButton("processingMultiply2", 2, 4),
@@ -156,11 +165,52 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         }
     }
 
-    private LdlibAe2Button addCompactButton(String widgetId, Component label, Runnable onPress) {
+    @Override
+    protected void buildTerminalControls(UIElement root, net.minecraft.client.renderer.Rect2i bounds) {
+        modePanels.forEach((mode, panel) -> panel.mount(root, bounds, "modePanel" + mode.ordinal()));
+        omniversalPanel.mount(root, bounds, "omniversalPanel");
+        closedLoopPanel.mount(root, bounds);
+        encodingControls.forEach((id, control) -> LdlibScreens.at(root, getStyle(), bounds,
+                id, control.element(), control.width(), control.height()));
+        root.addChild(LdlibScreens.at(recipeSelection, 0, 0, imageWidth, imageHeight));
+        mountEncodingControls(root, bounds);
+    }
+
+    protected void mountEncodingControls(UIElement root, net.minecraft.client.renderer.Rect2i bounds) {}
+
+    protected void unmountEncodingControls() {}
+
+    protected void updateEncodingControls() {}
+
+    @Override
+    protected void releaseTerminalControls() {
+        recipeSelection.removeSelf();
+        unmountEncodingControls();
+        modePanels.values().forEach(TianshuEncodingModePanel::unmount);
+        omniversalPanel.unmount();
+        closedLoopPanel.unmount();
+        encodingControls.values().forEach(control -> control.element().removeSelf());
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (terminalUi != null && key != GLFW.GLFW_KEY_ESCAPE && key != GLFW.GLFW_KEY_TAB
+                && closedLoopPanel.hasFocusedNumber()) {
+            terminalUi.getWidget().keyPressed(key, scanCode, modifiers);
+            return true;
+        }
+        return super.keyPressed(key, scanCode, modifiers);
+    }
+
+    private <T extends UIElement> T addEncodingControl(String id, T element, int width, int height) {
+        encodingControls.put(id, new EncodingControl(element, width, height));
+        return element;
+    }
+
+    private CompactButton addCompactButton(String widgetId, Component label, Runnable onPress) {
         var bounds = getStyle().getWidget(widgetId);
-        var button = new CompactButton(bounds.getWidth(), bounds.getHeight(), label, onPress);
-        widgets.add(widgetId, button);
-        return button;
+        return addEncodingControl(widgetId, new CompactButton(bounds.getWidth(), bounds.getHeight(), label, onPress),
+                bounds.getWidth(), bounds.getHeight());
     }
 
     private ProcessingMultiplierButton addProcessingMultiplierButton(
@@ -177,8 +227,9 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
     private void addExtraTab(
             TianshuEncodingMode mode, net.minecraft.world.item.ItemStack icon,
             Component tooltip, String widgetId) {
-        var tab = new LdlibHorizontalTab(icon, tooltip, () -> menu.setTianshuMode(mode));
-        widgets.add(widgetId, tab);
+        var tab = TianshuEncodingControls.tab(TianshuEncodingControls.tabItem(icon),
+                () -> menu.tianshuMode == mode, tooltip, () -> menu.setTianshuMode(mode));
+        addEncodingControl(widgetId, tab, 22, 22);
         modeTabs.put(mode, tab);
     }
 
@@ -201,7 +252,6 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
             var modeSelected = selected.ae2Mode() == mode;
             modePanels.get(mode).setVisible(modeSelected);
         }
-        modeTabs.forEach((mode, button) -> button.setSelected(mode == selected));
         if (menu.hasTriggeredUploadAck()
                 && TianshuRecipeTransferContext.isEncodingResultReady(
                         menu, firstEncodedPattern())) {
@@ -211,7 +261,7 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         boolean processing = selected == TianshuEncodingMode.PROCESSING;
         boolean shifted = hasShiftDown();
         processingModeButtons.forEach(control -> {
-            control.button().visible = processing;
+            control.button().setVisible(processing);
             control.button().setMessage(processingMultiplierLabel(
                     shifted ? control.shiftedFactor() : control.factor()));
         });
@@ -224,6 +274,13 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         closedLoopPanel.setVisible(closedLoop);
         omniversalPanel.setVisible(selected == TianshuEncodingMode.OMNIVERSAL);
         setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_GLOBAL_RESERVE_MARK, true);
+        modePanels.values().forEach(panel -> {
+            if (panel.isVisible()) panel.updateBeforeRender();
+        });
+        omniversalPanel.updateBeforeRender();
+        closedLoopPanel.updateBeforeRender();
+        recipeSelection.update();
+        updateEncodingControls();
     }
 
     private void observeEncodingAck() {
@@ -234,16 +291,16 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         }
     }
 
-    private void updateEncodingButton(LdlibAe2Button button, ProcessingPatternEncodingType type,
+    private void updateEncodingButton(CompactButton button, ProcessingPatternEncodingType type,
                                       boolean visible, boolean enabled, String key) {
-        button.visible = visible;
-        button.active = enabled;
+        button.setVisible(visible);
+        button.setActive(enabled);
         boolean armed = menu.processingEncodingType.includes(type);
         button.setMessage(Component.translatable(
                 "ae2lt.tianshu.terminal.encoding." + key + ".short")
                 .withStyle(armed ? ChatFormatting.GREEN : ChatFormatting.WHITE));
-        button.setTooltip(Tooltip.create(Component.translatable(
-                "ae2lt.tianshu.terminal.encoding." + key + (armed ? ".armed" : ""))));
+        button.tooltip = Component.translatable(
+                "ae2lt.tianshu.terminal.encoding." + key + (armed ? ".armed" : ""));
     }
 
     private boolean hasProcessingDraftInput() {
@@ -313,7 +370,8 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
                 menu.tianshuMode == TianshuEncodingMode.OMNIVERSAL && TianshuUploadTriggerClient.shouldTrigger()
                         ? List.of(Component.translatable("ae2lt.tianshu.omniversal.encode_upload"),
                                 Component.translatable("ae2lt.tianshu.omniversal.encode_upload.tooltip"))
-                        : List.of(encodePatternButton.getMessage()));
+                        : List.of(ButtonToolTips.Encode.text().copy().append("\n")
+                                .append(ButtonToolTips.EncodeDescription.text())));
         lines.add(Component.translatable("ae2lt.tianshu.upload.encode_management"));
         lines.add(Component.translatable(menu.canUndoUpload
                 ? "ae2lt.tianshu.upload.encode_undo" : "ae2lt.tianshu.upload.encode_undo_empty"));
@@ -322,18 +380,11 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && encodePatternButton.active
-                && encodePatternButton.isMouseOver(mouseX, mouseY)) {
-            if (hasShiftDown()) {
-                var selection = TianshuUploadSourceSelection.collect(menu);
-                switchToScreen(new TianshuUploadAliasManagementScreen<>(
-                        this, selection.sourceKey(), selection.initialQuery()));
-            } else {
-                menu.undoLastUpload();
-            }
+        if (recipeSelection.isExpanded()) {
+            terminalUi.refreshHoveredElementAtScreen((float) mouseX, (float) mouseY);
+            terminalUi.getWidget().mouseClicked(mouseX, mouseY, button);
             return true;
         }
-
         if (handleMaintenanceClick(button)) return true;
 
         if (minecraft.options.keyPickItem.matchesMouse(button)) {
@@ -379,6 +430,19 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
 
     @Override
     protected void renderTooltip(GuiGraphics graphics, int x, int y) {
+        if ((menu.getCarried().isEmpty() || recipeSelection.isExpanded())
+                && terminalUi != null && terminalUi.getTooltipTexts() != null
+                && !terminalUi.getTooltipTexts().isEmpty()) {
+            var pose = graphics.pose();
+            pose.pushPose();
+            try {
+                if (recipeSelection.isExpanded()) pose.translate(0, 0, 501);
+                drawTooltip(graphics, x, y, terminalUi.getTooltipTexts());
+            } finally {
+                pose.popPose();
+            }
+            return;
+        }
         var omniversalTooltip = omniversalPanel.tooltipAt(x - leftPos, y - topPos);
         if (menu.getCarried().isEmpty() && !omniversalTooltip.isEmpty()) {
             drawTooltip(graphics, x, y, omniversalTooltip);
@@ -530,74 +594,56 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         super.onClose();
     }
 
-    /** AE2 button visuals with a compact text layer for the processing-mode controls. */
-    private record ProcessingMultiplierButton(LdlibAe2Button button, int factor, int shiftedFactor) {
+    private record EncodingControl(UIElement element, int width, int height) {
     }
 
-    private static final class CompactButton extends LdlibAe2Button {
-        private static final float TEXT_SCALE = 0.65F;
+    private record ProcessingMultiplierButton(CompactButton button, int factor, int shiftedFactor) {
+    }
 
-        private final ModularUI text;
-        private final Label label;
+    /** The compact face and scaled label are children of the terminal's encoding tree. */
+    private static final class CompactButton extends Button {
+        private static final float TEXT_SCALE = 0.65F;
+        private Component message;
+        private Component tooltip;
 
         private CompactButton(int width, int height, Component message, Runnable onPress) {
-            super(width, height, message, onPress);
-            var root = new UIElement();
-            label = LdlibScreens.label(message, 0xFFF2F2F2);
-            label.setAllowHitTest(false);
-            label.textStyle(style -> style.textWrap(TextWrap.NONE));
-            root.addChild(LdlibScreens.at(label, 0, 0, 1, 9));
-            text = LdlibScreens.localLayer(root, (int) Math.ceil(width / TEXT_SCALE),
-                    (int) Math.ceil(height / TEXT_SCALE));
+            this.message = message;
+            noText();
+            layout(l -> l.width(width).height(height).paddingAll(0));
+            LdlibScreens.tooltip(this, () -> tooltip == null ? List.of() : List.of(tooltip));
+            setOnClick(event -> {
+                event.stopPropagation();
+                onPress.run();
+            });
             var normal = VanillaSpriteTexture.of("ae2:button");
             var highlighted = VanillaSpriteTexture.of("ae2:button_highlighted");
             var disabled = VanillaSpriteTexture.of("ae2:button_disabled");
-            var idle = IGuiTexture.dynamic(() -> !active ? disabled : isFocused() ? highlighted : normal);
-            var hover = IGuiTexture.dynamic(() -> active ? highlighted : disabled);
-            control.buttonStyle(style -> style.baseTexture(idle).hoverTexture(hover).pressedTexture(hover));
+            var idle = IGuiTexture.dynamic(() -> !isActive() ? disabled : isFocused() ? highlighted : normal);
+            var hover = IGuiTexture.dynamic(() -> isActive() ? highlighted : disabled);
+            buttonStyle(style -> style.baseTexture(idle).hoverTexture(hover).pressedTexture(hover));
+            var label = new UIElement().setAllowHitTest(false);
+            label.layout(l -> l.widthPercent(100).heightPercent(100));
+            label.style(style -> style.background((graphics, mouseX, mouseY, left, top, w, h, ticks) -> {
+                var font = Minecraft.getInstance().font;
+                int color = !isActive() ? 0xFF413F54 : isHover() ? 0xFF517497 : 0xFFF2F2F2;
+                int yOffset = !isActive() ? -1 : isHover() ? 0 : 1;
+                float textX = (w / TEXT_SCALE - font.width(this.message)) / 2.0F;
+                float textY = (h / TEXT_SCALE - 9) / 2.0F + 1.0F - yOffset / TEXT_SCALE;
+                var pose = graphics.pose();
+                pose.pushPose();
+                try {
+                    pose.translate(left, top, 10);
+                    pose.scale(TEXT_SCALE, TEXT_SCALE, 1);
+                    LDLibFonts.drawText(graphics, font, this.message, Math.round(textX), Math.round(textY), color, false);
+                } finally {
+                    pose.popPose();
+                }
+            }));
+            addChild(label);
         }
 
-        @Override
-        public boolean isTooltipAreaVisible() {
-            return false;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
-            var message = getMessage();
-            var font = Minecraft.getInstance().font;
-            int color;
-            int yOffset;
-            if (!active) {
-                color = 0xFF413F54;
-                yOffset = -1;
-            } else if (isHovered()) {
-                color = 0xFF517497;
-                yOffset = 0;
-            } else {
-                color = 0xFFF2F2F2;
-                yOffset = 1;
-            }
-
-            float virtualWidth = getWidth() / TEXT_SCALE;
-            float virtualHeight = getHeight() / TEXT_SCALE;
-            int width = font.width(message);
-            float textX = (virtualWidth - width) / 2.0F;
-            float textY = (virtualHeight - 9.0F) / 2.0F + 1.0F - yOffset / TEXT_SCALE;
-            label.setText(message);
-            label.getTextStyle().textColor(color);
-            LdlibScreens.at(label, Math.round(textX), Math.round(textY), width + 1, 9);
-            var pose = graphics.pose();
-            pose.pushPose();
-            try {
-                pose.translate(getX(), getY(), 10.0F);
-                pose.scale(TEXT_SCALE, TEXT_SCALE, 1.0F);
-                text.getWidget().render(graphics, 0, 0, partialTick);
-            } finally {
-                pose.popPose();
-            }
+        private void setMessage(Component message) {
+            this.message = message;
         }
     }
-
 }

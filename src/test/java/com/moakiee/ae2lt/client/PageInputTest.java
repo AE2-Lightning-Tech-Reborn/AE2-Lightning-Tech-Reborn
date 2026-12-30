@@ -1,6 +1,6 @@
 package com.moakiee.ae2lt.client;
 
-import com.moakiee.ae2lt.client.widgets.PageInput;
+import com.moakiee.ae2lt.api.client.PageInput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

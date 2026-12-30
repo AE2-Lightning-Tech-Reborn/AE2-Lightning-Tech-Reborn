@@ -3,11 +3,13 @@ package com.moakiee.ae2lt.debug;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.factory.LDMenuTypes;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
 import com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
-import com.moakiee.ae2lt.menu.TianshuPatternStorageMenu;
 import com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -41,7 +43,7 @@ public final class TianshuPatternStorageGameTests {
         return ((ClosedLoopPatternItem) ModItems.CLOSED_LOOP_PATTERN.get()).createStack(payload, level.registryAccess());
     }
 
-    private record Fixture(TianshuPatternStorageBlockEntity storage, ServerPlayer player, TianshuPatternStorageMenu menu) {}
+    private record Fixture(TianshuPatternStorageBlockEntity storage, ServerPlayer player, ModularUIContainerMenu menu) {}
 
     private static Fixture fixture(GameTestHelper helper) {
         var pos = new BlockPos(2, 2, 2);
@@ -49,7 +51,9 @@ public final class TianshuPatternStorageGameTests {
         TianshuPatternStorageBlockEntity storage = helper.getBlockEntity(pos);
         var player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "PatternStorageQA"));
         player.setPos(storage.getBlockPos().getCenter());
-        var menu = new TianshuPatternStorageMenu(1, player.getInventory(), storage);
+        var holder = ((BlockUIMenuType.BlockUI) ModBlocks.CLOSED_LOOP_PATTERN_STORAGE.get())
+                .createUIHolder(player, storage.getBlockPos(), storage.getBlockState());
+        var menu = new ModularUIContainerMenu(LDMenuTypes.BLOCK_UI.get(), 1, player.getInventory(), holder);
         player.containerMenu = menu;
         return new Fixture(storage, player, menu);
     }

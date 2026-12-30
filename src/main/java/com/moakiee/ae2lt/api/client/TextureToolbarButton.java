@@ -12,7 +12,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.Blitter;
-import com.moakiee.ae2lt.client.ldlib.LdlibControlSprite;
 import appeng.client.gui.widgets.ITooltip;
 
 /**
@@ -98,9 +97,7 @@ public class TextureToolbarButton extends Button implements ITooltip {
                 : isFocused() ? Icon.TOOLBAR_BUTTON_BACKGROUND_FOCUS : Icon.TOOLBAR_BUTTON_BACKGROUND;
 
         var frame = background.getBlitter().dest(getX() - 1, getY() + yOffset, 18, 20).zOffset(2);
-        if (!LdlibControlSprite.draw(frame, guiGraphics)) {
-            frame.blit(guiGraphics);
-        }
+        frame.blit(guiGraphics);
 
         if (this.textures.isEmpty()) {
             return;
@@ -112,9 +109,7 @@ public class TextureToolbarButton extends Button implements ITooltip {
             blitter.opacity(0.5f);
         }
         blitter.dest(getX(), getY() + 1 + yOffset).zOffset(3);
-        if (!LdlibControlSprite.draw(blitter, guiGraphics)) {
-            blitter.blit(guiGraphics);
-        }
+        blitter.blit(guiGraphics);
     }
 
     @Override

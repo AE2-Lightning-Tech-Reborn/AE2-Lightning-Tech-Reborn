@@ -1,0 +1,16 @@
+// ./gradlew -I scripts/native-machines-ui-test.init.gradle runClient
+// Opens every migrated machine's native UI in a generated world and takes one screenshot per machine.
+allprojects {
+    layout.buildDirectory.set(file('build/native-machines-validation'))
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/NativeMachinesClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+        neoForge.runs.client {
+            logLevel = org.slf4j.event.Level.INFO
+            gameDirectory = project.layout.buildDirectory.dir('client').get().asFile
+            systemProperty 'ae2lt.nativeMachinesProbe', 'true'
+        }
+    }
+}

@@ -6,17 +6,16 @@
 
 package com.moakiee.ae2lt.client.tianshu;
 
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
+
 import java.util.Objects;
 
-import appeng.client.Point;
 import appeng.client.gui.Icon;
-import appeng.client.gui.Tooltip;
-import appeng.client.gui.WidgetContainer;
 import appeng.core.localization.GuiText;
 import appeng.menu.SlotSemantics;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.UISoundUtils;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
@@ -24,7 +23,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
-import org.jetbrains.annotations.Nullable;
 
 final class TianshuStonecuttingEncodingPanel extends TianshuEncodingModePanel {
     private static final SpriteTexture BG =
@@ -33,16 +31,14 @@ final class TianshuStonecuttingEncodingPanel extends TianshuEncodingModePanel {
     private static final int GRID_X = 26;
     private static final int GRID_Y = 12;
 
-    private final LdlibRowScroller scrollbar;
+    private final LdlibIntegerRows scrollbar;
     private final TianshuStonecuttingRecipeGrid recipeGrid;
 
-    TianshuStonecuttingEncodingPanel(
-            TianshuPatternEncodingTermScreen<?> screen,
-            WidgetContainer widgets) {
-        super(screen, widgets, BG);
-        scrollbar = LdlibRowScroller.add(widgets, "stonecuttingPatternModeScrollbar");
-        scrollbar.setRange(0, 0, COLUMNS);
-        scrollbar.setCaptureMouseWheel(false);
+    TianshuStonecuttingEncodingPanel(TianshuPatternEncodingTermScreen<?> screen) {
+        super(screen, BG);
+        scrollbar = addControl("stonecuttingPatternModeScrollbar", new LdlibIntegerRows(52));
+        scrollbar.setRange(0, 0, TianshuStonecuttingRecipeGrid.VISIBLE_ROWS);
+        scrollWith(scrollbar, TianshuStonecuttingRecipeGrid.VISIBLE_ROWS);
         recipeGrid = new TianshuStonecuttingRecipeGrid(this::recipeCell);
         panelRoot.addChild(LdlibScreens.at(recipeGrid.element(), GRID_X, GRID_Y,
                 COLUMNS * TianshuStonecuttingRecipeGrid.CELL_WIDTH,
@@ -51,8 +47,8 @@ final class TianshuStonecuttingEncodingPanel extends TianshuEncodingModePanel {
 
     @Override
     public void updateBeforeRender() {
-        panelUi();
-        recipeGrid.update(menu.getStonecuttingRecipes(), COLUMNS, scrollbar);
+        scrollbar.setRange(0, recipeGrid.update(menu.getStonecuttingRecipes(), COLUMNS,
+                scrollbar.getCurrentScroll()), TianshuStonecuttingRecipeGrid.VISIBLE_ROWS);
     }
 
     private RegistryAccess getRegistryAccess() {
@@ -61,43 +57,16 @@ final class TianshuStonecuttingEncodingPanel extends TianshuEncodingModePanel {
 
     private TianshuStonecuttingRecipeGrid.Cell recipeCell(TianshuStonecuttingRecipeGrid.Entry entry) {
         var recipe = entry.recipe();
-        return new TianshuStonecuttingRecipeGrid.Cell(() -> recipe.value().getResultItem(getRegistryAccess()),
+        var cell = new TianshuStonecuttingRecipeGrid.Cell(() -> recipe.value().getResultItem(getRegistryAccess()),
                 () -> recipe.id().equals(menu.getStonecuttingRecipeId()), null);
-    }
-
-    @Override
-    public boolean onMouseDown(Point mousePosition, int button) {
-        var recipe = recipeAt(mousePosition.getX(), mousePosition.getY());
-        if (recipe == null) {
-            return false;
-        }
-        menu.setStonecuttingRecipeId(recipe.id());
-        UISoundUtils.playSound(SoundEvents.UI_STONECUTTER_SELECT_RECIPE);
-        return true;
-    }
-
-    @Nullable
-    @Override
-    public Tooltip getTooltip(int mouseX, int mouseY) {
-        var recipe = recipeAt(mouseX, mouseY);
-        return recipe == null ? null : new Tooltip(screen.getTooltipFromContainerItem(
+        LdlibScreens.tooltip(cell, () -> screen.getTooltipFromContainerItem(
                 recipe.value().getResultItem(getRegistryAccess())));
-    }
-
-    @Nullable
-    private RecipeHolder<StonecutterRecipe> recipeAt(int mouseX, int mouseY) {
-        int cell = TianshuStonecuttingRecipeGrid.cellAt(mouseX - x - GRID_X, mouseY - y - GRID_Y, COLUMNS);
-        if (cell < 0) {
-            return null;
-        }
-        var recipes = menu.getStonecuttingRecipes();
-        int index = scrollbar.getCurrentScroll() * COLUMNS + cell;
-        return index < recipes.size() ? recipes.get(index) : null;
-    }
-
-    @Override
-    public boolean onMouseWheel(Point mousePosition, double delta) {
-        return scrollbar.onMouseWheel(mousePosition, delta);
+        cell.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            menu.setStonecuttingRecipeId(recipe.id());
+            UISoundUtils.playSound(SoundEvents.UI_STONECUTTER_SELECT_RECIPE);
+            event.stopPropagation();
+        });
+        return cell;
     }
 
     @Override

@@ -1,14 +1,15 @@
 package com.moakiee.ae2lt.block;
 
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.moakiee.ae2lt.blockentity.MatrixPortBlockEntity;
 import com.moakiee.ae2lt.logic.craft.MatrixMultiblockComponent;
 import com.moakiee.ae2lt.logic.craft.MatrixMultiblockUpdateScheduler;
-import com.moakiee.ae2lt.menu.MatrixPortMenu;
+import com.moakiee.ae2lt.ui.MachineUiBlock;
+import com.moakiee.ae2lt.ui.NativeUi;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -24,7 +25,7 @@ import appeng.block.AEBaseEntityBlock;
 import org.jetbrains.annotations.Nullable;
 
 public class MatrixPortBlock extends AEBaseEntityBlock<MatrixPortBlockEntity>
-        implements MatrixMultiblockComponentBlock {
+        implements MatrixMultiblockComponentBlock, MachineUiBlock {
     public static final BooleanProperty FORMED = MatrixFormedBlock.FORMED;
 
     public MatrixPortBlock(Properties properties) {
@@ -78,6 +79,13 @@ public class MatrixPortBlock extends AEBaseEntityBlock<MatrixPortBlockEntity>
     }
 
     @Override
+    public boolean stillValid(BlockUIMenuType.BlockUIHolder holder) {
+        return MachineUiBlock.super.stillValid(holder)
+                && holder.player.level().getBlockEntity(holder.pos) instanceof MatrixPortBlockEntity port
+                && port.isFormed();
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(BlockState state,
                                                Level level,
                                                BlockPos pos,
@@ -88,10 +96,7 @@ public class MatrixPortBlock extends AEBaseEntityBlock<MatrixPortBlockEntity>
         }
 
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.openMenu(new SimpleMenuProvider(
-                    (id, inventory, ignored) -> new MatrixPortMenu(id, inventory, port),
-                    state.getBlock().getName()),
-                    buffer -> MatrixPortMenu.writeExtraData(buffer, port));
+            NativeUi.open(serverPlayer, port);
         }
 
         return InteractionResult.sidedSuccess(level.isClientSide);

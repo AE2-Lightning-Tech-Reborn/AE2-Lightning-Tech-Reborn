@@ -29,7 +29,7 @@ class TianshuMaintainableViewSourceContractTest {
         var overview = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuGlobalReserveScreen.java"));
 
-        assertTrue(overview.contains("private boolean awaitingRuleEditor"));
+        assertTrue(overview.contains("private Integer requestedRuleEditorRevision;"));
         assertTrue(overview.contains("requestRuleEditor(summary.key())"));
         assertTrue(overview.contains(
                 "menu.getMaintenanceEditorRevision() != requestedRuleEditorRevision"));
@@ -39,7 +39,7 @@ class TianshuMaintainableViewSourceContractTest {
         assertFalse(overview.contains("getParent().requestMaintenanceEditorFor(summary.key())"));
 
         int clickHandler = overview.indexOf("private void openEntry(OverviewEntry entry)");
-        int rulesBranch = overview.indexOf("if (entry.view() == View.RULES)", clickHandler);
+        int rulesBranch = overview.indexOf("if (view == View.RULES)", clickHandler);
         int reservesBranch = overview.indexOf("} else {", rulesBranch);
         assertTrue(clickHandler >= 0 && rulesBranch > clickHandler && reservesBranch > rulesBranch);
         assertFalse(overview.substring(rulesBranch, reservesBranch).contains("returnToParent()"));

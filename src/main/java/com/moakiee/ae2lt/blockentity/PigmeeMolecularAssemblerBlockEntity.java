@@ -55,7 +55,8 @@ import org.jetbrains.annotations.Nullable;
  * has no upgrade inventory at all.</p>
  */
 public final class PigmeeMolecularAssemblerBlockEntity extends AENetworkedInvBlockEntity
-        implements IGridTickable, ICraftingMachine, IPowerChannelState {
+        implements IGridTickable, ICraftingMachine, IPowerChannelState,
+        com.moakiee.ae2lt.ui.MachineUiHost {
     public static final ResourceLocation INV_MAIN = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID, "pigmee_molecular_assembler");
 
@@ -527,5 +528,10 @@ public final class PigmeeMolecularAssemblerBlockEntity extends AENetworkedInvBlo
                     && activePattern != null
                     && activePattern.isItemValid(slot, AEItemKey.of(stack), level);
         }
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(net.minecraft.world.entity.player.Player player) {
+        return com.moakiee.ae2lt.ui.machine.PigmeeMolecularAssemblerUi.create(this, player);
     }
 }

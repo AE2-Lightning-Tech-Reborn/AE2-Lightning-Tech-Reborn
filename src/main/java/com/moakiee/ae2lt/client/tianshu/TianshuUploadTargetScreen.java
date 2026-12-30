@@ -1,11 +1,15 @@
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibAeSubScreen;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
+import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
+import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
 import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
-import com.moakiee.ae2lt.client.ldlib.LdlibTerminalStyleButton;
+import appeng.api.config.Settings;
+import appeng.core.localization.ButtonToolTips;
 
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.AESubScreen;
@@ -21,7 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ComponentPath;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.SoundManager;
@@ -33,7 +37,7 @@ import org.lwjgl.glfw.GLFW;
 
 /** AE2-native provider picker, also used for selecting an alias without uploading a pattern. */
 public class TianshuUploadTargetScreen<M extends MEStorageMenu>
-        extends LdlibAeSubScreen<M, AEBaseScreen<M>> {
+        extends TianshuUploadPage<M> {
     private static final String STYLE = "/screens/tianshu_upload_targets.json";
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID, "textures/gui/tianshu_upload_targets.png");
@@ -54,13 +58,13 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     private static final int BACKGROUND_STRETCH_TEXTURE_Y = 35;
     private static final int BACKGROUND_BOTTOM_BORDER_TEXTURE_Y = 202;
     private static final int BACKGROUND_FOOTER_TEXTURE_Y = 203;
-    private static final int HIDDEN_SLOT_POS = -10_000;
 
-    protected final LdlibAe2TextField sourceField;
-    protected final LdlibAe2TextField aliasField;
+    protected final TextField sourceField;
+    protected final TextField aliasField;
     private final TianshuPatternEncodingTermMenu uploadMenu;
     private final boolean aliasEditor;
-    private final LdlibRowScroller scrollbar;
+    private final LdlibIntegerRows scrollbar;
+    private List<Component> aliasTooltip = List.of();
     private final List<String> defaultAliases = new ArrayList<>();
     private List<String> machineIds = List.of();
     private final List<IndexedTarget> filtered = new ArrayList<>();
@@ -96,42 +100,34 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         uploadMenu = (TianshuPatternEncodingTermMenu) menu;
         imageWidth = GUI_WIDTH;
 
-        addToLeftToolbar(new LdlibTerminalStyleButton(config, this::isHandlingRightClick, this::refreshLayout));
-        widgets.add("button_back", LdlibAe2Button.back(Component.translatable("gui.back"), this::onClose));
-        if (!aliasEditor) {
-            addToLeftToolbar(LdlibAe2Button.toolbar(Icon.ENTER,
-                    Component.translatable("ae2lt.tianshu.upload.alias.add"), this::addMapping));
-            addToLeftToolbar(LdlibAe2Button.toolbar(Icon.COG,
-                    TianshuUploadAliasScreen.text("title"), this::openAliasManagement));
-        }
-
-        scrollbar = LdlibRowScroller.add(widgets, "scrollbar");
-        sourceField = LdlibAe2TextField.add(widgets, this.style, "field_search");
-        sourceField.setMaxLength(256);
-        sourceField.setPlaceholder(Component.translatable("ae2lt.tianshu.upload.keyword"));
-        aliasField = LdlibAe2TextField.add(widgets, this.style, "field_alias");
-        aliasField.setMaxLength(256);
-        aliasField.setPlaceholder(Component.translatable("ae2lt.tianshu.upload.alias"));
+        scrollbar = new LdlibIntegerRows(16);
+        int maxLength = aliasEditor ? 1024 : 256;
+        sourceField = field(this.style.getWidget("field_search").getHeight(), maxLength,
+                aliasEditor ? TianshuUploadAliasScreen.text("source") : Component.translatable("ae2lt.tianshu.upload.keyword"));
+        aliasField = field(this.style.getWidget("field_alias").getHeight(), maxLength,
+                aliasEditor ? TianshuUploadAliasScreen.text("alias") : Component.translatable("ae2lt.tianshu.upload.alias"));
+        clearOnRightClick(sourceField);
+        clearOnRightClick(aliasField);
 
         var selection = TianshuUploadSourceSelection.collect(uploadMenu);
         String sourceKey = selection.sourceKey();
         defaultAliases.addAll(selection.defaultAliases());
         machineIds = selection.machineIds();
-        sourceField.setValue(aliasEditor ? "" : sourceKey);
+        sourceField.setText(aliasEditor ? "" : sourceKey);
         String storedAlias = selection.savedAlias();
         if (!aliasEditor && storedAlias != null && !storedAlias.isBlank()) {
             setConfiguredAlias(storedAlias);
             defaultAliasIndex = indexOfDefaultAlias(storedAlias);
-            aliasField.setValue(storedAlias);
+            aliasField.setText(storedAlias);
         } else if (!aliasEditor && !selection.initialQuery().isBlank()) {
             defaultAliasIndex = 0;
-            aliasField.setValue(selection.initialQuery());
+            aliasField.setText(selection.initialQuery());
         }
         initialAlias = aliasField.getValue();
         initialAliasSelectionPending = !aliasEditor && storedAlias.isBlank()
                 && !initialAlias.isBlank()
                 && !defaultAliases.isEmpty();
-        aliasField.setResponder(value -> {
+        aliasField.setTextResponder(value -> {
             if (!updatingAliasField) {
                 defaultAliasIndex = indexOfDefaultAlias(value);
                 initialAliasSelectionPending = false;
@@ -139,6 +135,13 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
             queryRefresh = true;
         });
         rebuildDefaultAliasTooltip();
+        if (!aliasEditor) LdlibScreens.tooltip(aliasField, () -> aliasTooltip);
+        aliasField.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+            if (event.deltaY != 0 && defaultAliases.size() > 1) {
+                cycleAlias(event.deltaY);
+                event.stopPropagation();
+            }
+        });
 
         if (aliasEditor) {
             uploadMenu.cancelPendingClientUpload();
@@ -177,7 +180,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     private void rebuildDefaultAliasTooltip() {
         if (aliasEditor) return; // The editor owns validation and help for its draft fields.
         if (defaultAliases.size() <= 1) {
-            aliasField.setTooltipMessage(List.of());
+            aliasTooltip = List.of();
             return;
         }
         var lines = new ArrayList<Component>();
@@ -189,20 +192,17 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
                             ? ChatFormatting.GREEN : ChatFormatting.GRAY)
                     .append(defaultAliases.get(i)));
         }
-        aliasField.setTooltipMessage(lines);
+        aliasTooltip = lines;
     }
 
     @Override
-    protected void init() {
+    protected void sizePage() {
         int availableRows = Math.max(1,
                 (height - GUI_HEADER_HEIGHT - footerHeight() - GUI_VERTICAL_PADDING) / ROW_HEIGHT);
         visibleRows = aliasEditor
                 ? Math.min(availableRows, Math.max(6, config.getTerminalStyle().getRows(availableRows)))
                 : Math.max(6, config.getTerminalStyle().getRows(availableRows));
         imageHeight = GUI_HEADER_HEIGHT + footerHeight() + visibleRows * ROW_HEIGHT;
-        scrollbar.setHeight(visibleRows * ROW_HEIGHT - 1);
-        super.init();
-        hideAllMenuSlots();
         queryRefresh = true;
     }
 
@@ -210,17 +210,89 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
     protected final void refreshAliasQuery() { queryRefresh = true; }
 
-    @Override
-    protected void updateBeforeRender() {
-        super.updateBeforeRender();
-        hideAllMenuSlots();
+    private static void clearOnRightClick(TextField field) {
+        field.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                field.setText("");
+                event.stopPropagation();
+            }
+        });
     }
 
-    private void hideAllMenuSlots() {
-        for (var slot : menu.slots) {
-            slot.x = HIDDEN_SLOT_POS;
-            slot.y = HIDDEN_SLOT_POS;
+    @Override
+    protected void buildPage(UIElement root) {
+        var toolbar = leftToolbar();
+        toolbar.add(LdlibToolbarButton.sideButton(() -> LdlibAe2Icons.texture(switch (config.getTerminalStyle()) {
+            case SMALL -> Icon.TERMINAL_STYLE_SMALL;
+            case MEDIUM -> Icon.TERMINAL_STYLE_MEDIUM;
+            case TALL -> Icon.TERMINAL_STYLE_TALL;
+            case FULL -> Icon.TERMINAL_STYLE_FULL;
+        }), () -> false, this::cycleTerminalSize, this::terminalSizeTooltip), () -> true);
+        if (!aliasEditor) {
+            toolbar.add(LdlibToolbarButton.sideButton(() -> LdlibAe2Icons.texture(Icon.ENTER), () -> false,
+                    backwards -> addMapping(), () -> List.of(Component.translatable("ae2lt.tianshu.upload.alias.add")))
+                    .setId("addMapping"), () -> true);
+            toolbar.add(LdlibToolbarButton.sideButton(() -> LdlibAe2Icons.texture(Icon.COG), () -> false,
+                    backwards -> openAliasManagement(), () -> List.of(TianshuUploadAliasScreen.text("title")))
+                    .setId("aliasManagement"), () -> true);
+            setTextContent("dialog_title", Component.empty());
         }
+        toolbar.installInto(root);
+        toolbar.update();
+        place(root, LdlibToolbarButton.sideTab(Icon.BACK, this::onClose, Component.translatable("gui.back")),
+                "button_back");
+        place(root, sourceField, "field_search");
+        place(root, aliasField, "field_alias");
+        root.addEventListener(UIEvents.MOUSE_DOWN, event -> focusedIndex = -1);
+        for (int row = 0; row < visibleRows; row++) {
+            int rowOffset = row;
+            var element = new UIElement();
+            element.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+                int index = scrollbar.getCurrentScroll() + rowOffset;
+                if (index >= filtered.size() || awaitingUpload) return;
+                if (event.button == 0 || event.button == 1 && event.isShiftDown()) {
+                    focusedIndex = index;
+                    if (event.button == 1) bindAliasFromTarget(filtered.get(index));
+                    playDownSound(Minecraft.getInstance().getSoundManager());
+                    event.stopPropagation();
+                }
+            });
+            element.addEventListener(UIEvents.MOUSE_UP, event -> {
+                int index = scrollbar.getCurrentScroll() + rowOffset;
+                if (event.button == 0 && index == focusedIndex && index < filtered.size() && !awaitingUpload
+                        && element.isMouseOver(event.x, event.y)) {
+                    select(filtered.get(index));
+                }
+            });
+            LdlibScreens.tooltip(element, () -> targetTooltip(scrollbar.getCurrentScroll() + rowOffset));
+            root.addChild(LdlibScreens.at(element, ROW_LEFT, GUI_HEADER_HEIGHT + row * ROW_HEIGHT,
+                    ROW_RIGHT - ROW_LEFT, ROW_HEIGHT));
+        }
+        var scroll = style.getWidget("scrollbar").resolve(new Rect2i(0, 0, imageWidth, imageHeight));
+        addScrollBar(root, scrollbar, scroll.getX(), scroll.getY(), visibleRows * ROW_HEIGHT - 1);
+    }
+
+    @Override
+    protected List<? extends UIElement> focusOrder() {
+        return List.of(sourceField, aliasField);
+    }
+
+    private void cycleTerminalSize(boolean backwards) {
+        var sizes = List.copyOf(Settings.TERMINAL_STYLE.getValues());
+        int current = sizes.indexOf(config.getTerminalStyle());
+        config.setTerminalStyle(sizes.get(Math.floorMod(current + (backwards ? -1 : 1), sizes.size())));
+        init(minecraft, width, height);
+    }
+
+    private List<Component> terminalSizeTooltip() {
+        var value = switch (config.getTerminalStyle()) {
+            case SMALL -> ButtonToolTips.TerminalStyle_Small;
+            case MEDIUM -> ButtonToolTips.TerminalStyle_Medium;
+            case TALL -> ButtonToolTips.TerminalStyle_Tall;
+            case FULL -> ButtonToolTips.TerminalStyle_Full;
+        };
+        return List.of(Component.translatable(ButtonToolTips.TerminalStyle.getTranslationKey()),
+                Component.translatable(value.getTranslationKey()));
     }
 
     @Override
@@ -265,7 +337,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         if (selectedAlias.equals(aliasField.getValue())) return;
         defaultAliasIndex = indexOfDefaultAlias(selectedAlias);
         updatingAliasField = true;
-        aliasField.setValue(selectedAlias);
+        aliasField.setText(selectedAlias);
         updatingAliasField = false;
     }
 
@@ -286,7 +358,13 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     }
 
     @Override
-    public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
+    protected void drawPage(GuiGraphics graphics, int mouseX, int mouseY) {
+        drawPanel(graphics);
+        if (!aliasEditor) {
+            com.lowdragmc.lowdraglib2.gui.LDLibFonts.drawText(graphics, font,
+                    Component.translatable("ae2lt.tianshu.upload.title").getVisualOrderText(), 7, 6,
+                    style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
+        }
         int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         int start = scrollbar.getCurrentScroll();
         for (int row = 0; row < visibleRows; row++) {
@@ -299,7 +377,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
             }
             String suffix = aliasEditor ? "" : " [\u2248" + target.availableSlots() + "]";
             var label = target.group().name().copy().append(suffix);
-            graphics.drawString(font, Language.getInstance().getVisualOrder(
+            com.lowdragmc.lowdraglib2.gui.LDLibFonts.drawText(graphics, font, Language.getInstance().getVisualOrder(
                             font.substrByWidth(label, ROW_LABEL_WIDTH)), ROW_LEFT + 22,
                     y + 4, aliasEditor || target.availableSlots() > 0 ? textColor : style.getColor(PaletteColor.ERROR).toARGB(), false);
         }
@@ -322,52 +400,47 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         }
         if (status != null) {
             String text = font.plainSubstrByWidth(status.getString(), 158);
-            graphics.drawString(font, text, (GUI_WIDTH - font.width(text)) / 2,
+            com.moakiee.ae2lt.client.ldlib.LdlibText.drawString(graphics, font, text, (GUI_WIDTH - font.width(text)) / 2,
                     GUI_HEADER_HEIGHT + visibleRows * ROW_HEIGHT - 14, statusColor, false);
         }
     }
 
-    @Override
-    public void drawBG(GuiGraphics graphics, int offsetX, int offsetY,
-                       int mouseX, int mouseY, float partialTicks) {
+    private void drawPanel(GuiGraphics graphics) {
         int rowAreaHeight = visibleRows * ROW_HEIGHT;
-        ATLAS.draw(graphics, offsetX, offsetY,
+        ATLAS.draw(graphics, 0, 0,
                 0, 0, GUI_WIDTH, BACKGROUND_TOP_HEIGHT);
 
         int stretchHeight = Math.max(0, rowAreaHeight - 3);
         if (stretchHeight > 0) {
-            ATLAS.draw(graphics, offsetX, offsetY + BACKGROUND_TOP_HEIGHT,
+            ATLAS.draw(graphics, 0, BACKGROUND_TOP_HEIGHT,
                     GUI_WIDTH, stretchHeight,
                     0, BACKGROUND_STRETCH_TEXTURE_Y, GUI_WIDTH, 1);
         }
 
-        int bottomBorderY = offsetY + BACKGROUND_TOP_HEIGHT + stretchHeight;
-        ATLAS.draw(graphics, offsetX, bottomBorderY,
+        int bottomBorderY = BACKGROUND_TOP_HEIGHT + stretchHeight;
+        ATLAS.draw(graphics, 0, bottomBorderY,
                 0, BACKGROUND_BOTTOM_BORDER_TEXTURE_Y, GUI_WIDTH, 1);
         if (footerHeight() > GUI_FOOTER_HEIGHT) {
-            ATLAS.draw(graphics, offsetX, bottomBorderY + 1,
+            ATLAS.draw(graphics, 0, bottomBorderY + 1,
                     GUI_WIDTH, footerHeight() - GUI_FOOTER_HEIGHT,
                     0, BACKGROUND_FOOTER_TEXTURE_Y, GUI_WIDTH, 1);
         }
-        ATLAS.draw(graphics, offsetX, bottomBorderY + 1 + footerHeight() - GUI_FOOTER_HEIGHT,
+        ATLAS.draw(graphics, 0, bottomBorderY + 1 + footerHeight() - GUI_FOOTER_HEIGHT,
                 0, BACKGROUND_FOOTER_TEXTURE_Y, GUI_WIDTH, GUI_FOOTER_HEIGHT);
 
         int start = scrollbar.getCurrentScroll();
         for (int row = 0; row < visibleRows; row++) {
             int index = start + row;
-            int top = offsetY + GUI_HEADER_HEIGHT + row * ROW_HEIGHT;
-            ATLAS.draw(graphics, offsetX + ROW_TEXTURE_X, top,
+            int top = GUI_HEADER_HEIGHT + row * ROW_HEIGHT;
+            ATLAS.draw(graphics, ROW_TEXTURE_X, top,
                     ROW_TEXTURE_X,
                     index == focusedIndex ? ROW_SELECTED_TEXTURE_Y : ROW_NORMAL_TEXTURE_Y,
                     ROW_TEXTURE_WIDTH, ROW_HEIGHT);
         }
     }
 
-    @Override
-    protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        super.renderTooltip(graphics, mouseX, mouseY);
-        int index = hoveredIndex(mouseX, mouseY);
-        if (index < 0) return;
+    private List<Component> targetTooltip(int index) {
+        if (index >= filtered.size()) return List.of();
         var target = filtered.get(index).target();
         var lines = new ArrayList<Component>();
         lines.add(target.group().name());
@@ -386,78 +459,22 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
                 .withStyle(ChatFormatting.DARK_GRAY));
         if (aliasEditor) lines.add(TianshuUploadAliasScreen.text("editor_save_hint").copy()
                 .withStyle(ChatFormatting.GRAY));
-        drawTooltip(graphics, mouseX, mouseY, lines);
+        return lines;
     }
 
-    private int hoveredIndex(double mouseX, double mouseY) {
-        double x = mouseX - leftPos;
-        double y = mouseY - topPos - GUI_HEADER_HEIGHT;
-        if (x < ROW_LEFT || x >= ROW_RIGHT || y < 0 || y >= visibleRows * ROW_HEIGHT) return -1;
-        int index = scrollbar.getCurrentScroll() + (int) (y / ROW_HEIGHT);
-        return index >= 0 && index < filtered.size() ? index : -1;
-    }
-
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            int index = hoveredIndex(mouseX, mouseY);
-            if (hasShiftDown() && index >= 0 && !awaitingUpload) {
-                focusedIndex = index;
-                bindAliasFromTarget(filtered.get(index));
-                playDownSound(Minecraft.getInstance().getSoundManager());
-                return true;
-            }
-            if (sourceField.isMouseOver(mouseX, mouseY)) {
-                sourceField.setValue("");
-                return true;
-            }
-            if (aliasField.isMouseOver(mouseX, mouseY)) {
-                aliasField.setValue("");
-                return true;
-            }
-        } else if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && !awaitingUpload) {
-            int index = hoveredIndex(mouseX, mouseY);
-            if (index >= 0) {
-                focusedIndex = index;
-                playDownSound(Minecraft.getInstance().getSoundManager());
-                return true;
-            }
+    private void cycleAlias(double deltaY) {
+        initialAliasSelectionPending = false;
+        if (defaultAliasIndex < 0) {
+            defaultAliasIndex = deltaY > 0 ? defaultAliases.size() - 1 : 0;
+        } else {
+            defaultAliasIndex = Math.floorMod(
+                    defaultAliasIndex + (deltaY > 0 ? -1 : 1), defaultAliases.size());
         }
-        return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && focusedIndex >= 0 && !awaitingUpload) {
-            int index = hoveredIndex(mouseX, mouseY);
-            if (index == focusedIndex) {
-                select(filtered.get(index));
-                return true;
-            }
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        if (defaultAliases.size() > 1 && aliasField.isMouseOver(mouseX, mouseY)) {
-            initialAliasSelectionPending = false;
-            if (defaultAliasIndex < 0) {
-                defaultAliasIndex = deltaY > 0 ? defaultAliases.size() - 1 : 0;
-            } else {
-                defaultAliasIndex = Math.floorMod(
-                        defaultAliasIndex + (deltaY > 0 ? -1 : 1), defaultAliases.size());
-            }
-            updatingAliasField = true;
-            aliasField.setValue(defaultAliases.get(defaultAliasIndex));
-            updatingAliasField = false;
-            queryRefresh = true;
-            if (minecraft.player != null) {
-                minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.1F, 1.0F);
-            }
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
+        updatingAliasField = true;
+        aliasField.setText(defaultAliases.get(defaultAliasIndex));
+        updatingAliasField = false;
+        queryRefresh = true;
+        if (minecraft.player != null) minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.1F, 1.0F);
     }
 
     @Override
@@ -482,17 +499,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
             scrollbar.setCurrentScroll(focusedIndex - visibleRows + 1);
         }
         return true;
-    }
-
-    @Override
-    public void changeFocus(ComponentPath path) {
-        super.changeFocus(path);
-        focusedIndex = -1;
-    }
-
-    @Override
-    public void onClose() {
-        returnToParent();
     }
 
     private void select(IndexedTarget selected) {
@@ -544,7 +550,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     }
 
     private void bindAliasFromTarget(IndexedTarget selected) {
-        aliasField.setValue(aliasFromTarget(selected.target()));
+        aliasField.setText(aliasFromTarget(selected.target()));
         if (!aliasEditor) addMapping();
     }
 
@@ -574,9 +580,9 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         clearConfiguredAliasCandidate();
         if (saved != null) {
             setConfiguredAlias(saved);
-            aliasField.setValue(saved);
+            aliasField.setText(saved);
         } else {
-            aliasField.setValue(defaultAliases.isEmpty() ? "" : defaultAliases.getFirst());
+            aliasField.setText(defaultAliases.isEmpty() ? "" : defaultAliases.getFirst());
         }
         defaultAliasIndex = indexOfDefaultAlias(aliasField.getValue());
         queryRefresh = true;
@@ -584,12 +590,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
     private void showMessage(Component message) {
         if (minecraft.player != null) minecraft.player.displayClientMessage(message, false);
-    }
-
-    private void refreshLayout() {
-        children().removeIf(child -> renderables.contains(child));
-        renderables.clear();
-        init();
     }
 
     private static void playDownSound(SoundManager soundManager) {

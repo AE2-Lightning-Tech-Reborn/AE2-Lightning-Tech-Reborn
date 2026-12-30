@@ -1,0 +1,74 @@
+// Offline, disposable FrequencyScreen input acceptance; does not alter production runs.
+allprojects {
+    afterEvaluate {
+        layout.buildDirectory.set(project.file('build/frequency-input-validation'))
+        def baselinePath = providers.gradleProperty('frequencyInputBaseline').orNull
+        if (baselinePath != null) {
+            def baseline = project.file(baselinePath)
+            if (!new File(baseline, 'com/moakiee/ae2lt/menu/FrequencyMenu.class').isFile()) {
+                throw new GradleException('Frequency input baseline must be a complete compiled main output')
+            }
+            sourceSets.main.compileClasspath += files(baseline)
+            tasks.named('compileJava').configure {
+                setSource(project.fileTree(project.file('src/main/java')) {
+                    include '**/*.java'
+                    exclude 'com/moakiee/ae2lt/client/tianshu/TianshuCraftingTermScreen.java'
+                })
+                options.incremental = false
+                doLast {
+                    project.copy {
+                        from baseline
+                        into destinationDirectory
+                        include 'com/moakiee/ae2lt/client/tianshu/TianshuCraftingTermScreen*.class'
+                    }
+                }
+            }
+        }
+        sourceSets.jdb.java.setIncludes(['**/FrequencyInputClientProbe.java'])
+        sourceSets.jdb.java.destinationDirectory.set(layout.buildDirectory.dir('frequency-input-probe-classes'))
+        sourceSets.jdb.output.classesDirs.setFrom(layout.buildDirectory.dir('frequency-input-probe-classes'))
+        tasks.named('compileJdbJava').configure {
+            destinationDirectory = layout.buildDirectory.dir('frequency-input-probe-classes')
+        }
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'de.mari_023', 'top.theillusivec4.curios'])
+        }
+        def directory = layout.buildDirectory.dir('frequency-input-client').get().asFile
+        def report = new File(directory, 'result.txt')
+        def seed = project.file('build/wireless-energy-gametest/world/level.dat')
+        neoForge.runs.client {
+            gameDirectory = directory
+            logLevel = org.slf4j.event.Level.INFO
+            systemProperty 'ae2lt.frequencyInputProbe', 'true'
+            systemProperty 'ae2lt.frequencyInputReport', report.absolutePath
+            programArguments.addAll '--username', 'FrequencyInputQA', '--quickPlaySingleplayer', 'FrequencyInputQA',
+                    '--width', '1100', '--height', '800'
+        }
+        def prepare = tasks.register('prepareFrequencyInputProbeWorld') {
+            doLast {
+                if (!seed.isFile()) throw new GradleException('Frequency input probe seed has no level.dat')
+                // A new save per invocation avoids stale frequency state after a failed assertion.
+                def target = new File(directory, 'saves/FrequencyInputQA/level.dat')
+                if (target.parentFile.exists()) {
+                    def archive = new File(directory, "saves/previous-${System.currentTimeMillis()}")
+                    if (!target.parentFile.renameTo(archive)) throw new GradleException('Cannot archive previous probe save')
+                }
+                target.parentFile.mkdirs()
+                java.nio.file.Files.copy(seed.toPath(), target.toPath())
+                def options = new File(directory, 'options.txt')
+                if (!options.exists()) options.text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\n'
+                if (report.exists()) report.renameTo(new File(directory, "result-${System.currentTimeMillis()}.txt"))
+            }
+        }
+        tasks.named('runClient').configure {
+            dependsOn prepare
+            doLast {
+                if (!report.isFile() || !report.readLines().contains('PASS: frequency input regression complete')
+                        || report.readLines().any { it.startsWith('FAIL:') }) {
+                    throw new GradleException("Frequency input regression failed; inspect ${report}")
+                }
+            }
+        }
+    }
+}

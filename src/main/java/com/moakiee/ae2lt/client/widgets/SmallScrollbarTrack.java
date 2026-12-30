@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.client.widgets;
 
-import appeng.client.gui.widgets.Scrollbar;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
 import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
@@ -17,10 +16,6 @@ public final class SmallScrollbarTrack {
     private static final LdlibStyleSprite TRACK_ATLAS = new LdlibStyleSprite(TRACK, 256, 256);
 
     private SmallScrollbarTrack() {}
-
-    public static void draw(GuiGraphics graphics, Scrollbar scrollbar, int offsetX, int offsetY) {
-        draw(graphics, scrollbar.getBounds(), offsetX, offsetY);
-    }
 
     public static void draw(GuiGraphics graphics, Rect2i bounds, int offsetX, int offsetY) {
         int x = offsetX + bounds.getX();

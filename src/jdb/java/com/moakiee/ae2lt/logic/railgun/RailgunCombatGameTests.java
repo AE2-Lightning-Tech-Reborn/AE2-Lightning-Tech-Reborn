@@ -8,9 +8,8 @@ import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.item.railgun.*;
 import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
 import com.moakiee.ae2lt.menu.hub.DeviceStatusModel;
-import com.moakiee.ae2lt.network.hub.DeviceHubSyncPacket;
+import com.moakiee.ae2lt.ui.DeviceHubUi;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModDamageTypes;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -153,30 +152,27 @@ public final class RailgunCombatGameTests {
             check(copy.get(ModDataComponents.RAILGUN_SETTINGS.get()).equals(settings), "item keeps settings");
             check(RailgunModuleStorage.entryData(copy).hasEhvBeam(), "item keeps beam module");
         } finally { buf.release(); }
-        var menu = new DeviceHubMenu(19, p.getInventory(), DeviceHubMenu.TAB_RAILGUN);
+        var menu = DeviceHubUi.createServerMenu(19, p.getInventory(), DeviceHubUi.TAB_RAILGUN, p);
         p.containerMenu = menu;
-        menu.toggleRailgunEhvBeam();
+        var session = DeviceHubUi.session(menu);
+        session.toggleRailgunEhvBeam();
         check(!g.get(ModDataComponents.RAILGUN_SETTINGS.get()).ehvBeamEnabled(), "server beam toggle");
         check(g.get(ModDataComponents.RAILGUN_SETTINGS.get()).executionMode() == RailgunExecutionMode.PERCENTAGE, "beam toggle preserves execution mode");
         var remembered = new net.minecraft.nbt.CompoundTag();
         remembered.put("OverloadExecutionTargets", new net.minecraft.nbt.ListTag());
         remembered.putString("unrelated", "kept");
         g.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(remembered));
-        menu.cycleRailgunExecutionMode();
+        session.cycleRailgunExecutionMode();
         check(!g.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag().contains("OverloadExecutionTargets"), "leaving percentage clears old record");
         check(g.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag().getString("unrelated").equals("kept"), "unrelated item data preserved");
         check(g.get(ModDataComponents.RAILGUN_SETTINGS.get()).executionMode() == RailgunExecutionMode.NORMAL, "percentage goes to normal");
         var status = DeviceStatusModel.fromRailgunStack(g, p);
-        var packetMethod = DeviceHubMenu.class.getDeclaredMethod("toSyncPacket", DeviceStatusModel.class);
-        packetMethod.setAccessible(true);
-        var packet = (DeviceHubSyncPacket) packetMethod.invoke(menu, status);
-        var wire = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
-        try {
-            DeviceHubSyncPacket.STREAM_CODEC.encode(wire, packet);
-            check(packet.equals(DeviceHubSyncPacket.STREAM_CODEC.decode(wire)) && wire.readableBytes() == 0, "hub packet round trip");
-        } finally { wire.release(); }
+        var tag = DeviceHubUi.writeStatusTag(DeviceHubUi.TAB_RAILGUN, 1 << DeviceHubUi.TAB_RAILGUN, status);
+        var decoded = DeviceHubUi.readStatusTag(tag);
+        check(decoded.equals(DeviceHubUi.readStatusTag(tag.copy())) && decoded.executionMode() == status.executionMode()
+                && decoded.ehvBeamEnabled() == status.ehvBeamEnabled(), "hub tag round trip");
         g.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(remembered));
-        menu.cycleRailgunExecutionMode();
+        session.cycleRailgunExecutionMode();
         check(g.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA).copyTag().contains("OverloadExecutionTargets"), "normal-to-forced preserves existing tracking");
         var workbench = com.moakiee.ae2lt.blockentity.workbench.RailgunWorkbenchAdapter.INSTANCE;
         var detached = workbench.uninstallOne(g, helper.getLevel().registryAccess(), "ehv_beam");
@@ -188,7 +184,7 @@ public final class RailgunCombatGameTests {
         var multi = gun(p, false, true, true);
         var multiStatus = DeviceStatusModel.fromRailgunStack(multi, p);
         check(multiStatus.executionMode() == RailgunExecutionMode.NORMAL, "stale percentage setting cannot weaken multidimensional");
-        menu.cycleRailgunExecutionMode();
+        session.cycleRailgunExecutionMode();
         check(multi.get(ModDataComponents.RAILGUN_SETTINGS.get()).executionMode() == RailgunExecutionMode.FORCED, "multidimensional keeps original cycle");
         System.out.println("RAILGUN_MODES_PASS chain/beam=no_percentage settings/item/hub=roundtrip modules=coexist multi=unchanged");
         helper.succeed();

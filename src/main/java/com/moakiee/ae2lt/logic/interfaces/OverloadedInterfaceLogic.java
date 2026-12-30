@@ -701,7 +701,7 @@ public class OverloadedInterfaceLogic extends InterfaceLogic {
     //  ProxiedMenuWrapper — display-only wrapper
     //
     //  All mutation methods are no-ops; actual GUI interaction is handled
-    //  entirely by OverloadedInterfaceMenu.clicked() which directly
+    //  by the interface UI, which directly
     //  operates on the ME network (ME Terminal pattern).
     // ══════════════════════════════════════════════════════════════════════
 

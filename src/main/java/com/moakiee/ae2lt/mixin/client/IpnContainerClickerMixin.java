@@ -1,8 +1,9 @@
 package com.moakiee.ae2lt.mixin.client;
 
 import appeng.client.gui.me.common.RepoSlot;
-import com.moakiee.ae2lt.client.machine.PigmeeSynthesisStationScreen;
+import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.anti_ad.mc.ipnext.event.LockSlotsHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -21,7 +22,8 @@ public abstract class IpnContainerClickerMixin {
         // already use the entry's serial; letting this second click through moves/drops an
         // unrelated hotbar item. Check the original object, never the numeric slot index:
         // real player slots, crafting slots and other screens must retain IPN behavior.
-        if (Minecraft.getInstance().screen instanceof PigmeeSynthesisStationScreen
+        if (Minecraft.getInstance().screen instanceof AbstractContainerScreen<?> container
+                && container.getMenu() instanceof PigmeeSynthesisStationMenu
                 && LockSlotsHandler.INSTANCE.getLastMouseClickSlot() instanceof RepoSlot) {
             ci.cancel();
         }

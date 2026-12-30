@@ -81,6 +81,13 @@ public final class RecipeDecor {
                 () -> wallClockRevealPixels(System.currentTimeMillis(), cycleMillis, w));
     }
 
+    /** Shared process overlays retain the native animation phase of each viewer. */
+    public RecipeDecor processArrow(ResourceLocation texture, int x, int y, int w, int h, int u, int v,
+            long cycleMillis) {
+        return emiText ? horizontalRevealWallClock(texture, x, y, w, h, u, v, cycleMillis)
+                : horizontalReveal(texture, x, y, w, h, u, v, cycleMillis);
+    }
+
     private RecipeDecor horizontalReveal(ResourceLocation texture, int x, int y, int w, int h, int u, int v,
             IntSupplier pixels) {
         var atlas = new LdlibStyleSprite(texture, RECIPE_ATLAS_SIZE, RECIPE_ATLAS_SIZE);

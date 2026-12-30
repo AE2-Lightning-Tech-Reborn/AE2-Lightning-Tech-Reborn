@@ -22,7 +22,7 @@ import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
 import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.menu.hub.DeviceHubHost;
-import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
+import com.moakiee.ae2lt.ui.DeviceHubUi;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
@@ -202,18 +202,19 @@ public final class OwnedEntityArmorGameTests {
                 ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION.get());
         mob.setItemSlot(EquipmentSlot.CHEST, armor);
         owner.setItemSlot(EquipmentSlot.CHEST, ownArmor);
-        var menu = new DeviceHubMenu(17, owner.getInventory(), DeviceHubMenu.TAB_CHESTPLATE, mob);
+        var menu = DeviceHubUi.createServerMenu(17, owner.getInventory(), DeviceHubUi.TAB_CHESTPLATE, mob);
+        var session = DeviceHubUi.session(menu);
         require(menu.stillValid(owner), "owner could not configure nearby companion");
         var stranger = owner(h);
         stranger.setPos(owner.position());
         require(!menu.stillValid(stranger), "another player could configure companion");
-        menu.toggleModule(0);
+        session.toggleModule(0);
         require(!CelestweaveArmorState.isSubmoduleEnabled(armor, MultidimensionalProtectionSubmodule.INSTANCE)
                         && CelestweaveArmorState.isSubmoduleEnabled(ownArmor, MultidimensionalProtectionSubmodule.INSTANCE),
                 "entity configuration modified the owner's armor");
         owner.setPos(owner.position().add(50, 0, 0));
         require(!menu.stillValid(owner), "remote entity menu remained valid");
-        menu.toggleModule(0);
+        session.toggleModule(0);
         require(!CelestweaveArmorState.isSubmoduleEnabled(armor, MultidimensionalProtectionSubmodule.INSTANCE),
                 "out-of-range action still modified armor");
         owner.setPos(mob.position());
@@ -221,7 +222,7 @@ public final class OwnedEntityArmorGameTests {
         mob.setOwnerUUID(stranger.getUUID());
         require(!menu.stillValid(owner) && DeviceHubHost.canConfigure(stranger, mob),
                 "ownership transfer did not revoke the old owner's menu");
-        menu.toggleModule(0);
+        session.toggleModule(0);
         require(!CelestweaveArmorState.isSubmoduleEnabled(armor, MultidimensionalProtectionSubmodule.INSTANCE),
                 "old owner still changed target armor");
         h.succeed();

@@ -15,7 +15,6 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 
 import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
@@ -28,7 +27,7 @@ import com.moakiee.ae2lt.machine.atmosphericionizer.AtmosphericIonizerInventory;
 import com.moakiee.ae2lt.machine.atmosphericionizer.AtmosphericIonizerLogic;
 import com.moakiee.ae2lt.machine.atmosphericionizer.AtmosphericIonizerStatus;
 import com.moakiee.ae2lt.machine.common.InsertOnlyAutomationInventory;
-import com.moakiee.ae2lt.menu.AtmosphericIonizerMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.block.AtmosphericIonizerBlock;
@@ -50,7 +49,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
-        implements IActionHost, FrequencyBindingHost {
+        implements IActionHost, FrequencyBindingHost,
+        com.moakiee.ae2lt.ui.MachineUiHost {
     private static final Logger LOG = LogUtils.getLogger();
     public static final int PROCESS_TICKS = 100;
     private static final double POWER_EPSILON = 0.01D;
@@ -281,7 +281,12 @@ public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
     }
 
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(AtmosphericIonizerMenu.TYPE, player, locator);
+        NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.AtmosphericIonizerUi.create(this, player);
     }
 
     public boolean isWorking() {

@@ -26,7 +26,8 @@ import appeng.menu.locator.MenuLocators;
 
 import com.moakiee.ae2lt.blockentity.OverloadedPowerSupplyBlockEntity;
 
-public class OverloadedPowerSupplyBlock extends AEBaseEntityBlock<OverloadedPowerSupplyBlockEntity> {
+public class OverloadedPowerSupplyBlock extends AEBaseEntityBlock<OverloadedPowerSupplyBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
 
     /**
      * Block-state visualisation:

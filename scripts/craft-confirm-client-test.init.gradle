@@ -1,0 +1,24 @@
+// Offline acceptance for AE2LT root controls and native AE2 report routing.
+// $env:GRADLE_USER_HOME = 'D:\document\dev\gradle\.gradle'
+// .\gradlew.bat --offline --no-daemon -I scripts/craft-confirm-client-test.init.gradle runClient
+allprojects {
+    layout.buildDirectory.set(file('build/craft-confirm-validation'))
+    afterEvaluate {
+        ['main', 'test', 'jdb'].each { name ->
+            def compile = tasks.named(sourceSets[name].compileJavaTaskName)
+            compile.configure { destinationDirectory.set(layout.buildDirectory.dir("classes/java/${name}")) }
+            sourceSets[name].output.classesDirs.setFrom(compile.flatMap { it.destinationDirectory })
+        }
+        sourceSets.jdb.java.setIncludes(['**/CraftingReportClientProbe.java'])
+        sourceSets.test.java.setIncludes(['**/crafting/report/**'])
+        tasks.named('test') { include 'com/moakiee/ae2lt/crafting/report/**' }
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics', 'mezz.jei'])
+        }
+        neoForge.runs.client {
+            logLevel = org.slf4j.event.Level.INFO
+            gameDirectory = project.layout.buildDirectory.dir('client').get().asFile
+            systemProperty 'ae2lt.craftReportProbe', 'true'
+        }
+    }
+}

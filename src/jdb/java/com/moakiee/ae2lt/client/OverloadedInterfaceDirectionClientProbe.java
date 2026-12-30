@@ -1,23 +1,21 @@
 package com.moakiee.ae2lt.client;
 
 import java.nio.file.Files;
-import java.util.Arrays;
 import java.util.Set;
 
 import appeng.block.crafting.PatternProviderBlock;
 import appeng.block.crafting.PushDirection;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
-import com.moakiee.ae2lt.client.machine.OverloadedInterfaceScreen;
-import com.moakiee.ae2lt.menu.OverloadedInterfaceMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -106,17 +104,14 @@ public final class OverloadedInterfaceDirectionClientProbe {
                             else server(() -> {
                                 var server = mc.getSingleplayerServer();
                                 var owner = (OverloadedInterfaceBlockEntity) server.overworld().getBlockEntity(POS);
-                                MenuOpener.open(OverloadedInterfaceMenu.TYPE,
-                                        server.getPlayerList().getPlayer(mc.player.getUUID()), MenuLocators.forBlockEntity(owner));
+                                check(NativeUi.open(server.getPlayerList().getPlayer(mc.player.getUUID()), owner), "interface menu open failed");
                             });
                         }
                     } else if (phase == 16) {
-                        check(mc.screen instanceof OverloadedInterfaceScreen, "interface screen not open");
-                        check(Arrays.stream(OverloadedInterfaceScreen.class.getDeclaredFields())
-                                .noneMatch(f -> f.getName().equals("directionButton")), "GUI direction button still exists");
-                        var field = OverloadedInterfaceScreen.class.getDeclaredField("modeButton");
-                        field.setAccessible(true);
-                        hover((AbstractWidget) field.get(mc.screen));
+                        check(mc.screen instanceof ModularUIContainerScreen, "interface screen not open");
+                        var root = ModularUI.of(mc.screen).ui;
+                        check(root.selectId("directionButton").findFirst().isEmpty(), "GUI direction button still exists");
+                        hover(root.selectId("interfaceMode").findFirst().orElseThrow());
                     } else if (phase == 17) {
                         capture("interface-wrench-menu.png");
                         report("PASS: native wrench use packets set and clear all six directions; client and server "
@@ -158,14 +153,14 @@ public final class OverloadedInterfaceDirectionClientProbe {
         });
     }
 
-    private static void hover(AbstractWidget button) throws Exception {
+    private static void hover(UIElement button) throws Exception {
         var mc = Minecraft.getInstance();
         var window = mc.getWindow();
         var move = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
         move.setAccessible(true);
         move.invoke(mc.mouseHandler, window.getWindow(),
-                (button.getX() + 8) * (double) window.getScreenWidth() / window.getGuiScaledWidth(),
-                (button.getY() + 8) * (double) window.getScreenHeight() / window.getGuiScaledHeight());
+                (button.getPositionX() + 8) * (double) window.getScreenWidth() / window.getGuiScaledWidth(),
+                (button.getPositionY() + 8) * (double) window.getScreenHeight() / window.getGuiScaledHeight());
     }
 
     private static void capture(String name) throws Exception {

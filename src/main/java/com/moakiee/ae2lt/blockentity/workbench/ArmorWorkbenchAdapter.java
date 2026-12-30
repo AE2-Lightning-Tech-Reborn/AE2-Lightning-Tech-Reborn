@@ -8,8 +8,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 
-import appeng.menu.SlotSemantic;
-
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.device.energy.DeviceEnergyBuffer;
@@ -30,7 +28,7 @@ public final class ArmorWorkbenchAdapter implements DeviceWorkbenchAdapter {
     public static final ArmorWorkbenchAdapter BOOTS = new ArmorWorkbenchAdapter(ArmorPart.FEET);
 
     private static final List<StructuralSlotSpec> STRUCTURAL_SLOTS = List.of(
-            slot(0, DeviceSlotType.CORE, com.moakiee.ae2lt.menu.Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_CORE));
+            new StructuralSlotSpec(0, DeviceSlotType.CORE));
 
     private final ArmorPart part;
     private final ArmorModuleStorage moduleStorage;
@@ -188,10 +186,6 @@ public final class ArmorWorkbenchAdapter implements DeviceWorkbenchAdapter {
     public void onModulesChanged(ItemStack device, HolderLookup.Provider registries, Dist dist) {
         CelestweaveArmorState.ensureArmorId(device);
         CelestweaveArmorState.reconcileInstalledSubmodules(null, device, registries, dist);
-    }
-
-    private static StructuralSlotSpec slot(int index, DeviceSlotType type, SlotSemantic semantic) {
-        return new StructuralSlotSpec(index, type, semantic);
     }
 
     private static int toArmorSlot(StructuralSlotSpec spec) {

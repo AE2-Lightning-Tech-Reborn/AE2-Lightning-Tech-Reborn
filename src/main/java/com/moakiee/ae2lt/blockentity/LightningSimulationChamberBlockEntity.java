@@ -37,7 +37,6 @@ import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 
 import com.moakiee.ae2lt.block.LightningSimulationChamberBlock;
@@ -52,7 +51,7 @@ import com.moakiee.ae2lt.machine.lightningchamber.LightningSimulationChamberAuto
 import com.moakiee.ae2lt.machine.lightningchamber.LightningSimulationChamberEnergyStorage;
 import com.moakiee.ae2lt.machine.lightningchamber.LightningSimulationChamberInventory;
 import com.moakiee.ae2lt.machine.lightningchamber.LightningSimulationChamberLogic;
-import com.moakiee.ae2lt.menu.LightningSimulationChamberMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationLockedRecipe;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipeCandidate;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipeService;
@@ -64,7 +63,8 @@ import com.moakiee.ae2lt.util.NativeStackDropHelper;
 public class LightningSimulationChamberBlockEntity extends AENetworkedBlockEntity
     implements IUpgradeableObject, FrequencyBindingHost,
         LightningCollapseMatrixHost,
-        GridRecipeMachineHost<LightningSimulationLockedRecipe, LightningSimulationRecipeCandidate> {
+        GridRecipeMachineHost<LightningSimulationLockedRecipe, LightningSimulationRecipeCandidate>,
+        com.moakiee.ae2lt.ui.MachineUiHost {
     private static final String TAG_INVENTORY = "Inventory";
     private static final String TAG_LOCKED_RECIPE = "LockedRecipe";
     private static final String TAG_UPGRADES = "Upgrades";
@@ -406,7 +406,12 @@ public class LightningSimulationChamberBlockEntity extends AENetworkedBlockEntit
     }
 
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(LightningSimulationChamberMenu.TYPE, player, locator);
+        NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.LightningSimulationUi.create(this, player);
     }
 
     @Override

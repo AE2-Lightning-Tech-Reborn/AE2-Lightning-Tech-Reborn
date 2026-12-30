@@ -6,47 +6,38 @@
 
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
-import appeng.client.Point;
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
+
 import appeng.client.gui.Icon;
 import appeng.api.config.ActionItems;
 import appeng.client.gui.WidgetContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import appeng.core.localization.GuiText;
 import appeng.menu.SlotSemantics;
 import net.minecraft.network.chat.Component;
 
 final class TianshuProcessingEncodingPanel extends TianshuEncodingModePanel {
-    private static final SpriteTexture BG =
-            PATTERN_MODES_ATLAS.slice(0, 70, 124, 66);
+    private static final SpriteTexture BG = PATTERN_MODES_ATLAS.slice(0, 70, 124, 66);
+    private final WidgetContainer widgets;
+    private final UIElement cycleOutputButton;
+    private final LdlibIntegerRows scrollbar;
 
-    private final LdlibAe2Button clearButton;
-    private final LdlibAe2Button cycleOutputButton;
-    private final LdlibRowScroller scrollbar;
-
-    TianshuProcessingEncodingPanel(
-            TianshuPatternEncodingTermScreen<?> screen,
-            WidgetContainer widgets) {
-        super(screen, widgets, BG);
-
-        clearButton = LdlibAe2Button.small(Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clear);
-        widgets.add("processingClearPattern", clearButton);
-
-        cycleOutputButton = LdlibAe2Button.small(Icon.S_CYCLE,
+    TianshuProcessingEncodingPanel(TianshuPatternEncodingTermScreen<?> screen, WidgetContainer widgets) {
+        super(screen, BG);
+        this.widgets = widgets;
+        actionButton("processingClearPattern", Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clear);
+        cycleOutputButton = actionButton("processingCycleOutput", Icon.S_CYCLE,
                 ActionItems.S_CYCLE_PROCESSING_OUTPUT, menu::cycleProcessingOutput);
-        widgets.add("processingCycleOutput", cycleOutputButton);
-
-        scrollbar = LdlibRowScroller.add(widgets, "processingPatternModeScrollbar");
+        scrollbar = addControl("processingPatternModeScrollbar", new LdlibIntegerRows(52));
         scrollbar.setRange(0, menu.getProcessingInputSlots().length / 3 - 3, 3);
-        scrollbar.setCaptureMouseWheel(false);
+        scrollWith(scrollbar, 3);
     }
 
     @Override
     public void updateBeforeRender() {
         screen.repositionSlots(SlotSemantics.PROCESSING_INPUTS);
         screen.repositionSlots(SlotSemantics.PROCESSING_OUTPUTS);
-
         for (int i = 0; i < menu.getProcessingInputSlots().length; i++) {
             var slot = menu.getProcessingInputSlots()[i];
             var effectiveRow = i / 3 - scrollbar.getCurrentScroll();
@@ -59,22 +50,12 @@ final class TianshuProcessingEncodingPanel extends TianshuEncodingModePanel {
             slot.setActive(effectiveRow >= 0 && effectiveRow < 3);
             slot.y -= scrollbar.getCurrentScroll() * 18;
         }
-
         updateTooltipVisibility();
     }
 
-    @Override
-    public boolean onMouseWheel(Point mousePosition, double delta) {
-        return scrollbar.onMouseWheel(mousePosition, delta);
-    }
-
     private void updateTooltipVisibility() {
-        widgets.setTooltipAreaEnabled(
-                "processing-primary-output",
-                visible && scrollbar.getCurrentScroll() == 0);
-        widgets.setTooltipAreaEnabled(
-                "processing-optional-output1",
-                visible && scrollbar.getCurrentScroll() > 0);
+        widgets.setTooltipAreaEnabled("processing-primary-output", visible && scrollbar.getCurrentScroll() == 0);
+        widgets.setTooltipAreaEnabled("processing-optional-output1", visible && scrollbar.getCurrentScroll() > 0);
         widgets.setTooltipAreaEnabled("processing-optional-output2", visible);
         widgets.setTooltipAreaEnabled("processing-optional-output3", visible);
     }
@@ -92,9 +73,7 @@ final class TianshuProcessingEncodingPanel extends TianshuEncodingModePanel {
     @Override
     public void setVisible(boolean visible) {
         super.setVisible(visible);
-        scrollbar.setVisible(visible);
-        clearButton.setVisibility(visible);
-        cycleOutputButton.setVisibility(visible && menu.canCycleProcessingOutputs());
+        cycleOutputButton.setVisible(visible && menu.canCycleProcessingOutputs());
         screen.setSlotsHidden(SlotSemantics.PROCESSING_INPUTS, !visible);
         screen.setSlotsHidden(SlotSemantics.PROCESSING_OUTPUTS, !visible);
         updateTooltipVisibility();

@@ -42,8 +42,7 @@ import appeng.me.helpers.MachineSource;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.implementations.PriorityMenu;
-import appeng.menu.locator.MenuLocators;
-import com.moakiee.ae2lt.menu.TianshuSupercomputerControllerMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -156,10 +155,7 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         }
         var controller = getController();
         if (controller != null) {
-            MenuOpener.returnTo(
-                    TianshuSupercomputerControllerMenu.TYPE,
-                    player,
-                    MenuLocators.forBlockEntity(controller));
+            NativeUi.open(player, controller);
         }
     }
 

@@ -80,6 +80,15 @@ public record OpenFrequencyMenuPacket(boolean cardMode) implements CustomPacketP
             reject(player);
             return;
         }
+        openForHost(player, parentLocator, bindingHost);
+    }
+
+    /**
+     * Applies the frequency access rules and opens the shared frequency menu for {@code bindingHost}. Used by
+     * the AE2 menus through the packet and by native LDLib machine UIs, which have no AE2 parent menu.
+     */
+    public static void openForHost(ServerPlayer player, MenuHostLocator parentLocator,
+            FrequencyBindingHost bindingHost) {
         int freqId = bindingHost.getFrequencyId();
         if (freqId > 0) {
             var manager = WirelessFrequencyManager.get();

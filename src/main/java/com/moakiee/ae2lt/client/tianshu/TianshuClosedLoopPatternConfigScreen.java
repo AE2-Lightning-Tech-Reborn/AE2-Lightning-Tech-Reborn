@@ -1,24 +1,23 @@
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
+
+import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
+import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
+import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import net.minecraft.client.renderer.Rect2i;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
-import appeng.client.gui.AESubScreen;
-import appeng.client.gui.widgets.AE2Button;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
-import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
-import com.moakiee.ae2lt.client.ldlib.BackgroundLayer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
+import com.moakiee.ae2lt.client.ldlib.LdlibAeSubScreen;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
-import com.moakiee.ae2lt.client.ldlib.LdlibToolbarHost;
 import appeng.client.gui.Icon;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.AppEngSlot;
 import appeng.client.gui.style.PaletteColor;
@@ -40,7 +39,7 @@ import org.lwjgl.glfw.GLFW;
 
 /** Server-backed, paged editor for one closed-loop pattern draft. */
 final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodingTermMenu>
-        extends AESubScreen<M, TianshuPatternEncodingTermScreen<M>> implements LdlibToolbarHost {
+        extends LdlibAeSubScreen<M, TianshuPatternEncodingTermScreen<M>> {
     private static final int SLOT_X = 13;
     private static final int ROW_SLOT_Y_OFFSET = 4;
     private static final int HIDDEN_SLOT = -10000;
@@ -55,7 +54,6 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     private static final int MEMBER_DOWN_X = 150;
     private static final int ROLE_X = 111;
     private static final int ROLE_WIDTH = 54;
-    private static final VanillaSpriteTexture ROLE_BACKGROUND = VanillaSpriteTexture.of("ae2:button_disabled");
     private static final int FOOTER_TEXT_WIDTH = 168;
     private static final int SETTINGS_FIELD_X = 96;
     private static final int SETTINGS_FIELD_WIDTH = 69;
@@ -63,28 +61,26 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     private static final int SETTINGS_STORED_ROW_Y =
             SETTINGS_EXECUTION_ROW_Y + TianshuPatternConfigLayout.ROW_HEIGHT;
 
-    private final BackgroundLayer background = TianshuPatternConfigLayout.createBackground();
-    private final LdlibRowScroller scrollbar;
-    private final List<LdlibAe2Button> pageButtons;
-    private final LdlibAe2TextField[] memberAmounts = new LdlibAe2TextField[TianshuPatternConfigLayout.VISIBLE_ROWS];
+    private final LdlibIntegerRows scrollbar;
+    private UIElement root;
+    private final TextField[] memberAmounts = new TextField[TianshuPatternConfigLayout.VISIBLE_ROWS];
     private final int[] memberRows = new int[TianshuPatternConfigLayout.VISIBLE_ROWS];
-    private final LdlibAe2Button[] memberUp = new LdlibAe2Button[TianshuPatternConfigLayout.VISIBLE_ROWS];
-    private final LdlibAe2Button[] memberDown = new LdlibAe2Button[TianshuPatternConfigLayout.VISIBLE_ROWS];
+    private final UIElement[] memberUp = new UIElement[TianshuPatternConfigLayout.VISIBLE_ROWS];
+    private final UIElement[] memberDown = new UIElement[TianshuPatternConfigLayout.VISIBLE_ROWS];
     private Page page = Page.MEMBERS;
-    private LdlibAe2TextField executionMultiplier;
-    private LdlibAe2TextField storedMultiplier;
-    private LdlibAe2Button previousCandidate;
-    private LdlibAe2Button nextCandidate;
-    private boolean syncingFields;
+    private TianshuClosedLoopControls.Multipliers multipliers;
+    private TextField executionMultiplier;
+    private TextField storedMultiplier;
+    private UIElement previousCandidate;
+    private UIElement nextCandidate;
+    private boolean syncingMemberAmounts;
     @Nullable private ClosedLoopResultPage.Kind requestedResultKind;
     private int requestedResultRevision = Integer.MIN_VALUE;
     private int requestedResultOffset = -1;
     private final SlotRow[] slotRows = new SlotRow[TianshuPatternConfigLayout.VISIBLE_ROWS];
-    private UIElement detailsRoot;
     private UIElement slotRowsRoot;
     private UIElement resultRowsRoot;
     private UIElement settingsRoot;
-    private ModularUI detailsUi;
     private Label draftStatus;
     private Label pageCount;
     private Label candidate;
@@ -95,138 +91,93 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         imageWidth = TianshuPatternConfigLayout.GUI_WIDTH;
         imageHeight = TianshuPatternConfigLayout.GUI_HEIGHT;
 
-        widgets.add("button_back", LdlibAe2Button.back(Component.translatable("gui.back"), this::closeEditor));
-        pageButtons = List.of(
-                LdlibAe2Button.addText(widgets, style, "page_members", pageLabel(Page.MEMBERS),
-                        () -> setPage(Page.MEMBERS)),
-                LdlibAe2Button.addText(widgets, style, "page_outputs", pageLabel(Page.OUTPUTS),
-                        () -> setPage(Page.OUTPUTS)),
-                LdlibAe2Button.addText(widgets, style, "page_inputs", pageLabel(Page.EXTERNAL_INPUTS),
-                        () -> setPage(Page.EXTERNAL_INPUTS)),
-                LdlibAe2Button.addText(widgets, style, "page_seeds", pageLabel(Page.SEEDS),
-                        () -> setPage(Page.SEEDS)),
-                LdlibAe2Button.addText(widgets, style, "page_settings", pageLabel(Page.SETTINGS),
-                        () -> setPage(Page.SETTINGS)));
-        scrollbar = LdlibRowScroller.add(widgets, "scrollbar");
-    }
-
-    private void releaseEditorLayers() {
-        var previous = detailsUi;
-        detailsUi = null;
-        try {
-            if (previous != null) {
-                previous.onRemoved();
-            }
-        } finally {
-            background.onRemoved();
-        }
+        scrollbar = new LdlibIntegerRows(TianshuPatternConfigLayout.SCROLLBAR_HEIGHT);
     }
 
     @Override
-    protected void onReturnToParent() {
-        try {
-            releaseEditorLayers();
-        } finally {
-            super.onReturnToParent();
-        }
-    }
-
-    @Override
-    public void removed() {
-        try {
-            releaseEditorLayers();
-        } finally {
-            super.removed();
-        }
+    protected void releaseMountedUi() {
+        if (mountedUi() != null) scrollbar.removeSelf();
+        super.releaseMountedUi();
     }
 
     @Override
     protected void init() {
-        for (var field : memberAmounts) {
-            if (field != null) field.dispose();
-        }
-        for (var buttons : List.of(memberUp, memberDown)) {
-            for (var button : buttons) {
-                if (button != null) button.dispose();
-            }
-        }
-        if (executionMultiplier != null) executionMultiplier.dispose();
-        if (storedMultiplier != null) storedMultiplier.dispose();
-        if (previousCandidate != null) previousCandidate.dispose();
-        if (nextCandidate != null) nextCandidate.dispose();
-        releaseEditorLayers();
+        releaseMountedUi();
         super.init();
+        root = new UIElement().setOverflowVisible(true);
+        root.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+            if (page != Page.SETTINGS) scrollbar.scrollRows(event, 1);
+        });
+        root.layout(l -> l.width(imageWidth).height(imageHeight));
+        var atlas = new LdlibStyleSprite(TianshuPatternConfigLayout.TEXTURE, 256, 256);
+        root.addChild(LdlibScreens.at(new UIElement().setAllowHitTest(false).style(s -> s.background(
+                atlas.slice(0, 0, imageWidth, imageHeight))), 0, 0, imageWidth, imageHeight));
+        for (int row = 0; row < TianshuPatternConfigLayout.VISIBLE_ROWS; row++) {
+            root.addChild(LdlibScreens.at(new UIElement().setAllowHitTest(false).style(s -> s.background(
+                    atlas.slice(9, 190, 158, 25))), 9, TianshuPatternConfigLayout.rowY(row), 158, 25));
+        }
         initDetails();
-        scrollbar.setHeight(TianshuPatternConfigLayout.SCROLLBAR_HEIGHT);
+        var bounds = new Rect2i(0, 0, imageWidth, imageHeight);
+        LdlibScreens.at(root, style, bounds, "button_back",
+                LdlibToolbarButton.tab(0, 0, Icon.BACK, this::closeEditor, Component.translatable("gui.back")), 0, 0);
+        String[] ids = {"page_members", "page_outputs", "page_inputs", "page_seeds", "page_settings"};
+        for (var value : Page.values()) {
+            TianshuClosedLoopControls.button(root, style, bounds, ids[value.ordinal()],
+                    () -> pageLabel(value).copy().withStyle(value == page ? ChatFormatting.GREEN : ChatFormatting.WHITE),
+                    () -> setPage(value));
+        }
+        root.addChild(LdlibScreens.at(scrollbar, 175, 30, scrollbar.thumbWidth(),
+                TianshuPatternConfigLayout.SCROLLBAR_HEIGHT));
         for (int row = 0; row < TianshuPatternConfigLayout.VISIBLE_ROWS; row++) {
             final int visibleRow = row;
-            int rowY = TianshuPatternConfigLayout.HEADER_HEIGHT
-                    + row * TianshuPatternConfigLayout.ROW_HEIGHT;
-            var amount = numberField(MEMBER_AMOUNT_X, rowY + MEMBER_AMOUNT_Y_OFFSET,
-                    MEMBER_AMOUNT_WIDTH);
-            amount.setMaxLength(19);
-            amount.setFilter(TianshuClosedLoopPatternConfigScreen::isPositiveLongDraft);
-            amount.setResponder(value -> submitMemberAmount(visibleRow, value));
-            memberAmounts[row] = amount;
-
-            memberUp[row] = addRenderableWidget(LdlibAe2Button.toolbar(
-                    Icon.ARROW_UP,
-                    Component.translatable("ae2lt.tianshu.closed_loop.move_up"),
-                    () -> moveMember(visibleRow, -1)));
-            memberUp[row].setMessage(Component.empty());
-            memberUp[row].setPosition(leftPos + MEMBER_UP_X, topPos + rowY + 4);
-            memberDown[row] = addRenderableWidget(LdlibAe2Button.toolbar(
-                    Icon.ARROW_DOWN,
-                    Component.translatable("ae2lt.tianshu.closed_loop.move_down"),
-                    () -> moveMember(visibleRow, 1)));
-            memberDown[row].setMessage(Component.empty());
-            memberDown[row].setPosition(leftPos + MEMBER_DOWN_X, topPos + rowY + 4);
-
+            int rowY = TianshuPatternConfigLayout.rowY(row);
+            memberAmounts[row] = TianshuClosedLoopControls.number(root, "memberAmount" + row,
+                    MEMBER_AMOUNT_X, rowY + MEMBER_AMOUNT_Y_OFFSET, MEMBER_AMOUNT_WIDTH, NUMBER_FIELD_HEIGHT,
+                    19, TianshuClosedLoopPatternConfigScreen::isPositiveLongDraft,
+                    value -> submitMemberAmount(visibleRow, value));
+            memberRows[row] = -1;
+            memberUp[row] = memberMove(visibleRow, -1, MEMBER_UP_X, rowY + 4, Icon.ARROW_UP, "move_up");
+            memberDown[row] = memberMove(visibleRow, 1, MEMBER_DOWN_X, rowY + 4, Icon.ARROW_DOWN, "move_down");
         }
-
-        executionMultiplier = numberBox(SETTINGS_FIELD_X, SETTINGS_EXECUTION_ROW_Y,
-                menu.closedLoopExecutionSeedMultiplier);
-        storedMultiplier = numberBox(SETTINGS_FIELD_X, SETTINGS_STORED_ROW_Y,
-                menu.closedLoopStoredTaskMultiplier);
-        executionMultiplier.setResponder(ignored -> submitMultipliers());
-        storedMultiplier.setResponder(ignored -> submitMultipliers());
-        executionMultiplier.setTooltipMessage(List.of(Component.translatable(
+        multipliers = new TianshuClosedLoopControls.Multipliers(menu, root,
+                "executionMultiplier", new Rect2i(SETTINGS_FIELD_X, SETTINGS_EXECUTION_ROW_Y,
+                        SETTINGS_FIELD_WIDTH, NUMBER_FIELD_HEIGHT),
+                "storedMultiplier", new Rect2i(SETTINGS_FIELD_X, SETTINGS_STORED_ROW_Y,
+                        SETTINGS_FIELD_WIDTH, NUMBER_FIELD_HEIGHT));
+        executionMultiplier = multipliers.execution;
+        storedMultiplier = multipliers.stored;
+        multipliers.sync();
+        LdlibScreens.tooltip(executionMultiplier, () -> List.of(Component.translatable(
                 "ae2lt.tianshu.terminal.closed_loop.execution_seed_multiplier.tooltip")));
-        storedMultiplier.setTooltipMessage(List.of(Component.translatable(
+        LdlibScreens.tooltip(storedMultiplier, () -> List.of(Component.translatable(
                 "ae2lt.tianshu.terminal.closed_loop.stored_task_multiplier.tooltip")));
-
-        previousCandidate = addRenderableWidget(LdlibAe2Button.toolbar(
-                Icon.ARROW_LEFT,
-                Component.translatable("ae2lt.tianshu.closed_loop.previous_candidate"),
-                () -> menu.selectClosedLoopCandidate(-1)));
-        previousCandidate.setMessage(Component.empty());
-        previousCandidate.setPosition(leftPos + 116, topPos + TianshuPatternConfigLayout.HEADER_HEIGHT + 4);
-        nextCandidate = addRenderableWidget(LdlibAe2Button.toolbar(
-                Icon.ARROW_RIGHT,
-                Component.translatable("ae2lt.tianshu.closed_loop.next_candidate"),
-                () -> menu.selectClosedLoopCandidate(1)));
-        nextCandidate.setMessage(Component.empty());
-        nextCandidate.setPosition(leftPos + 145, topPos + TianshuPatternConfigLayout.HEADER_HEIGHT + 4);
-
+        previousCandidate = candidateButton(116, Icon.ARROW_LEFT, -1, "previous_candidate");
+        nextCandidate = candidateButton(145, Icon.ARROW_RIGHT, 1, "next_candidate");
+        mountWidgetUi(root).setDrawTooltips(false);
         hideParentSlots();
         configurePage();
         scrollbar.setOnScrollChanged(this::refreshVisiblePage);
+        updateDetails();
     }
 
-    private LdlibAe2TextField numberBox(int x, int y, int value) {
-        var field = numberField(x, y, SETTINGS_FIELD_WIDTH);
-        field.setMaxLength(9);
-        field.setFilter(TianshuClosedLoopPatternConfigScreen::isPositiveIntDraft);
-        syncingFields = true;
-        field.setValue(Integer.toString(value));
-        syncingFields = false;
-        return field;
+    private UIElement memberMove(int row, int direction, int x, int y, Icon icon, String key) {
+        var button = LdlibToolbarButton.toolbar(x, y, () -> LdlibAe2Icons.texture(icon, !menu.getClosedLoopMemberSlots().get(memberRows[row]).getItem().isEmpty()
+                        && (direction < 0 ? memberRows[row] > 0
+                        : memberRows[row] + 1 < TianshuPatternEncodingTermMenu.CLOSED_LOOP_MEMBER_SLOTS)),
+                () -> moveMember(row, direction), () -> List.of(Component.translatable("ae2lt.tianshu.closed_loop." + key)));
+        button.setId(key + row);
+        root.addChild(button);
+        return button;
     }
 
-    private LdlibAe2TextField numberField(int x, int y, int width) {
-        var field = LdlibAe2TextField.create(width, NUMBER_FIELD_HEIGHT, style);
-        field.setPosition(leftPos + x, topPos + y);
-        return addRenderableWidget(field);
+    private UIElement candidateButton(int x, Icon icon, int direction, String key) {
+        var button = LdlibToolbarButton.toolbar(x, TianshuPatternConfigLayout.HEADER_HEIGHT + 4,
+                () -> LdlibAe2Icons.texture(icon, menu.closedLoopCandidateCount > 1),
+                () -> menu.selectClosedLoopCandidate(direction),
+                () -> List.of(Component.translatable("ae2lt.tianshu.closed_loop." + key)));
+        button.setId(key);
+        root.addChild(button);
+        return button;
     }
 
     private void setPage(Page newPage) {
@@ -249,11 +200,6 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         scrollbar.setRange(0,
                 Math.max(0, rows - TianshuPatternConfigLayout.VISIBLE_ROWS), 1);
         scrollbar.setVisible(page != Page.SETTINGS && rows > TianshuPatternConfigLayout.VISIBLE_ROWS);
-        for (int i = 0; i < pageButtons.size(); i++) {
-            var value = Page.values()[i];
-            pageButtons.get(i).setMessage(pageLabel(value).copy().withStyle(
-                    value == page ? ChatFormatting.GREEN : ChatFormatting.WHITE));
-        }
         refreshVisiblePage();
     }
 
@@ -261,6 +207,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     protected void updateBeforeRender() {
         super.updateBeforeRender();
         refreshVisiblePage();
+        updateDetails();
     }
 
     private void refreshVisiblePage() {
@@ -272,7 +219,8 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     @Override
     public void containerTick() {
         super.containerTick();
-        syncFields();
+        syncMemberAmounts();
+        multipliers.sync();
     }
 
     private void updateVisibleSlots() {
@@ -305,31 +253,32 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
             boolean memberPage = page == Page.MEMBERS
                     && memberIndex < TianshuPatternEncodingTermMenu.CLOSED_LOOP_MEMBER_SLOTS;
             var amount = memberAmounts[visible];
+            if (memberRows[visible] != memberIndex || !memberPage) amount.blur();
             memberRows[visible] = memberIndex;
             var memberSlot = memberPage ? menu.getClosedLoopMemberSlots().get(memberIndex) : null;
             boolean memberPresent = memberSlot != null && !memberSlot.getItem().isEmpty();
+            if (!memberPresent) amount.blur();
             amount.setVisible(memberPage);
-            amount.active = memberPresent;
-            amount.setEditable(memberPresent);
-            memberUp[visible].visible = memberPage;
-            memberDown[visible].visible = memberPage;
-            memberUp[visible].active = memberPresent && memberIndex > 0;
-            memberDown[visible].active = memberPresent
-                    && memberIndex + 1 < TianshuPatternEncodingTermMenu.CLOSED_LOOP_MEMBER_SLOTS;
+            amount.setActive(memberPresent);
+            memberUp[visible].setVisible(memberPage);
+            memberDown[visible].setVisible(memberPage);
+            memberUp[visible].setActive(memberPresent && memberIndex > 0);
+            memberDown[visible].setActive(memberPresent
+                    && memberIndex + 1 < TianshuPatternEncodingTermMenu.CLOSED_LOOP_MEMBER_SLOTS);
 
         }
         boolean settings = page == Page.SETTINGS;
-        executionMultiplier.setVisible(settings);
-        storedMultiplier.setVisible(settings);
-        previousCandidate.visible = settings;
-        nextCandidate.visible = settings;
-        previousCandidate.active = menu.closedLoopCandidateCount > 1;
-        nextCandidate.active = menu.closedLoopCandidateCount > 1;
-        syncFields();
+        multipliers.setVisible(settings);
+        previousCandidate.setVisible(settings);
+        nextCandidate.setVisible(settings);
+        previousCandidate.setActive(menu.closedLoopCandidateCount > 1);
+        nextCandidate.setActive(menu.closedLoopCandidateCount > 1);
+        syncMemberAmounts();
+        multipliers.sync();
     }
 
-    private void syncFields() {
-        syncingFields = true;
+    private void syncMemberAmounts() {
+        syncingMemberAmounts = true;
         try {
             if (page == Page.MEMBERS) {
                 for (int visible = 0; visible < memberAmounts.length; visible++) {
@@ -340,24 +289,16 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
                     boolean present = !menu.getClosedLoopMemberSlots().get(index).getItem().isEmpty();
                     String value = present
                             ? Long.toString(Math.max(1L, menu.closedLoopDraftSync.copies(index))) : "";
-                    if (!field.getValue().equals(value)) field.setValue(value);
+                    if (!field.getValue().equals(value)) field.setText(value, false);
                 }
             }
-            if (executionMultiplier != null && !executionMultiplier.isFocused()) {
-                String value = Integer.toString(menu.closedLoopExecutionSeedMultiplier);
-                if (!executionMultiplier.getValue().equals(value)) executionMultiplier.setValue(value);
-            }
-            if (storedMultiplier != null && !storedMultiplier.isFocused()) {
-                String value = Integer.toString(menu.closedLoopStoredTaskMultiplier);
-                if (!storedMultiplier.getValue().equals(value)) storedMultiplier.setValue(value);
-            }
         } finally {
-            syncingFields = false;
+            syncingMemberAmounts = false;
         }
     }
 
     private void submitMemberAmount(int visibleRow, String value) {
-        if (syncingFields || page != Page.MEMBERS || value.isEmpty()) return;
+        if (syncingMemberAmounts || page != Page.MEMBERS || value.isEmpty()) return;
         try {
             long parsed = Long.parseLong(value);
             if (parsed >= 1L) menu.setClosedLoopMemberCopies(memberRows[visibleRow], parsed);
@@ -369,20 +310,8 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         if (page == Page.MEMBERS) menu.moveClosedLoopMember(memberRows[visibleRow], direction);
     }
 
-    private void submitMultipliers() {
-        if (syncingFields || executionMultiplier == null || storedMultiplier == null
-                || executionMultiplier.getValue().isEmpty() || storedMultiplier.getValue().isEmpty()) return;
-        try {
-            int execution = Integer.parseInt(executionMultiplier.getValue());
-            int stored = Integer.parseInt(storedMultiplier.getValue());
-            if (execution >= 1 && stored >= 1) menu.setClosedLoopMultipliers(execution, stored);
-        } catch (NumberFormatException ignored) {
-        }
-    }
-
     private void initDetails() {
         int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-        detailsRoot = new UIElement();
         slotRowsRoot = addRowsGroup();
         resultRowsRoot = addRowsGroup();
         settingsRoot = addDetailsGroup();
@@ -391,29 +320,26 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
             slotRows[visible] = slotRow;
             slotRowsRoot.addChild(slotRow);
         }
-        draftStatus = addLabel(detailsRoot, Component.empty(), 0xFF666666, 8, 161, FOOTER_TEXT_WIDTH);
-        pageCount = addLabel(detailsRoot, Component.empty(), textColor, 8, 173, FOOTER_TEXT_WIDTH);
+        draftStatus = addLabel(root, Component.empty(), 0xFF666666, 8, 161, FOOTER_TEXT_WIDTH);
+        pageCount = addLabel(root, Component.empty(), textColor, 8, 173, FOOTER_TEXT_WIDTH);
         candidate = addLabel(settingsRoot, Component.empty(), textColor,
                 12, TianshuPatternConfigLayout.HEADER_HEIGHT + 8, FOOTER_TEXT_WIDTH);
         addLabel(settingsRoot, Component.translatable("ae2lt.tianshu.closed_loop.execution_multiplier"),
                 textColor, 12, SETTINGS_EXECUTION_ROW_Y + 2, FOOTER_TEXT_WIDTH);
         addLabel(settingsRoot, Component.translatable("ae2lt.tianshu.closed_loop.stored_multiplier"),
                 textColor, 12, SETTINGS_STORED_ROW_Y + 2, FOOTER_TEXT_WIDTH);
-        detailsUi = LdlibScreens.localLayer(detailsRoot, imageWidth, imageHeight);
-        // AE2 renders tooltips after restoring the screen-space pose.
-        detailsUi.setDrawTooltips(false);
         displayedResultPage = null;
     }
 
     private UIElement addDetailsGroup() {
         var group = new UIElement().setAllowHitTest(false);
-        detailsRoot.addChild(LdlibScreens.at(group, 0, 0, imageWidth, imageHeight));
+        root.addChild(LdlibScreens.at(group, 0, 0, imageWidth, imageHeight));
         return group;
     }
 
     private UIElement addRowsGroup() {
         var group = new UIElement().setAllowHitTest(false).layout(l -> l.flexDirection(FlexDirection.COLUMN));
-        detailsRoot.addChild(LdlibScreens.at(group, 0, TianshuPatternConfigLayout.HEADER_HEIGHT, imageWidth,
+        root.addChild(LdlibScreens.at(group, 0, TianshuPatternConfigLayout.HEADER_HEIGHT, imageWidth,
                 TianshuPatternConfigLayout.VISIBLE_ROWS * TianshuPatternConfigLayout.ROW_HEIGHT));
         return group;
     }
@@ -431,8 +357,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         return label;
     }
 
-    @Override
-    public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
+    private void updateDetails() {
         boolean settings = page == Page.SETTINGS;
         slotRowsRoot.setVisible(page == Page.MEMBERS || page == Page.OUTPUTS);
         resultRowsRoot.setVisible(page == Page.EXTERNAL_INPUTS || page == Page.SEEDS);
@@ -456,7 +381,6 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
             pageCount.setText(Component.translatable("ae2lt.tianshu.closed_loop.page_count",
                     rows == 0 ? 0 : scrollbar.getCurrentScroll() + 1, rows));
         }
-        detailsUi.getWidget().render(graphics, mouseX, mouseY, 0);
     }
 
     private void updateSlotRows(List<AppEngSlot> slots, boolean members) {
@@ -479,52 +403,18 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         private final Label memberName;
         private final Label outputName;
         private Component roleMessage = Component.empty();
-        private final Button role = new Button() {
-            @Override
-            public void drawBackgroundAdditional(GUIContext context) {
-                super.drawBackgroundAdditional(context);
-                float x = getPositionX();
-                float y = getPositionY();
-                var message = roleMessage;
-                context.postRendering(post -> renderRoleText(post, message, x, y));
-            }
-        };
+        private final Button role = new Button();
 
         private SlotRow(int textColor) {
             number = addLabel(this, Component.empty(), textColor, NAME_X, 8, 13);
             memberName = addLabel(this, Component.empty(), textColor, NAME_X + 13, 8, MEMBER_NAME_WIDTH);
             outputName = addLabel(this, Component.empty(), textColor, NAME_X, 8, OUTPUT_NAME_WIDTH);
             styleRow(this);
+            com.moakiee.ae2lt.client.ldlib.LdlibForm.styleButton(role, () -> roleMessage, () -> {});
             role.setActive(false);
             role.setAllowHitTest(false);
             role.setFocusable(false);
-            role.noText();
-            role.buttonStyle(s -> s.baseTexture(ROLE_BACKGROUND).hoverTexture(ROLE_BACKGROUND)
-                    .pressedTexture(ROLE_BACKGROUND));
             addChild(LdlibScreens.at(role, ROLE_X, 4, ROLE_WIDTH, 16));
-        }
-
-        private static void renderRoleText(GUIContext context, Component message, float x, float y) {
-            var graphics = context.graphics;
-            graphics.flush();
-            var pose = graphics.pose();
-            var origin = pose.last().pose().transformPosition(x, y, 0, new org.joml.Vector3f());
-            pose.pushPose();
-            try {
-                // Native button text clips in screen coordinates, without applying the current pose.
-                pose.last().pose().identity();
-                pose.translate(0, 0, origin.z());
-                int left = (int) origin.x();
-                int top = (int) origin.y();
-                AE2Button.renderButtonText(graphics, context.mc.font, message,
-                        left + 2, top, left + ROLE_WIDTH - 2, top + 16, -1, 0xFF413F54);
-            } finally {
-                try {
-                    graphics.flush();
-                } finally {
-                    pose.popPose();
-                }
-            }
         }
 
         private void update(Font font, int index, ItemStack stack, boolean members, @Nullable Component outputRole) {
@@ -608,16 +498,8 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     @Override
     public void drawBG(GuiGraphics graphics, int offsetX, int offsetY,
                        int mouseX, int mouseY, float partialTicks) {
-        background.render(graphics, offsetX, offsetY, mouseX, mouseY, partialTicks);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        if (deltaY != 0 && page != Page.SETTINGS) {
-            scrollbar.setCurrentScroll(scrollbar.getCurrentScroll() + (deltaY > 0 ? -1 : 1));
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
+        var ui = mountedUi();
+        if (ui != null) ui.getWidget().render(graphics, mouseX, mouseY, partialTicks);
     }
 
     @Override
@@ -626,7 +508,28 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
             closeEditor();
             return true;
         }
+        var ui = mountedUi();
+        if (ui != null && keyCode != GLFW.GLFW_KEY_TAB && hasFocusedNumber()) {
+            ui.getWidget().keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private boolean hasFocusedNumber() {
+        if (multipliers.hasFocusedNumber()) return true;
+        for (var field : memberAmounts) if (field.isVisible() && field.isFocused()) return true;
+        return false;
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double deltaX, double deltaY) {
+        var ui = mountedUi();
+        if (ui != null) {
+            ui.refreshHoveredElement((float) x, (float) y);
+            if (ui.getWidget().mouseScrolled(x, y, deltaX, deltaY)) return true;
+        }
+        return super.mouseScrolled(x, y, deltaX, deltaY);
     }
 
     @Override
@@ -642,6 +545,12 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
 
     @Override
     protected void renderTooltip(GuiGraphics graphics, int x, int y) {
+        var ui = mountedUi();
+        if (menu.getCarried().isEmpty() && ui != null && ui.getTooltipTexts() != null
+                && !ui.getTooltipTexts().isEmpty()) {
+            drawTooltip(graphics, x, y, ui.getTooltipTexts());
+            return;
+        }
         ClosedLoopResultPage.Kind kind = switch (page) {
             case EXTERNAL_INPUTS -> ClosedLoopResultPage.Kind.EXTERNAL_INPUTS;
             case SEEDS -> ClosedLoopResultPage.Kind.SEEDS;
@@ -715,15 +624,6 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         if (value.isEmpty()) return true;
         try {
             return Long.parseLong(value) >= 1L;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
-    }
-
-    private static boolean isPositiveIntDraft(String value) {
-        if (value.isEmpty()) return true;
-        try {
-            return Integer.parseInt(value) >= 1;
         } catch (NumberFormatException ignored) {
             return false;
         }

@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.integration.jei;
 
+import java.util.Arrays;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
@@ -12,12 +13,22 @@ import net.minecraft.world.item.TooltipFlag;
 
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 
+import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 
 public class LargeStackJeiItemRenderer implements IIngredientRenderer<ItemStack> {
     public static final LargeStackJeiItemRenderer INSTANCE = new LargeStackJeiItemRenderer();
 
     private LargeStackJeiItemRenderer() {
+    }
+
+    /** Adds counted candidates, their renderer and the exact-count tooltip to an existing JEI slot. */
+    public static void configureSlot(IRecipeSlotBuilder slot, int count, ItemStack... candidates) {
+        slot.setCustomRenderer(VanillaTypes.ITEM_STACK, INSTANCE)
+                .addItemStacks(Arrays.stream(candidates).map(stack -> stack.copyWithCount(count)).toList())
+                .addRichTooltipCallback((slotView, tooltip) ->
+                        LargeStackCountRenderer.appendCountTooltip(tooltip, count));
     }
 
     @Override

@@ -5,9 +5,9 @@ import appeng.api.parts.PartHelper;
 import appeng.api.util.AEColor;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.me.common.TerminalSettingsScreen;
-import appeng.client.gui.widgets.AETextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEParts;
 import appeng.menu.MenuOpener;
@@ -82,11 +82,29 @@ public final class TianshuUploadAliasClientProbe {
         }
     }
 
+    private static boolean worldRequested;
+
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         if (!Boolean.getBoolean("ae2lt.uploadAliasClientProbe") || done) return;
         var mc = Minecraft.getInstance();
         mc.options.pauseOnLostFocus = false;
+        if (Boolean.getBoolean("ae2lt.uploadAliasGenerateWorld") && !worldRequested
+                && mc.getOverlay() == null && (mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                    || mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen)) {
+            worldRequested = true;
+            var rules = new net.minecraft.world.level.GameRules();
+            rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, null);
+            mc.createWorldOpenFlows().createFreshLevel("UploadAliases-" + System.currentTimeMillis(),
+                    new net.minecraft.world.level.LevelSettings("Upload alias validation",
+                            net.minecraft.world.level.GameType.CREATIVE, false, net.minecraft.world.Difficulty.PEACEFUL,
+                            true, rules, net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                    new net.minecraft.world.level.levelgen.WorldOptions(0, false, false),
+                    access -> access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                            .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).createWorldDimensions(),
+                    mc.screen);
+            return;
+        }
         if (mc.player == null || mc.getSingleplayerServer() == null) {
             if (++startupTicks % 100 == 0) System.out.println("ALIAS_QA_WAITING screen=" + (mc.screen == null ? "null" : mc.screen.getClass().getName()));
             if (startupTicks > 1800) finish(false, "Timed out before entering isolated QA world");
@@ -190,13 +208,11 @@ public final class TianshuUploadAliasClientProbe {
                 });
                 case 9 -> {
                     var terminal = (TianshuPatternEncodingTermScreen<?>) mc.screen;
-                    var button = terminal.children().stream()
-                            .filter(c -> c instanceof LdlibAe2Button a && a.getTooltipMessage().stream()
-                                    .anyMatch(t -> t.getString().equals(net.minecraft.network.chat.Component.translatable("ae2lt.tianshu.upload.encode_management").getString())))
-                            .map(c -> (LdlibAe2Button)c).findFirst().orElseThrow();
-                    require(terminal.mouseClicked(button.getX() + 2, button.getY() + 2, 1),
+                    var button = terminal.terminalUi.getElementById("encodePattern");
+                    require(button != null, "encodePattern LDLib element missing");
+                    require(terminal.mouseClicked(button.getPositionX() + 2, button.getPositionY() + 2, 1),
                             "screen dispatches encode right click without re-encoding");
-                    terminal.mouseReleased(button.getX() + 2, button.getY() + 2, 1);
+                    terminal.mouseReleased(button.getPositionX() + 2, button.getPositionY() + 2, 1);
                 }
                 case 10 -> server(() -> {
                     var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
@@ -214,10 +230,11 @@ public final class TianshuUploadAliasClientProbe {
                 case 12 -> {
                     net.minecraft.client.Screenshot.grab(mc.gameDirectory, (wireless ? "wireless" : "wired") + "-alias-management.png", mc.getMainRenderTarget(), ignored -> {});
                     var list = (TianshuUploadAliasManagementScreen<?>) mc.screen;
+                    exerciseManagementScroll(list);
                     list.init(mc, 270, 190);
                     require((int) field(list, "listTop") + (int) field(list, "rows") * (int) field(list, "rowHeight") <= 170 - 105,
                             "narrow management list does not overlap footer");
-                    require(((Button) field(list, "exportAliases")).getY() + 20 <= 190, "narrow clipboard controls remain reachable");
+                    require(control(list, "exportAliases").getPositionY() + 20 <= 190, "narrow clipboard controls remain reachable");
                     list.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
                     list.onClose();
                     exerciseNormalViewerTransfer();
@@ -245,6 +262,13 @@ public final class TianshuUploadAliasClientProbe {
                 case 14 -> {
                     require(mc.screen instanceof TianshuUploadTargetScreen<?>, "saved-only mode retains picker without explicit alias");
                     var picker = (TianshuUploadTargetScreen<?>) mc.screen;
+                    net.minecraft.client.Screenshot.grab(mc.gameDirectory, (wireless ? "wireless" : "wired")
+                            + "-upload-target.png", mc.getMainRenderTarget(), ignored -> {});
+                    var source = control(picker, "field_search");
+                    var alias = control(picker, "field_alias");
+                    require(source.getPositionX() == picker.getGuiLeft() + 7 && source.getPositionY() == picker.getGuiTop() + 16
+                            && alias.getPositionX() == picker.getGuiLeft() + 90 && alias.getPositionY() == picker.getGuiTop() + 16,
+                            "upload target fields retain GUI-local coordinates");
                     require(!(boolean) field(picker, "awaitingUpload"), "machine guess alone does not auto upload in saved mode");
                     require(!picker.getMenu().getSlots(SlotSemantics.ENCODED_PATTERN).getFirst().getItem().isEmpty(), "saved-only mode retains physical pattern");
                     picker.onClose();
@@ -609,12 +633,10 @@ public final class TianshuUploadAliasClientProbe {
         encodingPickerOpenings = 0;
         watchingEncoding = true;
         staleSnapshotInjected = false;
-        var button = encodingScreen.children().stream()
-                .filter(c -> c instanceof LdlibAe2Button a && a.getTooltipMessage().stream()
-                        .anyMatch(t -> t.getString().equals(net.minecraft.network.chat.Component.translatable("ae2lt.tianshu.upload.encode_management").getString())))
-                .map(c -> (LdlibAe2Button) c).findFirst().orElseThrow();
-        require(encodingScreen.mouseClicked(button.getX() + 2, button.getY() + 2, 0), "normal encode click handled");
-        encodingScreen.mouseReleased(button.getX() + 2, button.getY() + 2, 0);
+        var button = encodingScreen.terminalUi.getElementById("encodePattern");
+        require(button != null, "encodePattern LDLib element missing");
+        require(encodingScreen.mouseClicked(button.getPositionX() + 2, button.getPositionY() + 2, 0), "normal encode click handled");
+        encodingScreen.mouseReleased(button.getPositionX() + 2, button.getPositionY() + 2, 0);
     }
 
     private static void assertSilentEncodingUpload() {
@@ -664,7 +686,7 @@ public final class TianshuUploadAliasClientProbe {
         switchScreen(nativeSettings, settings);
         pressLabel(settings, TianshuUploadAliasScreen.text("title").getString());
         var management = (TianshuUploadAliasManagementScreen<?>) mc.screen;
-        require(!((Button) field(management, "edit")).active, "settings entry does not select first record");
+        require(!control(management, "edit").isActive(), "settings entry does not select first record");
         TianshuRecipeTransferContext.publish(menu, FIRST, "", List.of());
         press(management, "add");
         editor = (TianshuUploadAliasEditScreen<?>) mc.screen;
@@ -674,18 +696,30 @@ public final class TianshuUploadAliasClientProbe {
         require(mc.screen == management, "untouched prefill cancels without confirmation");
         press(management, "add");
         editor = (TianshuUploadAliasEditScreen<?>) mc.screen;
-        input(editor, "source").setValue("bad=key");
-        input(editor, "alias").setValue("*");
-        require(!((Button) field(editor, "save")).active, "invalid source disables save");
-        input(editor, "source").setValue(FIRST);
-        require(((Button) field(editor, "save")).active, "valid draft enables save");
+        press(editor, "field_search");
+        var source = input(editor, "source");
+        require(source.isFocused(), "source focused through LDLib hit testing");
+        require(editor.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_TAB, 0, 0)
+                && input(editor, "alias").isFocused(), "Tab focuses alias from source");
+        require(editor.mouseClicked(source.getPositionX() + 3, source.getPositionY() + 3, 1)
+                && source.getValue().isEmpty(), "right click clears source without dispatching a left press");
+        input(editor, "source").setText("bad=key");
+        input(editor, "alias").setText("*");
+        require(!control(editor, "save").isActive(), "invalid source disables save");
+        input(editor, "source").setText(FIRST);
+        require(control(editor, "save").isActive(), "valid draft enables save");
         editor.onClose();
         require(mc.screen instanceof TianshuUploadAliasConfirmScreen<?>, "changed draft asks before discard");
         mc.screen.onClose();
         require(mc.screen == editor && input(editor, "alias").getValue().equals("*"), "cancel discard retains draft");
         // Exercise responsive layout against the actual initialized widgets, then restore native size.
         editor.init(mc, 270, 190);
-        require(((Button) field(editor, "save")).getY() + 20 <= 190, "save reachable in narrow layout");
+        var save = control(editor, "save");
+        var cancel = control(editor, "cancel");
+        require(save.getPositionY() == editor.getGuiTop() + ModularUI.of(editor).getHeight() - 26
+                        && cancel.getPositionY() == save.getPositionY()
+                        && save.getPositionY() + save.getSizeHeight() <= 190,
+                "save and cancel retain the original footer row in narrow layout");
         editor.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
     }
 
@@ -707,7 +741,7 @@ public final class TianshuUploadAliasClientProbe {
         AE2LTClientConfig.setUploadMatchMode(com.moakiee.ae2lt.config.TianshuUploadMatchMode.ANY_MATCH);
         var full = machineTarget(net.minecraft.world.item.Items.FURNACE, "Full furnace", 0);
         menu.receiveUploadTargets(List.of(full), 9000);
-        input(editor, "alias").setValue("");
+        input(editor, "alias").setText("");
         editor.containerTick();
         clickFirstAliasProvider();
         require(input(editor, "alias").getValue().equals("Full furnace"), "full provider custom name fills alias");
@@ -722,8 +756,8 @@ public final class TianshuUploadAliasClientProbe {
         var furnace = machineTarget(net.minecraft.world.item.Items.FURNACE,
                 net.minecraft.world.item.Items.FURNACE.getDescription().getString(), 9);
         menu.receiveUploadTargets(List.of(furnace), 9001);
-        input(editor, "source").setValue(FIRST);
-        input(editor, "alias").setValue("");
+        input(editor, "source").setText(FIRST);
+        input(editor, "alias").setText("");
         editor.containerTick();
         clickFirstAliasProvider();
         require(input(editor, "alias").getValue().equals("minecraft:furnace"), "default provider fills exact machine ID");
@@ -737,7 +771,7 @@ public final class TianshuUploadAliasClientProbe {
 
     private static void clickFirstAliasProvider() throws Exception {
         var source = input(editor, "source");
-        double x = source.getX() + 25, y = source.getY() + 22;
+        double x = source.getPositionX() + 25, y = source.getPositionY() + 22;
         require(editor.mouseClicked(x, y, 0), "provider left press handled");
         require(editor.mouseReleased(x, y, 0), "provider left release handled");
     }
@@ -817,22 +851,50 @@ public final class TianshuUploadAliasClientProbe {
         }
     }
 
+    private static void exerciseManagementScroll(TianshuUploadAliasManagementScreen<?> page) throws Exception {
+        var entries = page.getClass().getDeclaredField("all");
+        entries.setAccessible(true);
+        entries.set(page, java.util.stream.IntStream.range(0, 16)
+                .mapToObj(i -> new com.moakiee.ae2lt.config.UploadAliasRecords.Entry("probe:" + i, "Alias " + i, 1))
+                .toList());
+        invoke(page, "filter");
+        var scroll = (com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows) field(page, "scroll");
+        scroll.setCurrentScroll(0);
+        var track = control(page, "scrollbar");
+        double x = track.getPositionX() + 2;
+        double y = track.getPositionY() + 2;
+        require(page.mouseScrolled(x - 24, y, 0, -1) && scroll.getCurrentScroll() == 1,
+                "wheel advances the management list by one row");
+        scroll.setCurrentScroll(0);
+        require(page.mouseClicked(x, y, 0), "scroll thumb accepts the press");
+        page.mouseDragged(x, y + track.getSizeHeight(), 0, 0, track.getSizeHeight());
+        page.mouseReleased(x, y + track.getSizeHeight(), 0);
+        require(scroll.getCurrentScroll() == 16 - (int) field(page, "rows")
+                        && !scroll.isDragging(),
+                "dragging the thumb reaches the last row and releases capture");
+        invoke(page, "refresh");
+    }
+
     private static void exerciseRecords() throws Exception {
         var mc = Minecraft.getInstance();
         var list = (TianshuUploadAliasManagementScreen<?>) mc.screen;
         String shared = AE2LTClientConfig.findUploadAlias(FIRST);
         require(AE2LTClientConfig.setUploadAlias(SECOND, shared), "seed same alias on second source");
         invoke(list, "refresh");
-        ((AETextField) field(list, "search")).setValue(FIRST);
+        var search = input(list, "search");
+        press(list, "search");
+        for (char character : FIRST.toCharArray()) {
+            require(list.charTyped(character, 0), "search accepted typing");
+        }
         require(((List<?>) field(list, "filtered")).size() == 1, "search filters by source");
         // Returning through settings creates a fresh management screen with no selection.
         require(list.mouseClicked(list.getGuiLeft() + 12,
                 list.getGuiTop() + (int) field(list, "listTop") + 2, 0), "select filtered alias record");
-        ((AETextField) field(list, "search")).setValue("");
+        search.setText("");
         press(list, "edit");
         var edit = (TianshuUploadAliasEditScreen<?>) mc.screen;
-        input(edit, "source").setValue(SECOND);
-        input(edit, "alias").setValue("replacement");
+        input(edit, "source").setText(SECOND);
+        input(edit, "alias").setText("replacement");
         press(edit, "save");
         require(mc.screen instanceof TianshuUploadAliasConfirmScreen<?>,
                 "migration collision asks confirmation: screen=" + mc.screen.getClass().getSimpleName()
@@ -855,14 +917,14 @@ public final class TianshuUploadAliasClientProbe {
         TianshuRecipeTransferContext.publish(menu, FIRST, "", List.of("default"));
         var upload = new TianshuUploadTargetScreen<>(terminal, true);
         switchScreen(terminal, upload);
-        invoke(upload, "openAliasManagement");
+        press(upload, "aliasManagement");
         var management = mc.screen;
         require(AE2LTClientConfig.findUploadAlias(FIRST) == null, "upload source has no saved alias");
         press(management, "add");
         var draft = (TianshuUploadAliasEditScreen<?>) mc.screen;
         require(input(draft, "source").getValue().equals(FIRST), "upload management add prefills current source");
         require(input(draft, "alias").getValue().equals(input(upload, "aliasField").getValue()), "upload filter prefills alias draft");
-        input(draft, "alias").setValue("new alias");
+        input(draft, "alias").setText("new alias");
         press(draft, "save");
         require(mc.screen == management, "new source saves back to management");
         mc.screen.onClose();
@@ -882,7 +944,7 @@ public final class TianshuUploadAliasClientProbe {
         var previousRecords = List.copyOf(config().get());
         String previousSource = input(draft, "source").getValue();
         String previousAlias = input(draft, "alias").getValue();
-        input(draft, "alias").setValue("keep this alias");
+        input(draft, "alias").setText("keep this alias");
         var vanilla = mc.player.level().getRecipeManager()
                 .getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.SMELTING).getFirst();
         if (net.neoforged.fml.ModList.get().isLoaded("emi")) {
@@ -923,7 +985,7 @@ public final class TianshuUploadAliasClientProbe {
                 require(input(draft, "source").getValue().equals(backed ? "minecraft:smelting" : "ae2lt:multiblock_structure"),
                         "JEI prefers vanilla type and falls back to category");
                 require(mc.screen == draft, "JEI source click returns to editor");
-                input(draft, "source").setValue(previousSource);
+                input(draft, "source").setText(previousSource);
             }
             report.append("JEI source picker: PASS\n");
         }
@@ -931,8 +993,8 @@ public final class TianshuUploadAliasClientProbe {
         require(previousContext.equals(TianshuRecipeTransferContext.snapshotFor(menu)), "source selection preserves terminal recipe context");
         require(previousRecords.equals(config().get()), "source selection does not save configuration");
         require(menu.uploadState == 0, "source selection does not upload");
-        input(draft, "source").setValue(previousSource);
-        input(draft, "alias").setValue(previousAlias);
+        input(draft, "source").setText(previousSource);
+        input(draft, "alias").setText(previousAlias);
     }
 
     // Keep optional EMI bytecode out of the subscriber class when testing a JEI-only installation.
@@ -973,7 +1035,7 @@ public final class TianshuUploadAliasClientProbe {
                 require(mc.screen == draft, "EMI source click returns to editor");
                 require(input(draft, "source").getValue().equals(backed ? "minecraft:smelting" : "minecraft:crafting"),
                         "EMI prefers vanilla type and falls back to category");
-                input(draft, "source").setValue(previousSource);
+                input(draft, "source").setText(previousSource);
             }
         }
     }
@@ -996,12 +1058,29 @@ public final class TianshuUploadAliasClientProbe {
         return field.get(target);
     }
 
-    private static LdlibAe2TextField input(Object screen, String name) throws Exception { return (LdlibAe2TextField) field(screen, name); }
-    private static void press(Object screen, String name) throws Exception {
-        var button = (Button) field(screen, name);
-        require(button.active && button.visible, "button accessible: " + name);
-        button.onPress();
+    private static TextField input(Object screen, String name) throws Exception {
+        return (TextField) field(screen, name);
     }
+
+    private static UIElement control(net.minecraft.client.gui.screens.Screen screen, String id) {
+        return ModularUI.of(screen).ui.selectId(id).findFirst().orElseThrow();
+    }
+
+    private static void press(Object screen, String name) throws Exception {
+        if (screen instanceof TianshuUploadPage<?> page) {
+            var element = control(page, name);
+            require(element.isActive() && element.isVisible(), "control accessible: " + name);
+            double x = element.getPositionX() + element.getSizeWidth() / 2;
+            double y = element.getPositionY() + element.getSizeHeight() / 2;
+            require(page.mouseClicked(x, y, 0), "control accepted click: " + name);
+            if (Minecraft.getInstance().screen == page) page.mouseReleased(x, y, 0);
+        } else {
+            var button = (Button) field(screen, name);
+            require(button.active && button.visible, "button accessible: " + name);
+            button.onPress();
+        }
+    }
+
     private static void pressLabel(net.minecraft.client.gui.screens.Screen screen, String label) {
         screen.children().stream().filter(c -> c instanceof Button b && b.getMessage().getString().equals(label))
                 .map(c -> (Button) c).findFirst().orElseThrow().onPress();

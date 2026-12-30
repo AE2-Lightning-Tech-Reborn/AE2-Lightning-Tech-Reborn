@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -28,8 +29,8 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 /**
  * Recipe-viewer context carrying recipe/category identity into the provider picker, retained
  * across menu reopenings while the same terminal draft is still present.
- * This class does not start encoding itself; the optional Alt shortcut starts it only after the
- * viewer confirms a successful transfer, while this remains a reusable metadata bridge.
+ * The shared transfer completion hook starts the optional Alt shortcut only after the viewer
+ * confirms success; metadata publication itself never starts encoding.
  *
  * <p>The JEI/EMI capture behavior is adapted from ExtendedAE Plus [ClientPlus], revision
  * 07f8373c590c0c6d845f794e7c25090e5ef5703e (GNU LGPL 3.0). Unlike ClientPlus, this bridge does
@@ -52,39 +53,16 @@ public final class TianshuRecipeTransferContext {
     private TianshuRecipeTransferContext() {
     }
 
-    /** Captures the stable recipe type and exact recipe ID available to recipe viewers. */
-    public static void captureVanillaRecipe(
-            TianshuPatternEncodingTermMenu menu, Object recipeBase) {
-        captureVanillaRecipe(menu, recipeBase, List.of());
-    }
-
     /**
-     * Captures the stable vanilla recipe identity while retaining viewer-specific aliases.
-     * The vanilla recipe type remains authoritative whenever a real recipe is available.
+     * Starts a processing transfer with the real recipe identity when available, retaining viewer
+     * category, recipe ID, aliases and machine IDs as fallbacks for display-only recipes.
      */
-    public static void captureVanillaRecipe(
-            TianshuPatternEncodingTermMenu menu,
-            Object recipeBase,
-            Iterable<String> additionalAliases) {
-        captureVanillaRecipe(menu, recipeBase, "", additionalAliases);
-    }
-
-    /**
-     * Captures a registered Minecraft recipe type, falling back to the viewer category only for
-     * display models that are not backed by {@link Recipe}.
-     */
-    public static void captureVanillaRecipe(
-            TianshuPatternEncodingTermMenu menu,
-            Object recipeBase,
-            String fallbackSourceKey,
-            Iterable<String> additionalAliases) {
-        captureVanillaRecipe(menu, recipeBase, fallbackSourceKey, additionalAliases, List.of());
-    }
-
     public static void captureVanillaRecipe(TianshuPatternEncodingTermMenu menu, Object recipeBase,
-            String fallbackSourceKey, Iterable<String> additionalAliases, List<String> machineIds) {
+            String fallbackSourceKey, String fallbackRecipeId,
+            Iterable<String> additionalAliases, List<String> machineIds) {
+        menu.resetProcessingEncoding();
         String sourceKey = sourceKeyFor(recipeBase, fallbackSourceKey);
-        String recipeId = "";
+        String recipeId = fallbackRecipeId;
         var defaultAliases = new ArrayList<String>();
         if (recipeBase instanceof RecipeHolder<?> holder) {
             recipeId = holder.id().toString();
@@ -96,6 +74,15 @@ public final class TianshuRecipeTransferContext {
             additionalAliases.forEach(value -> addDefaultAlias(defaultAliases, value));
         }
         publish(menu, sourceKey, recipeId, defaultAliases, machineIds);
+    }
+
+    /** Returns whether a successful transfer started Alt encoding, so the viewer can retain its screen. */
+    public static boolean completeTransfer(TianshuPatternEncodingTermMenu menu,
+            boolean successful, boolean handleAltShortcut) {
+        if (!successful || !handleAltShortcut || !Screen.hasAltDown()
+                || menu.tianshuMode == TianshuEncodingMode.CLOSED_LOOP) return false;
+        menu.encodeAndUploadDirectly();
+        return true;
     }
 
     /** Resolves source identity without changing the terminal's transferred recipe context. */

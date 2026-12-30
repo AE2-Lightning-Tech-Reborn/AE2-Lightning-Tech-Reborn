@@ -6,6 +6,7 @@ import appeng.menu.locator.MenuLocators;
 import appeng.util.InteractionUtil;
 import appeng.util.Platform;
 import com.moakiee.ae2lt.blockentity.PigmeePatternProviderBlockEntity;
+import com.moakiee.ae2lt.ui.MachineUiBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -20,7 +21,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class PigmeePatternProviderBlock extends AEBaseEntityBlock<PigmeePatternProviderBlockEntity> {
+public final class PigmeePatternProviderBlock extends AEBaseEntityBlock<PigmeePatternProviderBlockEntity>
+        implements MachineUiBlock {
     public static final EnumProperty<PushDirection> PUSH_DIRECTION =
             EnumProperty.create("push_direction", PushDirection.class);
 

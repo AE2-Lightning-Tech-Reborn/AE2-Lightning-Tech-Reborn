@@ -1,9 +1,9 @@
 package com.moakiee.ae2lt.debug;
 
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
 import com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity;
-import com.moakiee.ae2lt.client.tianshu.TianshuPatternStorageScreen;
-import com.moakiee.ae2lt.menu.TianshuPatternStorageMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.ui.machine.TianshuPatternStorageUi;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -96,8 +96,8 @@ public final class TianshuPatternStorageClientProbe {
         }
     }
 
-    private static TianshuPatternStorageScreen screen() {
-        if (Minecraft.getInstance().screen instanceof TianshuPatternStorageScreen screen) return screen;
+    private static ModularUIContainerScreen screen() {
+        if (Minecraft.getInstance().screen instanceof ModularUIContainerScreen screen) return screen;
         throw new AssertionError("warehouse screen did not open: " + Minecraft.getInstance().screen);
     }
 
@@ -105,7 +105,7 @@ public final class TianshuPatternStorageClientProbe {
         var screen = screen();
         var slot = screen.getMenu().getSlot(index);
         double x = (screen.width - 176) / 2 + slot.x + 8;
-        double y = (screen.height - (TianshuPatternStorageMenu.ROWS * 18 + 114)) / 2 + slot.y + 8;
+        double y = (screen.height - (TianshuPatternStorageUi.ROWS * 18 + 114)) / 2 + slot.y + 8;
         check(screen.mouseClicked(x, y, 0), "screen rejected click");
         screen.mouseReleased(x, y, 0);
     }

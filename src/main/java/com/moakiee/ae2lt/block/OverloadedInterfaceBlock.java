@@ -21,7 +21,8 @@ import appeng.core.definitions.AEBlocks;
 import appeng.menu.locator.MenuLocators;
 import appeng.util.InteractionUtil;
 
-public class OverloadedInterfaceBlock extends AEBaseEntityBlock<OverloadedInterfaceBlockEntity> {
+public class OverloadedInterfaceBlock extends AEBaseEntityBlock<OverloadedInterfaceBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
 
     public OverloadedInterfaceBlock() {
         super(metalProps().forceSolidOn());

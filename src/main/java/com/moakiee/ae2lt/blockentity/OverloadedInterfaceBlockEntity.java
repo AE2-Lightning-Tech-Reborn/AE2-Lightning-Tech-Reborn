@@ -36,7 +36,6 @@ import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
 import com.moakiee.ae2lt.logic.energy.PowerCostUtil;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyAPI;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyDistributor;
-import com.moakiee.ae2lt.menu.OverloadedInterfaceMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 
 import net.minecraft.core.BlockPos;
@@ -49,6 +48,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -84,12 +84,12 @@ import appeng.helpers.InterfaceLogic;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 import appeng.parts.automation.StackWorldBehaviors;
 
 public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
-        implements FrequencyBindingHost {
+        implements FrequencyBindingHost,
+        com.moakiee.ae2lt.ui.MachineUiHost {
 
     public static final int SLOT_COUNT = 36;
     public static final int MAX_WIRELESS_CONNECTIONS = 1024;
@@ -924,13 +924,24 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         if (level instanceof ServerLevel) {
             clearInvalidConnections();
         }
-        MenuOpener.open(OverloadedInterfaceMenu.TYPE, player, locator);
+        com.moakiee.ae2lt.ui.NativeUi.open(player, this);
     }
 
     @Override
     public void returnToMainMenu(net.minecraft.world.entity.player.Player player,
                                   appeng.menu.ISubMenu subMenu) {
-        MenuOpener.returnTo(OverloadedInterfaceMenu.TYPE, player, subMenu.getLocator());
+        if (subMenu.getLocator() instanceof com.moakiee.ae2lt.logic.management.RemoteDeviceLocator remote) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                new com.moakiee.ae2lt.ui.RemoteMachineUi(remote).open(serverPlayer);
+            }
+        } else {
+            com.moakiee.ae2lt.ui.NativeUi.open(player, this);
+        }
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(net.minecraft.world.entity.player.Player player) {
+        return com.moakiee.ae2lt.ui.machine.OverloadedInterfaceUi.create(this, player);
     }
 
     @Override
@@ -1056,6 +1067,21 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         if ((old == ImportMode.EJECT) != (m == ImportMode.EJECT)) refreshEjectRegistrations();
         wakeWirelessIo();
         saveChanges(); markForUpdate();
+    }
+
+    /** Flips a slot's unlimited flag; turning it on leaves a single-item config so the slot keeps its filter. */
+    public void toggleSlotUnlimited(int slot) {
+        // Client-supplied index; getConfig().getKey would AIOOBE on a bad packet
+        if (slot < 0 || slot >= SLOT_COUNT) return;
+        boolean nowUnlimited = !isSlotUnlimited(slot);
+        setSlotUnlimited(slot, nowUnlimited);
+        if (nowUnlimited) {
+            var logic = (OverloadedInterfaceLogic) getInterfaceLogic();
+            var key = logic.getConfig().getKey(slot);
+            if (key != null) {
+                logic.setConfigStackSuppressed(slot, new appeng.api.stacks.GenericStack(key, 1));
+            }
+        }
     }
 
     public boolean isSlotUnlimited(int slot) {

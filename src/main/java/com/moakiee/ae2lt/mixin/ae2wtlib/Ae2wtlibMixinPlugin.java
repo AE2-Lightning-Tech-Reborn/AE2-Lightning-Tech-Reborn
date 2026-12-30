@@ -33,8 +33,7 @@ public final class Ae2wtlibMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".WTMenuHostQuantumBridgeMixin")
-                || mixinClassName.endsWith(".WirelessUpgradesScrollbarMixin")) {
+        if (mixinClassName.endsWith(".WTMenuHostQuantumBridgeMixin")) {
             return ae2wtlibApiPresent;
         }
         return ae2wtlibPresent;

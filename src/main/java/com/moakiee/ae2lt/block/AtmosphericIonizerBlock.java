@@ -36,7 +36,8 @@ import appeng.menu.locator.MenuLocators;
 
 import com.moakiee.ae2lt.blockentity.AtmosphericIonizerBlockEntity;
 
-public class AtmosphericIonizerBlock extends AEBaseEntityBlock<AtmosphericIonizerBlockEntity> {
+public class AtmosphericIonizerBlock extends AEBaseEntityBlock<AtmosphericIonizerBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
 

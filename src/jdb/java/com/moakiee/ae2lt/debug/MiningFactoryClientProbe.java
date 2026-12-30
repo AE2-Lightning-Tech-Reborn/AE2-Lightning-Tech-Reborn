@@ -1,19 +1,17 @@
 package com.moakiee.ae2lt.debug;
 
-import appeng.menu.MenuOpener;
-import appeng.menu.SlotSemantics;
-import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.blockentity.MiningFactoryBlockEntity;
-import com.moakiee.ae2lt.client.machine.MiningFactoryScreen;
-import com.moakiee.ae2lt.menu.MiningFactoryMenu;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ProgressBar;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.machine.miningfactory.MiningFactoryInventory;
-import com.moakiee.ae2lt.client.machine.MachineOutputConfigScreen;
-import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
-import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryOutputConfigScreen;
-import com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu;
-import com.moakiee.ae2lt.blockentity.OverloadProcessingFactoryBlockEntity;
 import appeng.api.orientation.RelativeSide;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import java.nio.file.Files;
@@ -42,6 +40,10 @@ public final class MiningFactoryClientProbe {
     private static boolean finished;
     private static boolean progressCaptured;
     private static volatile Throwable serverFailure;
+    private static volatile FactoryState factoryState;
+
+    private record FactoryState(int energy, int parallel, long lightning, MiningFactoryBlockEntity.Status status,
+            boolean exporting, java.util.Set<RelativeSide> sides) {}
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
@@ -49,15 +51,24 @@ public final class MiningFactoryClientProbe {
         var mc = Minecraft.getInstance();
         mc.options.pauseOnLostFocus = false;
         if (mc.player == null || mc.getSingleplayerServer() == null) return;
-        if (!progressCaptured && mc.screen instanceof MiningFactoryScreen screen
-                && screen.getMenu().progressTicks > 0) {
-            require(screen.getMenu().getProgress() > 0 && screen.getMenu().getProgress() < 1,
-                    "Five-tick progress synchronization failed");
+        if (phase == 3 && !progressCaptured && mc.screen instanceof ModularUIContainerScreen screen
+                && screen.getMenu().getModularUI().getAllElements().stream()
+                        .filter(ProgressBar.class::isInstance).map(ProgressBar.class::cast)
+                        .anyMatch(bar -> bar.getSizeWidth() == 51 && bar.getSizeHeight() == 10
+                                && bar.getValue().intValue() > 0 && bar.getValue().intValue() < 51)) {
             capture("mining-factory-progress.png");
             progressCaptured = true;
         }
-        if (++ticks % 40 != 0) return;
-        if (ticks == 40) mc.getWindow().setTitle("AE2LT 自动回归测试（脚本会修改库存，请勿人工操作）");
+        ticks++;
+        if (phase >= 3 && phase <= 10 && ticks % 40 == 20) {
+            server(() -> {
+                var host = (MiningFactoryBlockEntity) mc.getSingleplayerServer().overworld().getBlockEntity(POS);
+                factoryState = new FactoryState(host.getEnergyStorage().getEnergyStored(),
+                        host.getInstalledParallelCapacity(), host.getAvailableLightning(), host.getStatus(),
+                        host.isAutoExportEnabled(), host.getAllowedOutputs());
+            });
+        }
+        if (ticks % 40 != 0) return;
         try {
             if (serverFailure != null) throw new AssertionError("Server fixture failed", serverFailure);
             switch (phase) {
@@ -101,8 +112,9 @@ public final class MiningFactoryClientProbe {
                     capture("mining-factory-block.png");
                     server(() -> {
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
-                        var host = (MiningFactoryBlockEntity) player.serverLevel().getBlockEntity(POS);
-                        MenuOpener.open(MiningFactoryMenu.TYPE, player, MenuLocators.forBlockEntity(host));
+                        var level = player.serverLevel();
+                        level.getBlockState(POS).useWithoutItem(level, player,
+                                new BlockHitResult(Vec3.atCenterOf(POS), Direction.SOUTH, POS, false));
                     });
                 }
                 case 2 -> {
@@ -112,22 +124,25 @@ public final class MiningFactoryClientProbe {
                     require(sprite.contents().name().equals(com.moakiee.ae2lt.menu.Ae2ltSlotBackgrounds.MINING_BLOCK),
                             "Block slot background is missing from the atlas");
                     capture("mining-factory-empty.png");
-                    for (int i : new int[] {2, 0, 1}) {
-                        var slot = menu.getSlots(SlotSemantics.PLAYER_HOTBAR).get(i);
-                        mc.gameMode.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, mc.player);
+                    assertSlotPositions(mc);
+                    for (int i : new int[] {2, 0}) {
+                        mc.gameMode.handleInventoryMouseClick(menu.containerId, MiningFactoryInventory.SIZE + 27 + i,
+                                0, ClickType.QUICK_MOVE, mc.player);
                     }
+                    clickSlot(mc, MiningFactoryInventory.SIZE + 28);
+                    clickSlot(mc, MiningFactoryInventory.INPUT);
                 }
                 case 3 -> {
                     var menu = menu();
                     require(progressCaptured, "No in-flight processing progress reached the client");
-                    require(menu.lightning == 999, "Batch lightning balance failed to synchronize");
+                    require(factoryState.lightning() == 999, "Batch lightning balance failed to synchronize");
                     require(menu.slots.get(0).getItem().isEmpty(), "Input shift-click/processing failed");
                     require(menu.slots.get(1).getItem().is(Items.DIAMOND_PICKAXE)
                             && menu.slots.get(1).getItem().getDamageValue() == 64, "Tool shift-click/durability sync failed");
                     require(menu.slots.get(2).getItem().is(Items.RAW_IRON)
                             && menu.slots.get(2).getItem().getCount() == 64, "Output synchronization failed");
-                    require(menu.energy == 0, "FE synchronization failed");
-                    require(menu.parallelCapacity == 2048 && menu.slots.get(MiningFactoryInventory.MATRIX).getItem().getCount() == 8,
+                    require(factoryState.energy() == 0, "FE synchronization failed");
+                    require(factoryState.parallel() == 2048 && menu.slots.get(MiningFactoryInventory.MATRIX).getItem().getCount() == 8,
                             "Matrix shift-click or parallel capacity sync failed");
                     capture("mining-factory-completed.png");
                     mc.gameMode.handleInventoryMouseClick(menu.containerId, 2, 0, ClickType.QUICK_MOVE, mc.player);
@@ -137,11 +152,11 @@ public final class MiningFactoryClientProbe {
                     });
                 }
                 case 4 -> {
-                    require(((com.moakiee.ae2lt.menu.LargeStackAppEngSlot) menu().slots.get(0)).getDisplayedAmount() == 4096, "Large input count synchronization failed");
+                    require(menu().getSlot(0).getItem().getCount() == 4096, "Large input count synchronization failed");
                     require(menu().slots.get(2).getItem().isEmpty(), "Output shift-click failed");
                     require(mc.player.getInventory().countItem(Items.RAW_IRON) == 64, "Output transfer lost or duplicated items");
                     require(mc.player.getInventory().countItem(Items.IRON_ORE) == 0, "Input leaked to the player");
-                    require(menu().status == MiningFactoryBlockEntity.Status.ENERGY.ordinal(), "Machine status synchronization failed");
+                    require(factoryState.status() == MiningFactoryBlockEntity.Status.ENERGY, "Machine status synchronization failed");
                     capture("mining-factory-large-stack.png");
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
@@ -153,26 +168,21 @@ public final class MiningFactoryClientProbe {
                     });
                 }
                 case 5 -> {
-                    require(!menu().isAutoExportEnabled() && menu().slots.get(2).getItem().getCount() == 64,
+                    require(!factoryState.exporting() && menu().slots.get(2).getItem().getCount() == 64,
                             "Auto export must initially be disabled");
-                    menu().clientToggleAutoExport();
+                    clickToolbar(mc, 76);
                 }
                 case 6 -> {
-                    require(menu().isAutoExportEnabled() && menu().slots.get(2).getItem().getCount() == 64,
+                    require(factoryState.exporting() && menu().slots.get(2).getItem().getCount() == 64,
                             "Enabling export without selected sides must retain output");
-                    var parent = (MiningFactoryScreen) mc.screen;
-                    parent.switchToScreen(parent.createOutputConfigScreen());
+                    clickToolbar(mc, 98);
                 }
-                case 7 -> {
-                    require(mc.screen instanceof MachineOutputConfigScreen, "Shared output configuration screen failed to open");
-                    ((MiningFactoryMenu) mc.player.containerMenu).clientToggleOutputSide(RelativeSide.FRONT);
-                }
+                case 7 -> clickOutputPage(mc, 42, 46);
                 case 8 -> {
-                    var menu = (MiningFactoryMenu) mc.player.containerMenu;
-                    require(menu.isOutputSideEnabled(RelativeSide.FRONT) && menu.slots.get(2).getItem().isEmpty(),
-                            "Side selection packet did not export items");
+                    require(factoryState.sides().contains(RelativeSide.FRONT) && menu().getSlot(2).getItem().isEmpty(),
+                            "Side selection did not export items");
                     capture("mining-factory-output-config.png");
-                    ((MachineOutputConfigScreen<?, ?>) mc.screen).onClose();
+                    clickOutputPage(mc, 78, 76);
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
                         var target = (ChestBlockEntity) level.getBlockEntity(POS.south());
@@ -184,45 +194,17 @@ public final class MiningFactoryClientProbe {
                     });
                 }
                 case 9 -> {
-                    require(menu().isAutoExportEnabled() && menu().isOutputSideEnabled(RelativeSide.FRONT),
-                            "Returning to the factory lost output settings");
-                    capture("mining-factory-auto-export.png");
-                    menu().clientClearOutputSides();
+                    require(factoryState.exporting() && factoryState.sides().isEmpty(), "Clear output sides failed");
+                    require(mc.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0),
+                            "Escape did not return from the output page");
                 }
                 case 10 -> {
-                    require(menu().outputSideMask == 0, "Clear output sides packet failed");
-                    server(() -> mc.getSingleplayerServer().overworld().setBlockAndUpdate(POS.east(3),
-                            ModBlocks.OVERLOAD_PROCESSING_FACTORY.get().defaultBlockState()));
+                    assertSlotPositions(mc);
+                    capture("mining-factory-auto-export.png");
+                    report("PASS: native mining slots, processing progress, large stacks, and export to chest.");
+                    finished = true;
+                    mc.stop();
                 }
-                case 11 -> {
-                    if (!(mc.level.getBlockEntity(POS.east(3)) instanceof OverloadProcessingFactoryBlockEntity)) {
-                        require(ticks < 1200, "Overload factory client chunk missing");
-                        return;
-                    }
-                    server(() -> {
-                        var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
-                        var host = (OverloadProcessingFactoryBlockEntity) player.serverLevel().getBlockEntity(POS.east(3));
-                        MenuOpener.open(OverloadProcessingFactoryMenu.TYPE, player, MenuLocators.forBlockEntity(host));
-                    });
-                }
-                case 12 -> {
-                    require(mc.screen instanceof OverloadProcessingFactoryScreen, "Original overload factory screen failed");
-                    var parent = (OverloadProcessingFactoryScreen) mc.screen;
-                    parent.switchToScreen(new OverloadProcessingFactoryOutputConfigScreen(parent));
-                }
-                case 13 -> {
-                    require(mc.screen instanceof OverloadProcessingFactoryOutputConfigScreen,
-                            "Original factory shared output screen failed: " + mc.screen);
-                    ((OverloadProcessingFactoryMenu) mc.player.containerMenu).clientToggleOutputSide(RelativeSide.TOP);
-                }
-                case 14 -> {
-                    require(((OverloadProcessingFactoryMenu) mc.player.containerMenu).isOutputSideEnabled(RelativeSide.TOP),
-                            "Original factory output-side packet regressed");
-                    capture("overload-factory-shared-output-config.png");
-                    ((OverloadProcessingFactoryOutputConfigScreen) mc.screen).onClose();
-                    report("PASS: five-tick progress sync and compact factory UI; matrix shift-click and parallel sync; tool/input/output transfers; 4096-count sync; auto-export toggle, side selection, clear, actual chest insertion and return to parent; original Overload Processing Factory shared output screen and packets verified.");
-                }
-                case 15 -> { finished = true; mc.stop(); }
                 default -> throw new AssertionError("Unexpected phase");
             }
             phase++;
@@ -234,10 +216,61 @@ public final class MiningFactoryClientProbe {
             mc.stop();
         }
     }
-    private static MiningFactoryMenu menu() {
+    private static ModularUIContainerMenu menu() {
         var screen = Minecraft.getInstance().screen;
-        require(screen instanceof MiningFactoryScreen, "Expected mining factory screen, got " + screen);
-        return ((MiningFactoryScreen) screen).getMenu();
+        require(screen instanceof ModularUIContainerScreen, "Expected native mining factory screen, got " + screen);
+        return ((ModularUIContainerScreen) screen).getMenu();
+    }
+
+    private static java.util.List<ItemSlot> itemSlots() {
+        return menu().getModularUI().getAllElements().stream()
+                .filter(ItemSlot.class::isInstance).map(ItemSlot.class::cast).toList();
+    }
+
+    private static void assertSlotPositions(Minecraft mc) {
+        int left = (mc.getWindow().getGuiScaledWidth() - 176) / 2;
+        int top = (mc.getWindow().getGuiScaledHeight() - 183) / 2;
+        require(itemSlots().size() == 48 && menu().slots.size() == 48, "Expected 48 mining factory slots");
+        assertPosition(0, left + 26, top + 23);
+        assertPosition(1, left + 26, top + 59);
+        for (int i = 0; i < 9; i++) assertPosition(i + 2, left + 98 + i % 3 * 18, top + 23 + i / 3 * 18);
+        assertPosition(11, left + 62, top + 59);
+        for (int i = 0; i < 36; i++) {
+            assertPosition(i + 12, left + 8 + i % 9 * 18, top + (i < 27 ? 99 + i / 9 * 18 : 157));
+        }
+    }
+
+    private static ItemSlot itemSlot(int index) {
+        return itemSlots().stream().filter(element -> element.getSlot().index == index).findFirst().orElseThrow();
+    }
+
+    private static void assertPosition(int index, int x, int y) {
+        var slot = itemSlot(index);
+        require(slot.getPositionX() == x && slot.getPositionY() == y
+                && slot.getSizeWidth() == 16 && slot.getSizeHeight() == 16,
+                "Wrong layout for slot " + index + " at " + slot.getPositionX() + "," + slot.getPositionY());
+    }
+
+    private static void clickSlot(Minecraft mc, int index) {
+        var slot = itemSlot(index);
+        click(mc, slot.getPositionX() + 8, slot.getPositionY() + 8);
+    }
+
+    private static void clickToolbar(Minecraft mc, int y) {
+        click(mc, (mc.getWindow().getGuiScaledWidth() - 176) / 2 - 8,
+                (mc.getWindow().getGuiScaledHeight() - 183) / 2 + y);
+    }
+
+    private static void clickOutputPage(Minecraft mc, int x, int y) {
+        click(mc, (mc.getWindow().getGuiScaledWidth() - 93) / 2 + x,
+                (mc.getWindow().getGuiScaledHeight() - 92) / 2 + y);
+    }
+
+    private static void click(Minecraft mc, double x, double y) {
+        mc.screen.mouseMoved(x, y);
+        ModularUI.of(mc.screen).refreshHoveredElement((float) x, (float) y);
+        require(mc.screen.mouseClicked(x, y, 0), "Click was not handled at " + x + "," + y);
+        mc.screen.mouseReleased(x, y, 0);
     }
     private static void server(Runnable action) {
         Minecraft.getInstance().getSingleplayerServer().execute(() -> {

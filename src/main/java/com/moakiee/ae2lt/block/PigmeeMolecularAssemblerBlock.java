@@ -1,10 +1,7 @@
 package com.moakiee.ae2lt.block;
 
 import appeng.block.AEBaseEntityBlock;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.blockentity.PigmeeMolecularAssemblerBlockEntity;
-import com.moakiee.ae2lt.menu.PigmeeMolecularAssemblerMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -16,7 +13,8 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
 public final class PigmeeMolecularAssemblerBlock
-        extends AEBaseEntityBlock<PigmeeMolecularAssemblerBlockEntity> {
+        extends AEBaseEntityBlock<PigmeeMolecularAssemblerBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
     public static final BooleanProperty POWERED = BooleanProperty.create("powered");
 
     public PigmeeMolecularAssemblerBlock() {
@@ -50,10 +48,7 @@ public final class PigmeeMolecularAssemblerBlock
         }
 
         if (!level.isClientSide()) {
-            MenuOpener.open(
-                    PigmeeMolecularAssemblerMenu.TYPE,
-                    player,
-                    MenuLocators.forBlockEntity(blockEntity));
+            com.moakiee.ae2lt.ui.NativeUi.open(player, blockEntity);
         }
         return InteractionResult.sidedSuccess(level.isClientSide());
     }

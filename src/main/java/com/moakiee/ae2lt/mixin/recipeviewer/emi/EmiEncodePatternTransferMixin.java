@@ -17,7 +17,6 @@ import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import java.util.ArrayList;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -59,8 +58,6 @@ public abstract class EmiEncodePatternTransferMixin {
             }
             return;
         }
-        tianshuMenu.resetProcessingEncoding();
-
         String sourceKey = "";
         String recipeId = "";
         var defaultAliases = new ArrayList<String>();
@@ -102,15 +99,8 @@ public abstract class EmiEncodePatternTransferMixin {
             workstationAliases.forEach(alias ->
                     TianshuRecipeTransferContext.addDefaultAlias(defaultAliases, alias));
         }
-        if (holder != null) {
-            // A real recipe type is more stable and semantically precise than an EMI category.
-            // Preserve category/workstation strings only as aliases for the right-hand field.
-            TianshuRecipeTransferContext.captureVanillaRecipe(
-                    tianshuMenu, holder, sourceKey, defaultAliases, machineIds);
-        } else {
-            TianshuRecipeTransferContext.publish(
-                    tianshuMenu, sourceKey, recipeId, defaultAliases, machineIds);
-        }
+        TianshuRecipeTransferContext.captureVanillaRecipe(
+                tianshuMenu, holder, sourceKey, recipeId, defaultAliases, machineIds);
     }
 
     @Inject(
@@ -133,12 +123,10 @@ public abstract class EmiEncodePatternTransferMixin {
             return;
         }
         if (doTransfer
-                && Screen.hasAltDown()
                 && menu instanceof TianshuPatternEncodingTermMenu tianshuMenu
-                && tianshuMenu.tianshuMode != TianshuEncodingMode.CLOSED_LOOP
-                && cir.getReturnValue() instanceof EmiRecipeTransferResultAccessor result
-                && result.ae2lt$canCraft()) {
-            tianshuMenu.encodeAndUploadDirectly();
+                && TianshuRecipeTransferContext.completeTransfer(tianshuMenu,
+                        cir.getReturnValue() instanceof EmiRecipeTransferResultAccessor result
+                                && result.ae2lt$canCraft(), true)) {
             var currentScreen = Minecraft.getInstance().screen;
             if (currentScreen != null && currentScreen != EmiApi.getHandledScreen()) {
                 TianshuDirectUploadClient.holdRecipeScreen(tianshuMenu, currentScreen);

@@ -534,7 +534,7 @@ public final class TianshuTransferClientProbe {
             try {
                 var field = com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen.class.getDeclaredField("anvilName");
                 field.setAccessible(true);
-                String name = ((com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField) field.get(mc.screen)).getValue();
+                String name = ((com.lowdragmc.lowdraglib2.gui.ui.elements.TextField) field.get(mc.screen)).getValue();
                 if (!name.equals("Retained Anvil Rename")) throw new IllegalStateException("Client rename changed: " + name);
                 report = "PASS visible anvil editor retains renamed text";
             } catch (ReflectiveOperationException error) { throw new RuntimeException(error); }
@@ -548,10 +548,14 @@ public final class TianshuTransferClientProbe {
             try {
                 var field = com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen.class.getDeclaredField("tabs");
                 field.setAccessible(true);
-                var buttons = (java.util.List<appeng.client.gui.widgets.TabButton>) field.get(mc.screen);
+                // Tab boxes are GUI-local rectangles in the screen's LDLib tree.
+                var buttons = (java.util.List<net.minecraft.client.renderer.Rect2i>) field.get(mc.screen);
                 var button = buttons.get(com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage.valueOf(command.substring(10)).ordinal());
-                boolean handled = mc.screen.mouseClicked(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, 0);
-                mc.screen.mouseReleased(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0, 0);
+                var container = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) mc.screen;
+                double clickX = container.getGuiLeft() + button.getX() + button.getWidth() / 2.0;
+                double clickY = container.getGuiTop() + button.getY() + button.getHeight() / 2.0;
+                boolean handled = mc.screen.mouseClicked(clickX, clickY, 0);
+                mc.screen.mouseReleased(clickX, clickY, 0);
                 if (!handled) throw new IllegalStateException("Page tab click was not consumed");
                 report = "actual tab click " + command;
             } catch (ReflectiveOperationException error) { throw new RuntimeException(error); }

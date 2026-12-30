@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.ldlib;
 
+import appeng.client.gui.style.ScreenStyle;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
@@ -10,6 +11,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.data.FillDirection;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
@@ -31,14 +33,13 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -64,6 +65,36 @@ public final class LdlibScreens {
         modularUI.setScreenAndInit(screen);
         adder.add(modularUI.getWidget());
         return modularUI;
+    }
+
+    /** Adds artwork owned by this tree, painted only in the container's pre-slot background pass. */
+    public static UIElement background(UIElement root, IGuiTexture texture, int width, int height) {
+        var element = new UIElement() {
+            @Override public void drawBackgroundTexture(GUIContext context) {
+                // renderBackground paints this texture before slots; the normal tree pass draws controls.
+            }
+        };
+        element.setAllowHitTest(false);
+        element.style(style -> style.background(texture));
+        root.addChild(at(element, 0, 0, width, height));
+        return element;
+    }
+
+    public static void renderBackground(UIElement element, GuiGraphics graphics, int x, int y,
+            int width, int height, int mouseX, int mouseY, float ticks) {
+        element.getStyle().backgroundTexture().draw(graphics, mouseX, mouseY, x, y, width, height, ticks);
+    }
+
+    /** Draws a screen-aligned tree from AE2's GUI-local foreground pass. */
+    public static void renderForeground(ModularUI ui, GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
+        var pose = graphics.pose();
+        pose.pushPose();
+        try {
+            pose.translate(-left, -top, 0);
+            ui.getWidget().render(graphics, mouseX, mouseY, 0);
+        } finally {
+            pose.popPose();
+        }
     }
 
     private static ModularUI screenUI(Screen screen, UIElement root) {
@@ -104,18 +135,34 @@ public final class LdlibScreens {
         return ModularUI.of(ui);
     }
 
-    public static <E extends UIElement> E at(E element, int x, int y, int width, int height) {
-        element.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(x).top(y).width(width).height(height));
+    /** Which styled dimensions replace a control's defaults. */
+    public enum StyleSize {
+        NON_ZERO, POSITIVE;
+
+        private int resolve(int value, int fallback) {
+            return (this == POSITIVE ? value > 0 : value != 0) ? value : fallback;
+        }
+    }
+
+    public static <E extends UIElement> E at(UIElement root, ScreenStyle style, Rect2i bounds, String id, E element,
+            int defaultWidth, int defaultHeight) {
+        return at(root, style, bounds, id, element, defaultWidth, defaultHeight, StyleSize.NON_ZERO);
+    }
+
+    /** Positions and mounts a named control using its caller's existing dimension rule. */
+    public static <E extends UIElement> E at(UIElement root, ScreenStyle style, Rect2i bounds, String id, E element,
+            int defaultWidth, int defaultHeight, StyleSize size) {
+        var widget = style.getWidget(id);
+        var position = widget.resolve(bounds);
+        element.setId(id);
+        root.addChild(at(element, position.getX(), position.getY(),
+                size.resolve(widget.getWidth(), defaultWidth), size.resolve(widget.getHeight(), defaultHeight)));
         return element;
     }
 
-    /** A GUI-local layer rendered within the owning screen's explicitly positioned draw pass. */
-    public static ModularUI localLayer(UIElement root, int width, int height) {
-        root.setAllowHitTest(false);
-        root.layout(layout -> layout.width(width).height(height));
-        var ui = ModularUI.of(UI.of(root));
-        ui.init(width, height);
-        return ui;
+    public static <E extends UIElement> E at(E element, int x, int y, int width, int height) {
+        element.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(x).top(y).width(width).height(height));
+        return element;
     }
 
     /** Fixed-height rows for screens with a separate AE2-positioned scrollbar. */
@@ -176,11 +223,6 @@ public final class LdlibScreens {
     public static void positionThumbPixels(Scroller scroller, int top, int height) {
         com.lowdragmc.lowdraglib2.gui.ui.Style.importantPipeline(scroller.scrollBar.getLayout(),
                 layout -> layout.height(height).top(top));
-    }
-
-    public static int centeredThumbRow(double pointerY, int trackHeight, int thumbHeight, int maxRow) {
-        double fraction = (pointerY - thumbHeight / 2.0) / (trackHeight - thumbHeight);
-        return (int) Math.round(Math.clamp(fraction, 0.0, 1.0) * maxRow);
     }
 
     private static float rowFraction(int row, int maxRow) {
@@ -246,23 +288,6 @@ public final class LdlibScreens {
         };
     }
 
-    public static void fillRect(GuiGraphics graphics, int x0, int y0, int x1, int y1, int argb) {
-        graphics.fill(x0, y0, x1, y1, argb);
-    }
-
-    /** Draws a full stitched sprite in a 16-by-16 GUI slot. */
-    public static void drawAtlasIcon(GuiGraphics graphics, float x, float y, float z, TextureAtlasSprite sprite) {
-        graphics.blit((int) x, (int) y, (int) z, 16, 16, sprite);
-    }
-
-    public static void drawAtlasIcon(GuiGraphics graphics, float x, float y, float z, TextureAtlasSprite sprite,
-            RenderType renderType, int color) {
-        var buffers = graphics.bufferSource();
-        DrawerHelper.drawFluidTexture(buffers.getBuffer(renderType), graphics.pose().last(),
-                x, y, sprite, 0, 0, z, color);
-        buffers.endBatch(renderType);
-    }
-
     /** Adds dynamic text tooltip lines; {@code null} or empty means no tooltip. */
     public static <E extends UIElement> E tooltip(E element, Supplier<List<Component>> lines) {
         element.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
@@ -321,16 +346,6 @@ public final class LdlibScreens {
         scroller.scrollerStyle(s -> s.scrollBarSize(thumbHeight * 100.0F / trackHeight));
         scroller.style(s -> s.background(IGuiTexture.EMPTY));
         scroller.setRange(0.0F, 1.0F);
-        return scroller;
-    }
-
-    /** Lets the screen own input while the scroller handles thumb layout and hover rendering. */
-    public static Scroller.Vertical displayThumbScroller(IGuiTexture thumb, IGuiTexture thumbHover, int thumbHeight,
-            int trackHeight) {
-        var scroller = thumbScroller(thumb, thumbHover, thumbHeight, trackHeight);
-        removeBubbleListeners(scroller.scrollBar, UIEvents.MOUSE_DOWN);
-        removeBubbleListeners(scroller.scrollContainer, UIEvents.MOUSE_DOWN);
-        removeBubbleListeners(scroller.scrollContainer, UIEvents.MOUSE_WHEEL);
         return scroller;
     }
 

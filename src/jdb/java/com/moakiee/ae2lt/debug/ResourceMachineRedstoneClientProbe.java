@@ -6,13 +6,6 @@ import appeng.api.config.RedstoneMode;
 import appeng.api.config.Settings;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.core.definitions.AEItems;
-import appeng.menu.MenuOpener;
-import appeng.menu.SlotSemantics;
-import appeng.menu.locator.MenuLocators;
-import com.moakiee.ae2lt.client.machine.RedstoneMachineScreen;
-import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
-import com.moakiee.ae2lt.menu.RedstoneMachineMenu;
-import com.moakiee.ae2lt.menu.TeslaCoilMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -31,6 +24,7 @@ public final class ResourceMachineRedstoneClientProbe {
     private static int ticks, phase, startupTicks;
     private static boolean done, prepared;
     private static volatile Throwable failure;
+    private static volatile RedstoneMode mode = RedstoneMode.IGNORE;
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
@@ -49,13 +43,19 @@ public final class ResourceMachineRedstoneClientProbe {
             }
             return;
         }
-        if (++ticks % 30 != 0) return;
+        if (++ticks % 30 == 15 && phase >= 2 && phase <= 6) {
+            server(() -> {
+                var host = (com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity)
+                        mc.getSingleplayerServer().overworld().getBlockEntity(POS);
+                mode = host.getRedstoneControl().getMode();
+            });
+        }
+        if (ticks % 30 != 0) return;
         try {
             if (failure != null) throw new AssertionError(failure);
-            int step = phase % 7;
-            boolean tesla = phase >= 7;
-            if (phase == 14) {
-                System.out.println("RESOURCE_REDSTONE_CLIENT PASS: both slots, shift-click install/remove, setting packets, three modes, screenshots");
+            int step = phase;
+            if (phase == 7) {
+                System.out.println("RESOURCE_REDSTONE_CLIENT PASS: catalyzer upgrade slot, shift-click install/remove, setting packets, three modes, screenshots");
                 done = true;
                 mc.stop();
                 return;
@@ -65,8 +65,7 @@ public final class ResourceMachineRedstoneClientProbe {
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
-                        MenuOpener.open(tesla ? TeslaCoilMenu.TYPE : CrystalCatalyzerMenu.TYPE,
-                                player, MenuLocators.forBlockEntity(level.getBlockEntity(POS)));
+                        com.moakiee.ae2lt.ui.NativeUi.open(player, level.getBlockEntity(POS));
                     });
                     prepared = false;
                     phase++;
@@ -76,8 +75,7 @@ public final class ResourceMachineRedstoneClientProbe {
                     var level = mc.getSingleplayerServer().overworld();
                     var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
                     player.closeContainer();
-                    level.setBlockAndUpdate(POS, (tesla ? ModBlocks.TESLA_COIL : ModBlocks.CRYSTAL_CATALYZER)
-                            .get().defaultBlockState());
+                    level.setBlockAndUpdate(POS, ModBlocks.CRYSTAL_CATALYZER.get().defaultBlockState());
                     player.setGameMode(GameType.CREATIVE);
                     player.getAbilities().flying = true;
                     player.onUpdateAbilities();
@@ -89,42 +87,39 @@ public final class ResourceMachineRedstoneClientProbe {
                 prepared = true;
                 return;
             } else {
-                require(mc.screen instanceof RedstoneMachineScreen<?>, "wrong screen: " + mc.screen);
-                var screen = (RedstoneMachineScreen<?>) mc.screen;
-                var menu = (RedstoneMachineMenu<?>) mc.player.containerMenu;
-                require(menu.getSlots(SlotSemantics.UPGRADE).size() == 1, "upgrade slot missing");
-                var button = screen.children().stream()
-                        .filter(child -> child instanceof SettingToggleButton<?> b && b.getSetting() == Settings.REDSTONE_CONTROLLED)
-                        .map(child -> (SettingToggleButton<?>) child).findFirst().orElseThrow();
+                require(mc.screen instanceof com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen,
+                        "wrong screen: " + mc.screen);
+                var menu = mc.player.containerMenu;
+                var upgrade = menu.getSlot(3);
                 switch (step) {
                     case 1 -> {
-                        require(!button.visible && !menu.redstoneCardInstalled, "button shown before installation");
-                        var source = menu.getSlots(SlotSemantics.PLAYER_HOTBAR).getFirst();
+                        require(!upgrade.hasItem(), "button shown before installation");
+                        var source = menu.getSlot(31);
                         mc.gameMode.handleInventoryMouseClick(menu.containerId, source.index, 0, ClickType.QUICK_MOVE, mc.player);
                     }
                     case 2 -> {
-                        require(button.visible && menu.redstoneCardInstalled && menu.redstoneMode == RedstoneMode.IGNORE,
+                        require(upgrade.hasItem() && mode == RedstoneMode.IGNORE,
                                 "card installation/mode sync failed");
-                        button.mouseClicked(button.getX() + 5, button.getY() + 5, 0);
+                        click(mc);
                     }
                     case 3 -> {
-                        require(menu.redstoneMode == RedstoneMode.HIGH_SIGNAL && menu.redstonePaused,
+                        require(mode == RedstoneMode.HIGH_SIGNAL,
                                 "high-signal button packet failed");
-                        Screenshot.grab(mc.gameDirectory, tesla ? "tesla-redstone.png" : "catalyzer-redstone.png",
+                        Screenshot.grab(mc.gameDirectory, "catalyzer-redstone.png",
                                 mc.getMainRenderTarget(), message -> {});
-                        button.mouseClicked(button.getX() + 5, button.getY() + 5, 0);
+                        click(mc);
                     }
                     case 4 -> {
-                        require(menu.redstoneMode == RedstoneMode.LOW_SIGNAL && !menu.redstonePaused,
+                        require(mode == RedstoneMode.LOW_SIGNAL,
                                 "low-signal mode failed");
-                        button.mouseClicked(button.getX() + 5, button.getY() + 5, 0);
+                        click(mc);
                     }
                     case 5 -> {
-                        require(menu.redstoneMode == RedstoneMode.IGNORE, "mode cycle included unsupported pulse");
-                        mc.gameMode.handleInventoryMouseClick(menu.containerId, menu.getSlots(SlotSemantics.UPGRADE).getFirst().index,
+                        require(mode == RedstoneMode.IGNORE, "mode cycle included unsupported pulse");
+                        mc.gameMode.handleInventoryMouseClick(menu.containerId, upgrade.index,
                                 0, ClickType.QUICK_MOVE, mc.player);
                     }
-                    case 6 -> require(!button.visible && !menu.redstoneCardInstalled
+                    case 6 -> require(!upgrade.hasItem()
                             && mc.player.getInventory().countItem(AEItems.REDSTONE_CARD.asItem()) == 1,
                             "removing card lost item or left controls active");
                 }
@@ -142,6 +137,16 @@ public final class ResourceMachineRedstoneClientProbe {
         Minecraft.getInstance().getSingleplayerServer().execute(() -> {
             try { action.run(); } catch (Throwable t) { failure = t; }
         });
+    }
+
+    /** A real left click at the centre of an LDLib element, with the hovered element refreshed as the mouse would. */
+    private static void click(Minecraft mc) {
+        double x = (mc.getWindow().getGuiScaledWidth() - 176) / 2 - 8;
+        double y = (mc.getWindow().getGuiScaledHeight() - 190) / 2 + 32;
+        mc.screen.mouseMoved(x, y);
+        com.lowdragmc.lowdraglib2.gui.ui.ModularUI.of(mc.screen).refreshHoveredElement((float) x, (float) y);
+        require(mc.screen.mouseClicked(x, y, 0), "The click on the LDLib element was not handled");
+        mc.screen.mouseReleased(x, y, 0);
     }
 
     private static void require(boolean value, String message) {

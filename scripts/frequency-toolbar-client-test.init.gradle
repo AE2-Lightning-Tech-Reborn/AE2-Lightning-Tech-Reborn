@@ -1,5 +1,6 @@
 // ./gradlew -I scripts/frequency-toolbar-client-test.init.gradle -Pae2wtlib_version=19.5.1 runClient
 // Use only with a disposable seed save; override -PfrequencyToolbarSeedWorld=<save directory>.
+// Add -PwirelessToolsProbe=true -PfrequencyToolbarVariant=wireless-tools to test the settings and trash pages.
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/FrequencyToolbarClientProbe.java'])
@@ -16,6 +17,7 @@ allprojects {
         def variant = providers.gradleProperty('frequencyToolbarVariant').getOrElse(project.ae2wtlib_version)
         def directory = layout.buildDirectory.dir("frequency-toolbar-${variant}").get().asFile
         def report = new File(directory, 'result.txt')
+        def wirelessTools = providers.gradleProperty('wirelessToolsProbe').getOrElse('false')
         def seed = new File(project.file(providers.gradleProperty('frequencyToolbarSeedWorld')
                 .getOrElse('build/wireless-energy-gametest/world')), 'level.dat')
         neoForge.runs.client {
@@ -23,6 +25,7 @@ allprojects {
             logLevel = org.slf4j.event.Level.INFO
             systemProperty 'ae2lt.frequencyToolbarProbe', 'true'
             systemProperty 'ae2lt.frequencyToolbarReport', report.absolutePath
+            systemProperty 'ae2lt.wirelessToolsProbe', wirelessTools
             programArguments.addAll '--username', 'ToolbarQA', '--quickPlaySingleplayer', 'ToolbarQA',
                     '--width', '1440', '--height', '1080'
         }
@@ -40,7 +43,8 @@ allprojects {
         tasks.named('runClient').configure {
             dependsOn prepare
             doLast {
-                if (!report.isFile() || !report.readLines().contains('PASS: frequency toolbar regression complete')
+                def expected = wirelessTools.toBoolean() ? 'PASS: wireless tools regression complete' : 'PASS: frequency toolbar regression complete'
+                if (!report.isFile() || !report.readLines().contains(expected)
                         || report.readLines().any { it.startsWith('FAIL:') }) {
                     throw new GradleException("Frequency toolbar regression failed; inspect ${report}")
                 }

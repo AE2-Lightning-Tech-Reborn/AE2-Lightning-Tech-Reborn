@@ -215,7 +215,21 @@ public final class OverloadedInterfacePassiveInputGameTests {
                 check(owner.getExposedGenericInv().insert(0, STONE, 64, Actionable.SIMULATE) == 0,
                         "network reentry simulation bypassed guard");
             });
-            check(proxy.proxyInsert(STONE, 32, Actionable.MODULATE) == 32, "GUI proxy failed");
+            var player = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(helper.getLevel());
+            var block = (com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType.BlockUI) owner.getBlockState().getBlock();
+            var holder = block.createUIHolder(player, owner.getBlockPos(), owner.getBlockState());
+            var menu = new com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu(
+                    com.lowdragmc.lowdraglib2.gui.factory.LDMenuTypes.BLOCK_UI.get(), 1, player.getInventory(), holder);
+            int firstInventorySlot = menu.slots.size() - 36;
+            var source = menu.getSlot(firstInventorySlot);
+            var original = source.getItem().copy();
+            try {
+                source.set(new ItemStack(Items.STONE, 32));
+                menu.quickMoveStack(player, firstInventorySlot);
+                check(!source.hasItem(), "Native Shift-click did not deposit into the proxy");
+            } finally {
+                source.set(original);
+            }
             check(buffer(owner).amount(STONE) == 0 && stored(owner, STONE) == 32, "GUI was unexpectedly buffered");
             var restored = dismantleAndReplace(helper, owner);
             check(buffer(restored).amount(water) == 1000, "dismantling lost fluid");

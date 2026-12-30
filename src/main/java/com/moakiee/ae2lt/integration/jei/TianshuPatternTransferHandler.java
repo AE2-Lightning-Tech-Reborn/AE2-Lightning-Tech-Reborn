@@ -15,7 +15,6 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IUniversalRecipeTransferHandler;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
@@ -55,17 +54,15 @@ public final class TianshuPatternTransferHandler<M extends TianshuPatternEncodin
             }
             return delegate.transferRecipe(menu, recipeBase, slotsView, player, maxTransfer, true);
         }
-        tianshuMenu.resetProcessingEncoding();
         var fallback = JeiRecipeTransferMetadata.snapshotFor(tianshuMenu);
         TianshuRecipeTransferContext.captureVanillaRecipe(
                 tianshuMenu,
                 recipeBase,
-                fallback.sourceKey(),
+                fallback.sourceKey(), "",
                 fallback.defaultAliases(), fallback.machineIds());
         var error = delegate.transferRecipe(menu, recipeBase, slotsView, player, maxTransfer, true);
-        if (error == null && !ModList.get().isLoaded("emi") && Screen.hasAltDown()) {
-            tianshuMenu.encodeAndUploadDirectly();
-        }
+        TianshuRecipeTransferContext.completeTransfer(
+                tianshuMenu, error == null, !ModList.get().isLoaded("emi"));
         return error;
     }
 

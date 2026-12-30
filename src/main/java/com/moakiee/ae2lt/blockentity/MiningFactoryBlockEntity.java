@@ -19,7 +19,6 @@ import appeng.api.config.Actionable;
 import appeng.api.storage.MEStorage;
 import appeng.api.networking.security.IActionSource;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 import com.moakiee.ae2lt.block.MiningFactoryBlock;
 import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
@@ -31,7 +30,7 @@ import com.moakiee.ae2lt.machine.miningfactory.MiningFactoryInventory;
 import com.moakiee.ae2lt.machine.miningfactory.MiningLoot;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.machine.overloadfactory.OverloadProcessingFactoryEnergyStorage;
-import com.moakiee.ae2lt.menu.MiningFactoryMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
 import net.minecraft.core.BlockPos;
@@ -47,7 +46,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.IItemHandler;
 
-public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity implements FrequencyBindingHost, LightningCollapseMatrixHost {
+public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity implements FrequencyBindingHost, LightningCollapseMatrixHost,
+        com.moakiee.ae2lt.ui.MachineUiHost {
     public static final int PROCESSING_TICKS = 5;
     public static final int ENERGY_CAPACITY = 4_000_000;
     public enum Status { IDLE, WORKING, TOOL, HARVEST, ENERGY, OUTPUT, UNSUPPORTED, ERROR, LIGHTNING }
@@ -363,7 +363,14 @@ public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity imple
     public int getProgressTicks() { return progressTicks; }
     public int getLastSamples() { return lastSamples; }
     public List<MiningLoot.Drop> getPendingDrops() { return List.copyOf(pending); }
-    public void openMenu(Player player, MenuHostLocator locator) { MenuOpener.open(MiningFactoryMenu.TYPE, player, locator); }
+    public void openMenu(Player player, MenuHostLocator locator) {
+        NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.MiningFactoryUi.create(this, player);
+    }
 
     @Override public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);

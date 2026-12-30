@@ -19,23 +19,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.BlockHitResult;
-
-import appeng.api.implementations.menuobjects.IMenuItem;
-import appeng.api.implementations.menuobjects.ItemMenuHost;
-import appeng.menu.locator.ItemMenuHostLocator;
 
 import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.device.DeviceItem;
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
 import com.moakiee.ae2lt.logic.railgun.RailgunFireService;
-import com.moakiee.ae2lt.menu.railgun.RailgunHost;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.util.DeviceHubTooltip;
 import com.moakiee.ae2lt.util.EnergyText;
 
-public class ElectromagneticRailgunItem extends Item implements IMenuItem, DeviceItem {
+public class ElectromagneticRailgunItem extends Item implements DeviceItem {
 
     /** Sentinel duration; we manage charging via {@link #onUseTick}. */
     private static final int USE_DURATION = 72_000;
@@ -152,12 +146,6 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
             return;
         }
         RailgunFireService.fireCharged(sl, player, stack, tier, charged);
-    }
-
-    @Override
-    public @Nullable ItemMenuHost<?> getMenuHost(
-            Player player, ItemMenuHostLocator locator, @Nullable BlockHitResult hitResult) {
-        return new RailgunHost(this, player, locator);
     }
 
     @Override

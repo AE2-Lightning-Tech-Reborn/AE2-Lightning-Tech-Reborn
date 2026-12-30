@@ -2,6 +2,8 @@ package com.moakiee.ae2lt.menu;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 
 import appeng.api.config.Settings;
@@ -377,6 +379,16 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
 
     public int getCurrentPage() {
         return currentPage;
+    }
+
+    @Override
+    public void clicked(int slotId, int button, ClickType clickType, Player player) {
+        if (clickType == ClickType.SWAP && button == 40
+                && slotId >= 0 && slotId < slots.size()
+                && getSlotSemantic(getSlot(slotId)) == SlotSemantics.STORAGE) {
+            return;
+        }
+        super.clicked(slotId, button, clickType, player);
     }
 
     public int getTotalPages() {

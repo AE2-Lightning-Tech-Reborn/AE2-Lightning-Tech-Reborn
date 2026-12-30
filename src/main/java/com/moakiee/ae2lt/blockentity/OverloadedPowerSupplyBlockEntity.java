@@ -31,7 +31,6 @@ import appeng.api.storage.cells.ISaveProvider;
 import appeng.api.storage.cells.StorageCell;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
@@ -46,12 +45,12 @@ import com.moakiee.ae2lt.logic.WirelessConnectionLists;
 import com.moakiee.ae2lt.logic.WirelessConnectionRef;
 import com.moakiee.ae2lt.logic.wireless.WirelessConnectionValidator;
 import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
-import com.moakiee.ae2lt.menu.OverloadedPowerSupplyMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 
 public class OverloadedPowerSupplyBlockEntity extends AENetworkedBlockEntity
-        implements InternalInventoryHost, FrequencyBindingHost {
+        implements InternalInventoryHost, FrequencyBindingHost,
+        com.moakiee.ae2lt.ui.MachineUiHost {
 
     public static final int MAX_WIRELESS_CONNECTIONS = 64;
 
@@ -669,6 +668,11 @@ public class OverloadedPowerSupplyBlockEntity extends AENetworkedBlockEntity
         if (level instanceof ServerLevel) {
             clearInvalidConnections();
         }
-        MenuOpener.open(OverloadedPowerSupplyMenu.TYPE, player, locator);
+        com.moakiee.ae2lt.ui.NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.OverloadedPowerSupplyUi.create(this, player);
     }
 }

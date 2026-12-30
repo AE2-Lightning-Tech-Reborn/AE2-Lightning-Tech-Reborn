@@ -11,7 +11,7 @@ import appeng.core.definitions.AEParts;
 import appeng.menu.me.common.MEStorageMenu;
 import appeng.menu.me.crafting.*;
 import com.moakiee.ae2lt.blockentity.*;
-import com.moakiee.ae2lt.client.widgets.BigNumberEntry;
+import com.moakiee.ae2lt.client.crafting.AE2LtCraftAmountScreen;
 import com.moakiee.ae2lt.crafting.big.*;
 import com.moakiee.ae2lt.menu.TianshuMaintenanceMenu;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -97,20 +97,15 @@ public final class BigIntegerClientAcceptanceProbe {
                 click.invoke(screen, entry, 0, net.minecraft.world.inventory.ClickType.PICKUP);
             }
             case 2 -> {
-                require(mc.screen instanceof CraftAmountScreen, "amount screen missing");
-                var f = CraftAmountScreen.class.getDeclaredField("amountToCraft"); f.setAccessible(true);
-                var widget = (BigNumberEntry) f.get(mc.screen);
-                if (checkedBack) record("back", widget.ae2lt$getBig().filter(ORDER::equals).isPresent(), "exact input restored");
-                widget.ae2lt$setBig(ORDER);
-                var add = appeng.client.gui.widgets.NumberEntryWidget.class.getDeclaredMethod("addQty", long.class);
-                add.setAccessible(true); add.invoke(widget, 1L);
-                record("increment", widget.ae2lt$getBig().filter(ORDER.add(BigInteger.ONE)::equals).isPresent(), "+1 exact");
-                widget.ae2lt$setBig(ORDER);
+                require(mc.screen instanceof AE2LtCraftAmountScreen, "amount screen missing");
+                var editor = BigIntegerNativeUiProbe.amountEditor();
+                if (checkedBack) record("back", editor.getValue().equals(ORDER.toString()), "exact input restored");
+                editor.setText(ORDER.toString(), true);
+                BigIntegerNativeUiProbe.clickAmountControl("amountPlus0");
+                record("increment", editor.getValue().equals(ORDER.add(BigInteger.ONE).toString()), "+1 exact");
+                editor.setText(ORDER.toString(), true);
             }
-            case 3 -> {
-                var confirm = CraftAmountScreen.class.getDeclaredMethod("confirm");
-                confirm.setAccessible(true); confirm.invoke(mc.screen);
-            }
+            case 3 -> BigIntegerNativeUiProbe.clickAmountControl("amountConfirm");
             case 4 -> {
                 require(mc.screen instanceof CraftConfirmScreen, "confirm screen missing");
                 var m = ((CraftConfirmScreen) mc.screen).getMenu();
@@ -322,11 +317,10 @@ public final class BigIntegerClientAcceptanceProbe {
                 record(actionPhase >= 9 ? "refunded-stock" : "stock", RAW.equals(precise),
                         "clientExact=" + precise + " nativeLong=" + nativeEntry.getStoredAmount());
                 screenshot(actionPhase >= 9 ? "refunded-terminal" : "terminal");
-            } else if (mc.screen instanceof CraftAmountScreen screen) {
-                var f = CraftAmountScreen.class.getDeclaredField("amountToCraft"); f.setAccessible(true);
-                var widget = (BigNumberEntry) f.get(screen);
-                if (widget.ae2lt$getBig().filter(ORDER::equals).isPresent()) {
-                    record("amount", ((BigAmountMenu) screen.getMenu()).ae2lt$bigAvailable(), "clientInput=" + widget.ae2lt$getBig().orElseThrow());
+            } else if (mc.screen instanceof AE2LtCraftAmountScreen screen) {
+                var input = BigIntegerNativeUiProbe.amountEditor().getValue();
+                if (input.equals(ORDER.toString())) {
+                    record("amount", ((BigAmountMenu) screen.getMenu()).ae2lt$bigAvailable(), "clientInput=" + input);
                     screenshot("amount");
                 }
             } else if (mc.screen instanceof CraftConfirmScreen screen) {

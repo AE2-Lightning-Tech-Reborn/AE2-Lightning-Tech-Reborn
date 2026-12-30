@@ -51,7 +51,7 @@ public final class RemoteDeviceGameTests {
 
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
     public static void nativeOverloadedIoPortWithoutSubmenuHostOpensRemotely(GameTestHelper h) {
-        standaloneMenu(h, ModBlocks.OVERLOADED_IO_PORT.get(), com.moakiee.ae2lt.menu.OverloadedIOPortMenu.TYPE);
+        standaloneMenu(h, ModBlocks.OVERLOADED_IO_PORT.get(), com.moakiee.ae2lt.ui.RemoteMachineUi.TYPE);
     }
 
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
@@ -61,12 +61,16 @@ public final class RemoteDeviceGameTests {
                 com.glodblock.github.extendedae.container.ContainerWirelessConnector.TYPE);
     }
 
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void nativeOverloadedInterfaceOpensRemotely(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.OVERLOADED_INTERFACE.get(), com.moakiee.ae2lt.ui.RemoteMachineUi.TYPE);
+    }
+
     private static void standaloneMenu(GameTestHelper h, net.minecraft.world.level.block.Block block,
             net.minecraft.world.inventory.MenuType<?> expectedType) {
         var f = base(h);
         h.setBlock(TARGET, block);
         var target = (appeng.blockentity.AEBaseBlockEntity)h.getBlockEntity(TARGET);
-        h.assertTrue(!(target instanceof appeng.api.storage.ISubMenuHost), "fixture already uses submenu-return support");
         h.runAfterDelay(20, () -> GridHelper.createConnection(f.host.getActionableNode(),
                 ((appeng.api.networking.security.IActionHost)target).getActionableNode()));
         h.runAfterDelay(40, () -> {
@@ -76,10 +80,12 @@ public final class RemoteDeviceGameTests {
             h.assertTrue(row.canConfigure(), "native device was marked unsupported");
             f.menu.query(f.player, query); f.menu.openConfiguration(row.id());
             h.assertTrue(f.player.containerMenu.getType() == expectedType, "wrong native device menu");
-            var opened = (AEBaseMenu)f.player.containerMenu;
-            h.assertTrue(opened.getTarget() == target && opened.stillValid(f.player), "wrong host or invalid remote menu");
+            var opened = f.player.containerMenu;
+            var locator = RemoteDeviceSession.locator(f.player);
+            h.assertTrue(locator != null && locator.locate(f.player, appeng.blockentity.AEBaseBlockEntity.class) == target
+                    && opened.stillValid(f.player), "wrong host or invalid remote menu");
             h.assertTrue(f.player.distanceToSqr(target.getBlockPos().getCenter()) > 64, "fixture is not remote");
-            if (target instanceof appeng.api.util.IConfigurableObject configurable) {
+            if (opened instanceof AEBaseMenu && target instanceof appeng.api.util.IConfigurableObject configurable) {
                 var settings = configurable.getConfigManager();
                 var setting = settings.getSettings().stream().filter(s -> s.getValues().size() > 1).findFirst().orElseThrow();
                 Object old = settings.getSetting(setting);
@@ -92,8 +98,19 @@ public final class RemoteDeviceGameTests {
                     "native return lost the selected device or query");
             ((NetworkManagementMenu)f.player.containerMenu).openConfiguration(row.id());
             h.assertTrue(f.player.containerMenu.getType() == expectedType, "native menu did not reopen");
+            if (target instanceof com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity host) {
+                var parentLocator = RemoteDeviceSession.locator(f.player);
+                com.moakiee.ae2lt.ui.OpenFrequency.fromMachine(f.player, host);
+                h.assertTrue(f.player.containerMenu instanceof com.moakiee.ae2lt.menu.FrequencyMenu frequency
+                        && parentLocator != null && frequency.getLocator() == parentLocator
+                        && frequency.stillValid(f.player), "frequency submenu lost the remote host");
+                var frequency = (com.moakiee.ae2lt.menu.FrequencyMenu) f.player.containerMenu;
+                frequency.getHost().returnToMainMenu(f.player, frequency);
+                h.assertTrue(f.player.containerMenu.getType() == expectedType
+                        && f.player.containerMenu.stillValid(f.player), "frequency submenu did not return to LDLib");
+            }
             f.frequency.setSecurity(FrequencySecurityLevel.PRIVATE);
-            h.assertTrue(!((AEBaseMenu)f.player.containerMenu).stillValid(f.player)
+            h.assertTrue(!f.player.containerMenu.stillValid(f.player)
                     && !RemoteDeviceSession.acceptPacket(f.player), "revoked access still permits native actions");
             h.succeed();
         });

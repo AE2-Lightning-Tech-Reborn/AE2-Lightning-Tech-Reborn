@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.block;
 
 import com.moakiee.ae2lt.blockentity.TianshuSeedStorageBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockComponent;
+import com.moakiee.ae2lt.ui.MachineUiBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -13,7 +14,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /** Cooling-position drive used by a formed Tianshu for reusable closed-loop seeds. */
-public final class TianshuSeedStorageBlock extends TianshuSupercomputingUnitBlock implements EntityBlock {
+public final class TianshuSeedStorageBlock extends TianshuSupercomputingUnitBlock implements EntityBlock, MachineUiBlock {
     public TianshuSeedStorageBlock(Properties properties) {
         super(properties, TianshuMultiblockComponent.CLOSED_LOOP_SEED_STORAGE);
     }

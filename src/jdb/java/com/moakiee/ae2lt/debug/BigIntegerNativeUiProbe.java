@@ -15,7 +15,10 @@ import appeng.menu.me.crafting.*;
 
 import com.moakiee.ae2lt.block.*;
 import com.moakiee.ae2lt.blockentity.*;
-import com.moakiee.ae2lt.client.widgets.BigNumberEntry;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.moakiee.ae2lt.client.crafting.AE2LtCraftAmountScreen;
 import com.moakiee.ae2lt.client.crafting.AE2LtCraftConfirmScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuPatternEncodingTermScreen;
 import com.moakiee.ae2lt.crafting.big.*;
@@ -57,7 +60,7 @@ public final class BigIntegerNativeUiProbe {
     private static appeng.parts.AEBasePart terminal;
     private static appeng.blockentity.networking.WirelessAccessPointBlockEntity access;
     private static int phase, ticks, shiftWaits;
-    private static boolean wireless, finished, checkedBack;
+    private static boolean wireless, finished, checkedBack, worldRequested;
     private static volatile Throwable failure;
 
     private static void require(boolean condition, String message) {
@@ -94,6 +97,24 @@ public final class BigIntegerNativeUiProbe {
     public static void tick(ClientTickEvent.Post event) {
         if (!Boolean.getBoolean("ae2lt.bigNativeProbe") || finished) return;
         var mc = Minecraft.getInstance();
+        if (Boolean.getBoolean("ae2lt.bigNativeProbe.createWorld") && !worldRequested
+                && mc.getOverlay() == null
+                && (mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                        || mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen)) {
+            worldRequested = true;
+            mc.options.pauseOnLostFocus = false;
+            var rules = new net.minecraft.world.level.GameRules();
+            rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, null);
+            mc.createWorldOpenFlows().createFreshLevel("AmountProbe-" + System.currentTimeMillis(),
+                    new net.minecraft.world.level.LevelSettings("Amount input probe",
+                            net.minecraft.world.level.GameType.CREATIVE, false,
+                            net.minecraft.world.Difficulty.PEACEFUL, true, rules,
+                            net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                    new net.minecraft.world.level.levelgen.WorldOptions(0, false, false),
+                    access -> access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                            .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
+                            .createWorldDimensions(), mc.screen);
+        }
         if (mc.player == null || mc.getSingleplayerServer() == null) return;
         if (++ticks % 30 != 0) return;
         try {
@@ -220,39 +241,20 @@ public final class BigIntegerNativeUiProbe {
                                 });
                 case 4 -> {
                     require(
-                            mc.screen instanceof CraftAmountScreen,
+                            mc.screen instanceof AE2LtCraftAmountScreen,
                             "native amount screen missing: " + mc.screen);
-                    var screen = (CraftAmountScreen) mc.screen;
-                    var menu = screen.getMenu();
-                    require(
-                            ((BigAmountMenu) menu).ae2lt$bigAvailable(),
-                            "exact input not available");
-                    var f = CraftAmountScreen.class.getDeclaredField("amountToCraft");
-                    f.setAccessible(true);
-                    var widget = (BigNumberEntry) f.get(screen);
-                    if (checkedBack)
-                        require(
-                                widget.ae2lt$getBig()
-                                        .orElseThrow()
-                                        .equals(N.multiply(BigInteger.valueOf(4))),
-                                "Back changed exact input");
-                    widget.ae2lt$setBig(N.multiply(BigInteger.valueOf(4)));
-                    require(
-                            widget.ae2lt$getBig()
-                                    .orElseThrow()
-                                    .equals(N.multiply(BigInteger.valueOf(4))),
-                            "amount rounded");
-                    var add =
-                            appeng.client.gui.widgets.NumberEntryWidget.class.getDeclaredMethod(
-                                    "addQty", long.class);
-                    add.setAccessible(true);
-                    add.invoke(widget, 1L);
-                    require(
-                            widget.ae2lt$getBig()
-                                    .orElseThrow()
-                                    .equals(N.multiply(BigInteger.valueOf(4)).add(BigInteger.ONE)),
-                            "plus button rounded");
-                    widget.ae2lt$setBig(N.multiply(BigInteger.valueOf(4)));
+                    var screen = (AE2LtCraftAmountScreen) mc.screen;
+                    require(((BigAmountMenu) screen.getMenu()).ae2lt$bigAvailable(), "exact input not available");
+                    var order = N.multiply(BigInteger.valueOf(4));
+                    var editor = amountEditor();
+                    if (checkedBack) require(editor.getValue().equals(order.toString()), "Back changed exact input");
+                    editor.setText("not a quantity", true);
+                    clickAmountControl("amountConfirm");
+                    require(mc.screen == screen, "invalid quantity left the amount screen");
+                    editor.setText(order.toString(), true);
+                    clickAmountControl("amountPlus0");
+                    require(editor.getValue().equals(order.add(BigInteger.ONE).toString()), "plus button rounded");
+                    editor.setText(order.toString(), true);
                     // Desktop Shift state requests AE2 auto-start.
                     // This acceptance flow intentionally exercises the manual Start button.
                     if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) {
@@ -261,12 +263,9 @@ public final class BigIntegerNativeUiProbe {
                         return;
                     }
                     shiftWaits = 0;
-                    System.out.println("NATIVE_UI_CONFIRM amount=" + widget.ae2lt$getBig().orElseThrow()
-                            + " missing=" + ((appeng.client.gui.widgets.NumberEntryWidget) widget).startsWithEquals());
+                    System.out.println("NATIVE_UI_CONFIRM amount=" + editor.getValue());
                     shot("amount");
-                    var confirm = CraftAmountScreen.class.getDeclaredMethod("confirm");
-                    confirm.setAccessible(true);
-                    confirm.invoke(screen);
+                    clickAmountControl("amountConfirm");
                 }
                 case 5 -> server(p -> System.out.println("NATIVE_UI_SERVER menu=" + p.containerMenu.getClass().getSimpleName()
                         + " autoStart=" + (p.containerMenu instanceof CraftConfirmMenu m && m.autoStart)
@@ -420,6 +419,7 @@ public final class BigIntegerNativeUiProbe {
                             N.equals(m.getBigStock(AEItemKey.of(Items.OAK_LOG))),
                             "terminal stock display lost precision");
                     shot("terminal");
+                    verifyProcessingAmount((TianshuPatternEncodingTermScreen<?>) mc.screen);
                     if (!wireless) {
                         wireless = true;
                         checkedBack = false;
@@ -441,6 +441,32 @@ public final class BigIntegerNativeUiProbe {
             System.out.println((LONG_REQUEST ? "LONG" : "BIGINT") + "_NATIVE_UI_FAILED phase=" + phase + " wireless=" + wireless);
             if (Boolean.getBoolean("ae2lt.bigNativeProbe.stop")) mc.stop();
         }
+    }
+
+    private static void verifyProcessingAmount(TianshuPatternEncodingTermScreen<?> parent) throws Exception {
+        var mc = Minecraft.getInstance();
+        var key = appeng.api.stacks.AEFluidKey.of(net.minecraft.world.level.material.Fluids.WATER);
+        var initial = new appeng.api.stacks.GenericStack(key, key.getAmountPerUnit());
+        var result = new java.util.concurrent.atomic.AtomicReference<appeng.api.stacks.GenericStack>();
+        var constructor = Class.forName("com.moakiee.ae2lt.client.tianshu.TianshuSetProcessingPatternAmountScreen")
+                .getDeclaredConstructor(TianshuPatternEncodingTermScreen.class,
+                        appeng.api.stacks.GenericStack.class, java.util.function.Consumer.class);
+        constructor.setAccessible(true);
+        var amountScreen = (net.minecraft.client.gui.screens.Screen) constructor.newInstance(
+                parent, initial, (java.util.function.Consumer<appeng.api.stacks.GenericStack>) result::set);
+        mc.setScreen(amountScreen);
+        var editor = amountEditor();
+        require(editor.isFocused(), "processing quantity editor should initially be focused");
+        int enter = org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
+        for (String invalid : List.of("not a quantity", "1000000")) {
+            editor.setText(invalid, true);
+            require(amountScreen.keyPressed(enter, 0, 0) && mc.screen == amountScreen && result.get() == null,
+                    "processing quantity accepted " + invalid);
+        }
+        editor.setText("1+1", true);
+        require(amountScreen.keyPressed(enter, 0, 0), "processing quantity did not handle Enter");
+        require(mc.screen == parent && result.get() != null && result.get().amount() == initial.amount() * 2,
+                "processing quantity did not convert the fluid unit and return to the terminal");
     }
 
     private static void shot(String name) {
@@ -588,4 +614,21 @@ public final class BigIntegerNativeUiProbe {
                 BigMatrixRecipe.capture(
                         decoded, List.of(Map.of(AEItemKey.of(Items.OAK_LOG), 1L)), level));
     }
+    static TextField amountEditor() {
+        return (TextField) amountControl("amountInput");
+    }
+
+    static void clickAmountControl(String id) {
+        var element = amountControl(id);
+        var screen = Minecraft.getInstance().screen;
+        double x = element.getPositionX() + element.getSizeWidth() / 2.0;
+        double y = element.getPositionY() + element.getSizeHeight() / 2.0;
+        screen.mouseClicked(x, y, 0);
+        if (Minecraft.getInstance().screen == screen) screen.mouseReleased(x, y, 0);
+    }
+
+    private static UIElement amountControl(String id) {
+        return ModularUI.of(Minecraft.getInstance().screen).ui.selectId(id).findFirst().orElseThrow();
+    }
+
 }

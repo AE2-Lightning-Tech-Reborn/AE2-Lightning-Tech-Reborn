@@ -103,7 +103,7 @@ final class PhaseWingFlightSourceContractTest {
         String inputPacket = read("src/main/java/com/moakiee/ae2lt/network/PhaseFlightInputPacket.java");
         String settingsPacket = read("src/main/java/com/moakiee/ae2lt/network/FlightInertiaSyncPacket.java");
         String mayFlyMixin = read("src/main/java/com/moakiee/ae2lt/mixin/PlayerMayFlyMixin.java");
-        String menu = read("src/main/java/com/moakiee/ae2lt/menu/hub/DeviceHubMenu.java");
+        String menu = read("src/main/java/com/moakiee/ae2lt/ui/DeviceHubUi.java");
         String mixins = read("src/main/resources/ae2lt.mixins.json");
 
         assertTrue(lockModule.contains("FLIGHT_LOCK_CONFIG_KEY = \"flight_lock\""));

@@ -10,7 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.VirtualScrollerView;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -44,14 +44,7 @@ final class TianshuStonecuttingRecipeGrid {
         return rows;
     }
 
-    static int cellAt(int x, int y, int columns) {
-        if (x < 0 || x >= columns * CELL_WIDTH || y < 0 || y >= VISIBLE_ROWS * CELL_HEIGHT) {
-            return -1;
-        }
-        return y / CELL_HEIGHT * columns + x / CELL_WIDTH;
-    }
-
-    void update(List<RecipeHolder<StonecutterRecipe>> values, int columns, LdlibRowScroller scrollbar) {
+    int update(List<RecipeHolder<StonecutterRecipe>> values, int columns, int scroll) {
         if (columns != this.columns || !recipes.equals(values)) {
             this.columns = columns;
             recipes = List.copyOf(values);
@@ -66,8 +59,8 @@ final class TianshuStonecuttingRecipeGrid {
             rows.setItems(groups);
         }
         int maxScroll = Math.max(0, rows.getItemCount() - VISIBLE_ROWS);
-        scrollbar.setRange(0, maxScroll, VISIBLE_ROWS);
-        LdlibScreens.scrollVirtualRows(rows, scrollbar.getCurrentScroll(), maxScroll);
+        LdlibScreens.scrollVirtualRows(rows, Math.clamp(scroll, 0, maxScroll), maxScroll);
+        return maxScroll;
     }
 
     private static SpriteTexture face(int y) {
@@ -79,6 +72,7 @@ final class TianshuStonecuttingRecipeGrid {
 
     static final class Cell extends Button {
         Cell(Supplier<ItemStack> result, BooleanSupplier selected, @Nullable BooleanSupplier hovered) {
+            addEventListener(UIEvents.REMOVED, event -> blur());
             noText();
             layout(l -> l.width(CELL_WIDTH).height(CELL_HEIGHT).flexShrink(0).paddingAll(0));
             var isHovered = hovered == null ? (BooleanSupplier) this::isHover : hovered;

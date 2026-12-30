@@ -36,11 +36,29 @@ public final class PigmeeStationClientProbe {
     private static int phase;
     private static int ticks;
     private static boolean finished;
+    private static boolean worldRequested;
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         if (!Boolean.getBoolean("ae2lt.pigmeeClientProbe") || finished) return;
         var mc = Minecraft.getInstance();
+        if (Boolean.getBoolean("ae2lt.pigmeeClientProbe.createWorld") && !worldRequested
+                && mc.getOverlay() == null
+                && (mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                        || mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen)) {
+            worldRequested = true;
+            mc.options.pauseOnLostFocus = false;
+            var rules = new net.minecraft.world.level.GameRules();
+            rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, null);
+            mc.createWorldOpenFlows().createFreshLevel("PigmeeSearch-" + System.currentTimeMillis(),
+                    new net.minecraft.world.level.LevelSettings("Pigmee search probe", GameType.CREATIVE, false,
+                            net.minecraft.world.Difficulty.PEACEFUL, true, rules,
+                            net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                    new net.minecraft.world.level.levelgen.WorldOptions(0, false, false),
+                    access -> access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                            .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
+                            .createWorldDimensions(), mc.screen);
+        }
         if (mc.player == null || mc.getSingleplayerServer() == null) return;
         if (++ticks % 40 != 0) return;
         try {
@@ -86,6 +104,26 @@ public final class PigmeeStationClientProbe {
                 var menu = ((PigmeeSynthesisStationScreen) mc.screen).getMenu();
                 switch (phase) {
                     case 2 -> {
+                        var field = appeng.client.gui.me.common.MEStorageScreen.class.getDeclaredField("searchField");
+                        field.setAccessible(true);
+                        var search = (appeng.client.gui.widgets.AETextField) field.get(mc.screen);
+                        var repo = (appeng.client.gui.me.common.Repo) menu.getClientRepo();
+                        search.setValue("");
+                        mc.screen.setFocused(search);
+                        for (char character : "iron".toCharArray()) {
+                            require(mc.screen.charTyped(character, 0), "Terminal search did not consume text");
+                        }
+                        require(search.getValue().equals("iron") && repo.getSearchString().equals("iron"),
+                                "Search text did not reach AE2's terminal filter");
+                        require(mc.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_E, 0, 0),
+                                "Focused search did not consume an inventory key press");
+                        search.selectAll();
+                        require(mc.screen.charTyped('x', 0) && search.getValue().equals("x"),
+                                "AE2 select-all did not select terminal search text");
+                        mc.screen.mouseClicked(search.getX() + 1, search.getY() + 1, 1);
+                        require(search.getValue().isEmpty() && repo.getSearchString().isEmpty(),
+                                "Right-click did not clear search");
+                        search.setFocused(false);
                         require(menu.getLinkStatus().connected(), "Client must receive connected status");
                         require(amount(menu, Items.IRON_INGOT) == 64, "Client storage list must show 64 iron");
                         require(menu.getSlots(SlotSemantics.CRAFTING_RESULT).getFirst().getItem().is(Items.OAK_PLANKS),
@@ -157,6 +195,7 @@ public final class PigmeeStationClientProbe {
                         report("PASS: real screen loaded; storage list, extraction, insertion, crafting, "
                                 + "ingredient conservation, real EMI fill-button transfer from adjacent storage, live removal/replacement and client synchronization verified.");
                         finished = true;
+                        if (Boolean.getBoolean("ae2lt.pigmeeClientProbe.createWorld")) mc.stop();
                     }
                     default -> throw new IllegalStateException("Unexpected phase " + phase);
                 }
@@ -166,6 +205,7 @@ public final class PigmeeStationClientProbe {
             report("FAIL phase=" + phase + ": " + error);
             error.printStackTrace();
             finished = true;
+            if (Boolean.getBoolean("ae2lt.pigmeeClientProbe.createWorld")) mc.stop();
         }
     }
 

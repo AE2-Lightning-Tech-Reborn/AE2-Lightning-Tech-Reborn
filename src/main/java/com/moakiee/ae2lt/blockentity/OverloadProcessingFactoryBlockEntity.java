@@ -40,7 +40,6 @@ import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 
 import com.moakiee.ae2lt.block.OverloadProcessingFactoryBlock;
@@ -60,7 +59,7 @@ import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingLocked
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipeCandidate;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipeService;
 import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
@@ -68,7 +67,8 @@ import com.moakiee.ae2lt.util.NativeStackDropHelper;
 public class OverloadProcessingFactoryBlockEntity extends AENetworkedBlockEntity
     implements IUpgradeableObject, FrequencyBindingHost,
         LightningCollapseMatrixHost,
-        GridRecipeMachineHost<OverloadProcessingLockedRecipe, OverloadProcessingRecipeCandidate> {
+        GridRecipeMachineHost<OverloadProcessingLockedRecipe, OverloadProcessingRecipeCandidate>,
+        com.moakiee.ae2lt.ui.MachineUiHost {
     private static final String TAG_INVENTORY = "Inventory";
     private static final String TAG_UPGRADES = "Upgrades";
     private static final String TAG_ENERGY = "Energy";
@@ -596,7 +596,12 @@ public class OverloadProcessingFactoryBlockEntity extends AENetworkedBlockEntity
     }
 
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(OverloadProcessingFactoryMenu.TYPE, player, locator);
+        NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.OverloadProcessingFactoryUi.create(this, player);
     }
 
     public boolean isWorking() {

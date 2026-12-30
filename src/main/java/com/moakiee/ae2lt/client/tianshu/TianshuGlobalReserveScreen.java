@@ -1,17 +1,13 @@
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.moakiee.ae2lt.client.tianshu.TianshuReserveEditorDetails.Variant;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
-import com.moakiee.ae2lt.client.ldlib.LdlibAeSubScreen;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
 import appeng.core.localization.GuiText;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
@@ -32,12 +28,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 
 /** Inventory-maintenance and Tianshu-wide reserved-stock overview. */
 public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuMaintenanceMenu>
-        extends LdlibAeSubScreen<M, TianshuMaintenanceTermScreen<M>> {
-    private ModularUI foreground;
+        extends TianshuMaintenanceSubScreen<M, TianshuMaintenanceTermScreen<M>> {
     private Label valueColumn;
     private Label emptyMessage;
     private Label addHint;
@@ -60,43 +55,37 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
     private static final int VISIBLE_ROWS = 6;
     private static final int EMPTY_TEXT_Y = 121;
 
-    private final LdlibAe2TextField search;
-    private final LdlibRowScroller scrollbar;
-    private final LdlibAe2Button rulesButton;
-    private final LdlibAe2Button reservesButton;
-    private final LdlibAe2TextField reserveAmount;
-    private final LdlibAe2Button addReserveButton;
+    private final TextField search;
+    private final TextField reserveAmount;
+    private final FormButton addReserveButton;
     private final boolean restoreMaintainableView;
     private View view = View.RULES;
-    private boolean awaitingRuleEditor;
-    private int requestedRuleEditorRevision;
+    private Integer requestedRuleEditorRevision;
+    private long displayedSummaryRevision;
 
     public TianshuGlobalReserveScreen(TianshuMaintenanceTermScreen<M> parent) {
         super(parent, "/screens/tianshu_inventory_overview.json");
         restoreMaintainableView = menu.isMaintainableView();
         if (restoreMaintainableView) menu.setMaintainableView(false);
 
-        scrollbar = LdlibRowScroller.add(widgets, "scrollbar");
-        scrollbar.setCaptureMouseWheel(false);
-        search = LdlibAe2TextField.add(widgets, style, "search");
-        search.setPlaceholder(GuiText.SearchPlaceholder.text());
-        search.setResponder(ignored -> {
-            scrollbar.setCurrentScroll(0);
+        search = textField("search");
+        search.textFieldStyle(style -> style.placeholder(GuiText.SearchPlaceholder.text()));
+        search.setTextResponder(ignored -> {
             if (entryList != null) {
-                entryList.setEntries(entries());
+                entryList.scrollToStart();
+                refreshEntries();
             }
         });
-        rulesButton = LdlibAe2Button.addText(widgets, style, "rules", tabLabel(View.RULES), () -> selectView(View.RULES));
-        reservesButton = LdlibAe2Button.addText(widgets, style, "reserves", tabLabel(View.RESERVES), () -> selectView(View.RESERVES));
-        reserveAmount = LdlibAe2TextField.add(widgets, style, "reserveAmount");
-        reserveAmount.setMaxLength(19);
-        reserveAmount.setFilter(TianshuGlobalReserveScreen::validAddAmountDraft);
-        reserveAmount.setPlaceholder(Component.translatable(
-                "ae2lt.tianshu.reserve.add_amount"));
-        reserveAmount.setValue("1");
-        addReserveButton = LdlibAe2Button.addText(widgets, style, "addReserve",
+        textButton("rules", () -> tabLabel(View.RULES), () -> selectView(View.RULES));
+        textButton("reserves", () -> tabLabel(View.RESERVES), () -> selectView(View.RESERVES));
+        reserveAmount = textField("reserveAmount");
+        reserveAmount.setTextValidator(value -> value.length() <= 19 && validAddAmountDraft(value));
+        reserveAmount.textFieldStyle(style -> style.placeholder(Component.translatable(
+                "ae2lt.tianshu.reserve.add_amount")));
+        reserveAmount.setText("1");
+        addReserveButton = textButton("addReserve",
                 Component.translatable("ae2lt.tianshu.reserve.add"), this::addMarkedReserve);
-        widgets.add("back", LdlibAe2Button.back(Component.translatable("gui.back"), this::returnToParent));
+        backButton(this::returnToParent);
     }
 
     @Override
@@ -106,16 +95,19 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         hideSlots();
         super.init();
         var bounds = new Rect2i(LIST_LEFT, FIRST_ROW, LIST_RIGHT - LIST_LEFT, ROW_HEIGHT * VISIBLE_ROWS);
-        entryList = new TianshuMaintenanceList<>(imageWidth, imageHeight, bounds, ROW_HEIGHT, scrollbar,
-                OverviewRow::new, this::openEntry, this::entryTooltip);
-        entryList.setEntries(entries());
+        if (entryList == null) {
+            entryList = new TianshuMaintenanceList<>(bounds, ROW_HEIGHT, widgetBounds("scrollbar"),
+                    OverviewRow::new, this::openEntry, this::entryTooltip, this::isHandlingRightClick);
+        }
         initForeground();
+        refreshEntries();
         updateAddControls();
     }
 
     private void initForeground() {
         int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         var root = new UIElement();
+        root.addChild(entryList);
         LdlibScreens.addLabel(root, Component.translatable("ae2lt.tianshu.maintenance.overview_title"),
                 textColor, 10, 9, 158);
         LdlibScreens.addLabel(root, Component.translatable("ae2lt.tianshu.maintenance.column.item"),
@@ -123,7 +115,9 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         var stock = LdlibScreens.addLabel(root, Component.translatable("ae2lt.tianshu.maintenance.column.stock"),
                 textColor, 0, 53, STOCK_COLUMN_RIGHT);
         stock.textStyle(style -> style.textAlignHorizontal(Horizontal.RIGHT));
-        valueColumn = LdlibScreens.addLabel(root, Component.empty(), textColor, 0, 53, VALUE_COLUMN_RIGHT);
+        valueColumn = LdlibScreens.addLabel(root, Component.translatable(view == View.RULES
+                ? "ae2lt.tianshu.maintenance.column.target" : "ae2lt.tianshu.maintenance.column.reserve"),
+                textColor, 0, 53, VALUE_COLUMN_RIGHT);
         valueColumn.textStyle(style -> style.textAlignHorizontal(Horizontal.RIGHT));
         var divider = new UIElement().setAllowHitTest(false).style(style ->
                 style.background(LdlibScreens.solid(() -> 0x335D646D)));
@@ -135,17 +129,13 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                 textColor, 10, 190, 188);
         overflowMessage = LdlibScreens.addLabel(root,
                 Component.translatable("ae2lt.tianshu.maintenance.summary_too_large"), style.getColor(PaletteColor.ERROR).toARGB(), 10, 232, 187);
-        foreground = LdlibScreens.localLayer(root, imageWidth, imageHeight);
+        setForeground(root);
     }
 
     @Override
     protected void onReturnToParent() {
-        restoreParentViewMode();
-        super.onReturnToParent();
-    }
-
-    private void restoreParentViewMode() {
         if (restoreMaintainableView) menu.setMaintainableView(true);
+        super.onReturnToParent();
     }
 
     void hideSlots() {
@@ -158,9 +148,10 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
     private void selectView(View selected) {
         if (view == selected) return;
         view = selected;
-        scrollbar.setCurrentScroll(0);
-        entryList.setEntries(entries());
-        updateTabLabels();
+        valueColumn.setText(Component.translatable(view == View.RULES
+                ? "ae2lt.tianshu.maintenance.column.target" : "ae2lt.tianshu.maintenance.column.reserve"));
+        entryList.scrollToStart();
+        refreshEntries();
         updateAddControls();
     }
 
@@ -169,38 +160,55 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                 .withStyle(tab == view ? ChatFormatting.AQUA : ChatFormatting.WHITE);
     }
 
-    private void updateTabLabels() {
-        rulesButton.setMessage(tabLabel(View.RULES));
-        reservesButton.setMessage(tabLabel(View.RESERVES));
-    }
-
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
-        if (awaitingRuleEditor
+        if (requestedRuleEditorRevision != null
                 && menu.getMaintenanceEditorRevision() != requestedRuleEditorRevision
                 && menu.getMaintenanceEditorData() != null) {
-            awaitingRuleEditor = false;
+            requestedRuleEditorRevision = null;
             switchToScreen(new TianshuMaintenanceRuleScreen<>(
                     this, menu.getMaintenanceEditorData()));
             return;
         }
-        entryList.setEntries(entries());
-        updateTabLabels();
+        // The terminal repository has no maintenance-page change event; search must keep following it.
+        if (displayedSummaryRevision != menu.getMaintenanceSummaryRevision()
+                || view == View.RESERVES && !search.getValue().isBlank()) {
+            refreshEntries();
+        }
         updateAddControls();
+        boolean available = menu.isMaintenanceAvailable();
+        boolean empty = entryList.isEmpty();
+        emptyMessage.setVisible(!available || empty);
+        if (!available) {
+            emptyMessage.setText(Component.translatable("ae2lt.tianshu.maintenance.unavailable"));
+            emptyMessage.getTextStyle().textColor(style.getColor(PaletteColor.ERROR).toARGB());
+        } else if (empty) {
+            emptyMessage.setText(Component.translatable(view == View.RULES
+                    ? "ae2lt.tianshu.maintenance.empty"
+                    : search.getValue().isBlank() ? "ae2lt.tianshu.reserve.empty" : "ae2lt.tianshu.reserve.no_match"));
+            emptyMessage.getTextStyle().textColor(style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
+        }
+        addHint.setVisible(view == View.RESERVES && available);
+        overflowMessage.setVisible(menu.isMaintenanceSummaryOverflow());
+    }
+
+    private void refreshEntries() {
+        entryList.setEntries(entries());
+        displayedSummaryRevision = menu.getMaintenanceSummaryRevision();
     }
 
     private void updateAddControls() {
         boolean visible = view == View.RESERVES;
         reserveAmount.setVisible(visible);
-        addReserveButton.visible = visible;
+        addReserveButton.setVisible(visible);
         var markSlot = menu.getGlobalReserveMarkSlot();
         markSlot.setActive(visible);
         setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_GLOBAL_RESERVE_MARK, !visible);
-        addReserveButton.active = visible
+        addReserveButton.setActive(visible
                 && menu.isMaintenanceAvailable()
                 && markedReserveKey() != null
-                && parsedAddAmount() != Long.MIN_VALUE;
+                && parsedAddAmount() != Long.MIN_VALUE);
     }
 
     private static boolean validAddAmountDraft(String value) {
@@ -233,7 +241,7 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         menu.sendGlobalReserve(key, value, ReservedStockMatchMode.EXACT);
         menu.getGlobalReserveMarkSlot().setFilterTo(
                 net.minecraft.world.item.ItemStack.EMPTY);
-        reserveAmount.setValue("1");
+        reserveAmount.setText("1");
     }
 
     private List<OverviewEntry> entries() {
@@ -277,32 +285,7 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         }
         result.sort(Comparator.comparing(OverviewEntry::displayName, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(entry -> entry.summary().key().getId().toString()));
-        return List.copyOf(result);
-    }
-
-    @Override
-    public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-        super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
-        valueColumn.setText(Component.translatable(view == View.RULES
-                ? "ae2lt.tianshu.maintenance.column.target" : "ae2lt.tianshu.maintenance.column.reserve"));
-
-        entryList.render(graphics, mouseX, mouseY);
-
-        boolean available = menu.isMaintenanceAvailable();
-        boolean empty = entryList.isEmpty();
-        emptyMessage.setVisible(!available || empty);
-        if (!available) {
-            emptyMessage.setText(Component.translatable("ae2lt.tianshu.maintenance.unavailable"));
-            emptyMessage.getTextStyle().textColor(style.getColor(PaletteColor.ERROR).toARGB());
-        } else if (empty) {
-            emptyMessage.setText(Component.translatable(view == View.RULES
-                    ? "ae2lt.tianshu.maintenance.empty"
-                    : search.getValue().isBlank() ? "ae2lt.tianshu.reserve.empty" : "ae2lt.tianshu.reserve.no_match"));
-            emptyMessage.getTextStyle().textColor(style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
-        }
-        addHint.setVisible(view == View.RESERVES && available);
-        overflowMessage.setVisible(menu.isMaintenanceSummaryOverflow());
-        foreground.getWidget().render(graphics, mouseX, mouseY, 0);
+        return result;
     }
 
     private final class OverviewRow extends TianshuMaintenanceList.Row {
@@ -327,15 +310,9 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         }
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        return entryList.mouseClicked(mouseX - leftPos, mouseY - topPos, button)
-                || super.mouseClicked(mouseX, mouseY, button);
-    }
-
     private void openEntry(OverviewEntry entry) {
         var summary = entry.summary();
-        if (entry.view() == View.RULES) {
+        if (view == View.RULES) {
             requestRuleEditor(summary.key());
         } else {
             switchToScreen(new GlobalReserveEditScreen<>(this, summary, variantsFor(summary.key())));
@@ -343,16 +320,9 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
     }
 
     private void requestRuleEditor(AEKey key) {
-        if (key == null || awaitingRuleEditor) return;
+        if (key == null || requestedRuleEditorRevision != null) return;
         requestedRuleEditorRevision = menu.getMaintenanceEditorRevision();
-        awaitingRuleEditor = true;
         menu.requestMaintenanceEditor(key);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        return entryList.mouseScrolled(mouseX - leftPos, mouseY - topPos, scrollY)
-                || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
@@ -396,14 +366,6 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         return lines;
     }
 
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            returnToParent();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
 
     private static int badgeColor(MaintenanceSummarySyncPacket.Entry entry) {
         if (!entry.ruleConfigured()) return entry.globalReserve() == 0L ? 0xFF8A9199 : 0xFF3E7FB5;
@@ -432,31 +394,31 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         return amount < 0L ? "∞" : Long.toString(amount);
     }
 
-    private List<ReserveVariant> variantsFor(AEKey selected) {
+    private List<Variant> variantsFor(AEKey selected) {
         var identity = selected.dropSecondary();
-        var variants = new LinkedHashMap<AEKey, ReserveVariant>();
+        var variants = new LinkedHashMap<AEKey, Variant>();
         for (var networkEntry : getParent().getNetworkEntriesForMaintenance()) {
             var candidate = networkEntry.getWhat();
             if (candidate == null || !identity.equals(candidate.dropSecondary())) continue;
             var summary = menu.getMaintenanceSummaryEntry(candidate);
             boolean exactReserve = summary != null && summary.globalReserveConfigured()
                     && summary.globalMode() == ReservedStockMatchMode.EXACT;
-            var variant = new ReserveVariant(candidate,
+            var variant = new Variant(candidate,
                     Math.max(0L, networkEntry.getStoredAmount()), networkEntry.isCraftable(), exactReserve);
-            variants.merge(candidate, variant, (left, right) -> new ReserveVariant(
+            variants.merge(candidate, variant, (left, right) -> new Variant(
                     candidate, Math.max(left.storedAmount(), right.storedAmount()),
                     left.craftable() || right.craftable(),
                     left.exactReserveConfigured() || right.exactReserveConfigured()));
         }
         var selectedSummary = menu.getMaintenanceSummaryEntry(selected);
-        variants.putIfAbsent(selected, new ReserveVariant(selected,
+        variants.putIfAbsent(selected, new Variant(selected,
                 selectedSummary != null ? selectedSummary.storedAmount() : 0L,
                 selectedSummary != null && selectedSummary.craftable(),
                 selectedSummary != null && selectedSummary.globalReserveConfigured()
                         && selectedSummary.globalMode() == ReservedStockMatchMode.EXACT));
         return variants.values().stream()
                 .sorted(Comparator.comparing(
-                                (ReserveVariant variant) -> variant.key().getDisplayName().getString(),
+                                (Variant variant) -> variant.key().getDisplayName().getString(),
                                 String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(variant -> variant.key().getId().toString()))
                 .toList();
@@ -473,16 +435,12 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         }
     }
 
+    // The view distinguishes otherwise equal row snapshots so changing tabs rebuilds their columns.
     private record OverviewEntry(MaintenanceSummarySyncPacket.Entry summary, String displayName, View view) {
     }
 
-    private record ReserveVariant(
-            AEKey key, long storedAmount, boolean craftable, boolean exactReserveConfigured) {
-    }
-
     private static final class GlobalReserveEditScreen<M extends MEStorageMenu & TianshuMaintenanceMenu>
-            extends LdlibAeSubScreen<M, TianshuGlobalReserveScreen<M>> {
-        private TianshuReserveEditorDetails details;
+            extends TianshuMaintenanceSubScreen<M, TianshuGlobalReserveScreen<M>> {
 
         @Override
         protected PageAnchor getHelpTopic() {
@@ -490,84 +448,61 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         }
 
         private final MaintenanceSummarySyncPacket.Entry entry;
-        private final List<ReserveVariant> variants;
-        private final LdlibAe2TextField amount;
-        private final LdlibAe2Button modeButton;
-        private final LdlibAe2Button deleteButton;
-        private final LdlibAe2Button saveButton;
-        private final LdlibRowScroller scrollbar;
-        private ReservedStockMatchMode mode;
+        private final List<Variant> variants;
+        private final TextField amount;
+        private TianshuReserveEditorDetails details;
+        private final ReservedStockMatchMode mode;
 
         GlobalReserveEditScreen(
                 TianshuGlobalReserveScreen<M> parent,
                 MaintenanceSummarySyncPacket.Entry entry,
-                List<ReserveVariant> variants) {
+                List<Variant> variants) {
             this(parent, entry, variants,
-                    new EditorState(entry.globalReserve(), entry.globalMode()));
+                    entry.globalReserve(), entry.globalMode());
         }
 
         private GlobalReserveEditScreen(
                 TianshuGlobalReserveScreen<M> parent,
                 MaintenanceSummarySyncPacket.Entry entry,
-                List<ReserveVariant> variants,
-                EditorState state) {
-            super(parent, state.mode == ReservedStockMatchMode.IGNORE_SECONDARY
+                List<Variant> variants,
+                long initialAmount, ReservedStockMatchMode mode) {
+            super(parent, mode == ReservedStockMatchMode.IGNORE_SECONDARY
                     ? "/screens/tianshu_reserve_edit_expanded.json"
                     : "/screens/tianshu_reserve_edit.json");
             this.entry = entry;
-            this.variants = List.copyOf(variants);
-            this.mode = state.mode;
+            this.variants = variants;
+            this.mode = mode;
 
-            scrollbar = LdlibRowScroller.add(widgets, "scrollbar");
-            scrollbar.setCaptureMouseWheel(false);
-            amount = LdlibAe2TextField.add(widgets, style, "amount");
-            amount.setMaxLength(19);
-            amount.setFilter(GlobalReserveEditScreen::validDraft);
-            amount.setValue(Long.toString(state.amount));
-            var scopeButton = LdlibAe2Button.addText(widgets, style, "scope",
+            amount = textField("amount");
+            amount.setTextValidator(value -> value.length() <= 19 && validDraft(value));
+            amount.setText(Long.toString(initialAmount));
+            var scopeButton = textButton("scope",
                     Component.translatable("ae2lt.tianshu.reserve.global"), () -> { });
-            scopeButton.active = false;
-            modeButton = LdlibAe2Button.addText(widgets, style, "mode", modeLabel(), this::toggleMode);
-            LdlibAe2Button.addText(widgets, style, "zero", Component.literal("0"), () -> amount.setValue("0"));
-            LdlibAe2Button.addText(widgets, style, "stack", Component.literal("64"), () -> amount.setValue("64"));
-            LdlibAe2Button.addText(widgets, style, "infinite", Component.literal("∞"), () -> amount.setValue("-1"));
-            deleteButton = LdlibAe2Button.addText(widgets, style, "delete",
+            scopeButton.setActive(false);
+            textButton("mode", Component.translatable(mode == ReservedStockMatchMode.EXACT
+                    ? "ae2lt.tianshu.reserve.exact" : "ae2lt.tianshu.reserve.ignore_nbt"), this::toggleMode);
+            textButton("zero", Component.literal("0"), () -> amount.setText("0"));
+            textButton("stack", Component.literal("64"), () -> amount.setText("64"));
+            textButton("infinite", Component.literal("∞"), () -> amount.setText("-1"));
+            var deleteButton = textButton("delete",
                     Component.translatable("ae2lt.tianshu.reserve.delete"), this::delete);
-            saveButton = LdlibAe2Button.addText(widgets, style, "save", Component.translatable("gui.done"), this::save);
-            LdlibAe2Button.addText(widgets, style, "cancel", Component.translatable("gui.cancel"), this::returnToParent);
-            widgets.add("back", LdlibAe2Button.back(Component.translatable("gui.back"), this::returnToParent));
-        }
-
-        @Override
-        protected void onReturnToParent() {
-            if (details != null) {
-                details.onRemoved();
-            }
-            super.onReturnToParent();
-        }
-
-        @Override
-        public void removed() {
-            try {
-                if (details != null) {
-                    details.onRemoved();
-                }
-            } finally {
-                super.removed();
-            }
+            var saveButton = textButton("save", Component.translatable("gui.done"), this::save);
+            textButton("cancel", Component.translatable("gui.cancel"), this::returnToParent);
+            backButton(this::returnToParent);
+            deleteButton.setActive(entry.globalReserveConfigured());
+            saveButton.setActive(parsedAmount() != Long.MIN_VALUE);
+            amount.registerValueListener(ignored -> saveButton.setActive(parsedAmount() != Long.MIN_VALUE));
         }
 
         @Override
         public void init() {
-            if (details != null) {
-                details.onRemoved();
-            }
             super.init();
-            details = new TianshuReserveEditorDetails(imageWidth, imageHeight, font, style, entry.key(),
-                    mode == ReservedStockMatchMode.IGNORE_SECONDARY,
-                    variants.stream().map(variant -> new TianshuReserveEditorDetails.Variant(
-                            variant.key(), variant.storedAmount(), variant.craftable(),
-                            variant.exactReserveConfigured())).toList(), scrollbar);
+            if (details == null) {
+                details = new TianshuReserveEditorDetails(imageWidth, font, style, entry.key(),
+                        mode == ReservedStockMatchMode.IGNORE_SECONDARY,
+                        variants, widgetBounds("scrollbar"), this::stockText, this::isHandlingRightClick);
+            }
+            setForeground(details);
         }
 
         private static boolean validDraft(String value) {
@@ -591,20 +526,12 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         private void toggleMode() {
             long parsed = parsedAmount();
             if (parsed == Long.MIN_VALUE) return;
-            mode = mode == ReservedStockMatchMode.EXACT
+            var nextMode = mode == ReservedStockMatchMode.EXACT
                     ? ReservedStockMatchMode.IGNORE_SECONDARY : ReservedStockMatchMode.EXACT;
             var next = new GlobalReserveEditScreen<>(
-                    getParent(), entry, variants, new EditorState(parsed, mode));
-            if (details != null) {
-                details.onRemoved();
-            }
-            releaseBackground();
+                    getParent(), entry, variants, parsed, nextMode);
+            releaseMountedUi();
             switchToScreen(next);
-        }
-
-        private Component modeLabel() {
-            return Component.translatable(mode == ReservedStockMatchMode.EXACT
-                    ? "ae2lt.tianshu.reserve.exact" : "ae2lt.tianshu.reserve.ignore_nbt");
         }
 
         private void save() {
@@ -619,23 +546,6 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
             returnToParent();
         }
 
-        @Override
-        protected void updateBeforeRender() {
-            super.updateBeforeRender();
-            deleteButton.active = entry.globalReserveConfigured();
-            saveButton.active = parsedAmount() != Long.MIN_VALUE;
-            modeButton.setMessage(modeLabel());
-        }
-
-        @Override
-        public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-            super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
-            var stock = Component.translatable("ae2lt.tianshu.reserve.current_protected",
-                    compactAmount(entry.key(), visibleStock()), compactAmount(entry.key(), protectedStock()));
-            details.render(graphics, mouseX, mouseY,
-                    Component.literal(font.plainSubstrByWidth(stock.getString(), 187)));
-        }
-
         private long visibleStock() {
             if (mode == ReservedStockMatchMode.EXACT) return entry.storedAmount();
             long total = 0L;
@@ -647,39 +557,16 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
             return total;
         }
 
-        private long protectedStock() {
+        private Component stockText() {
             long stock = visibleStock();
             long configured = parsedAmount();
-            if (configured == Long.MIN_VALUE || configured == 0L) return 0L;
-            return configured < 0L ? stock : Math.min(stock, configured);
+            long protectedAmount = configured == Long.MIN_VALUE || configured == 0L ? 0L
+                    : configured < 0L ? stock : Math.min(stock, configured);
+            var text = Component.translatable("ae2lt.tianshu.reserve.current_protected",
+                    compactAmount(entry.key(), stock), compactAmount(entry.key(), protectedAmount));
+            return Component.literal(font.plainSubstrByWidth(text.getString(), 187));
         }
 
-        @Override
-        public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-            return details.scrollVariantsAtY(mouseY - topPos, scrollY)
-                    || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
-        }
 
-        @Override
-        protected void renderTooltip(GuiGraphics graphics, int x, int y) {
-            var lines = details.tooltipTextsAt(x - leftPos, y - topPos);
-            if (!lines.isEmpty()) {
-                drawTooltip(graphics, x, y, lines);
-                return;
-            }
-            super.renderTooltip(graphics, x, y);
-        }
-
-        @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-                returnToParent();
-                return true;
-            }
-            return super.keyPressed(keyCode, scanCode, modifiers);
-        }
-
-        private record EditorState(long amount, ReservedStockMatchMode mode) {
-        }
     }
 }

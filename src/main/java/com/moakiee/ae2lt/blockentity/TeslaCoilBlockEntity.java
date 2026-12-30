@@ -14,7 +14,6 @@ import appeng.api.orientation.BlockOrientation;
 import appeng.api.orientation.RelativeSide;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 
 import com.moakiee.ae2lt.block.TeslaCoilBlock;
@@ -31,7 +30,7 @@ import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilLogic;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilMode;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilStatus;
 import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.menu.TeslaCoilMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
@@ -49,7 +48,8 @@ import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
-        implements IActionHost, FrequencyBindingHost, LightningCollapseMatrixHost, RedstoneControlledMachine {
+        implements IActionHost, FrequencyBindingHost, LightningCollapseMatrixHost, RedstoneControlledMachine,
+                com.moakiee.ae2lt.ui.MachineUiHost {
     public static final int ENERGY_CAPACITY = 16_000_000;
     private static final String TAG_INVENTORY = "Inventory";
     private static final String TAG_ENERGY = "Energy";
@@ -363,7 +363,12 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     }
 
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(TeslaCoilMenu.TYPE, player, locator);
+        NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.TeslaCoilUi.create(this, player);
     }
 
     public boolean isWorking() {

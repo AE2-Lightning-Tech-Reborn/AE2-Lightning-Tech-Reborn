@@ -1,19 +1,14 @@
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.moakiee.ae2lt.client.tianshu.TianshuReserveEditorDetails.Variant;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import appeng.client.gui.AEBaseScreen;
-import com.moakiee.ae2lt.client.ldlib.LdlibAeSubScreen;
 import guideme.PageAnchor;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Checkbox;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
 import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
@@ -31,12 +26,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
-import org.lwjgl.glfw.GLFW;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 
 /** Shift-middle-click inventory-maintenance rule editor, backed by the menu-bound Tianshu. */
 public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & TianshuMaintenanceMenu>
-        extends LdlibAeSubScreen<M, AEBaseScreen<M>> {
-    private ModularUI foreground;
+        extends TianshuMaintenanceSubScreen<M, AEBaseScreen<M>> {
     private Label topologyCaption;
     private List<Label> topologyColumns;
     private TianshuMaintenanceList<ReserveDraft> entryList;
@@ -53,15 +47,11 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
     private static final int VISIBLE_ROWS = 3;
 
     private final Draft draft;
-    private final LdlibAe2TextField lower;
-    private final LdlibAe2TextField upper;
-    private final LdlibAe2TextField perJob;
-    private final LdlibAe2Checkbox enabled;
-    private final LdlibRowScroller scrollbar;
-    private final LdlibAe2Button saveButton;
-    private final LdlibAe2Button deleteButton;
-    private final LdlibAe2Button checkButton;
-    private final LdlibAe2Button cancelJobButton;
+    private final TextField lower;
+    private final TextField upper;
+    private final TextField perJob;
+    private final com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle enabled;
+    private final FormButton saveButton;
     private boolean deleteArmed;
 
     public TianshuMaintenanceRuleScreen(
@@ -72,21 +62,32 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         lower = numberField("lower", data.lowerThreshold());
         upper = numberField("upper", data.upperThreshold());
         perJob = numberField("perJob", data.amountPerJob());
-        enabled = LdlibAe2Checkbox.add(widgets, style, "enabled",
-                Component.translatable("ae2lt.tianshu.maintenance.enabled"), null);
-        enabled.setSelected(data.enabled());
+        enabled = checkbox("enabled",
+                Component.translatable("ae2lt.tianshu.maintenance.enabled"));
+        enabled.setOn(data.enabled(), false);
 
-        scrollbar = LdlibRowScroller.add(widgets, "scrollbar");
-        scrollbar.setCaptureMouseWheel(false);
-        checkButton = LdlibAe2Button.addText(widgets, style, "check",
+        var checkButton = textButton("check",
                 Component.translatable("ae2lt.tianshu.maintenance.check_now"), this::checkNow);
-        cancelJobButton = LdlibAe2Button.addText(widgets, style, "cancelJob",
+        var cancelJobButton = textButton("cancelJob",
                 Component.translatable("ae2lt.tianshu.maintenance.cancel_job"), this::cancelJob);
-        deleteButton = LdlibAe2Button.addText(widgets, style, "delete",
-                Component.translatable("ae2lt.tianshu.maintenance.delete"), this::delete);
-        LdlibAe2Button.addText(widgets, style, "cancel", Component.translatable("gui.cancel"), this::returnToParent);
-        saveButton = LdlibAe2Button.addText(widgets, style, "save", Component.translatable("gui.done"), this::save);
-        widgets.add("back", LdlibAe2Button.back(Component.translatable("gui.back"), this::returnToParent));
+        var deleteButton = textButton("delete",
+                () -> Component.translatable(deleteArmed
+                        ? "ae2lt.tianshu.maintenance.confirm_delete" : "ae2lt.tianshu.maintenance.delete"), this::delete);
+        textButton("cancel", Component.translatable("gui.cancel"), this::returnToParent);
+        saveButton = textButton("save", Component.translatable("gui.done"), this::save);
+        backButton(this::returnToParent);
+        boolean existing = data.ruleId() != null;
+        deleteButton.setVisible(existing);
+        deleteButton.setActive(existing);
+        checkButton.setVisible(existing);
+        checkButton.setActive(existing && data.status() != InventoryMaintenanceStatus.CRAFTING
+                && data.status() != InventoryMaintenanceStatus.CANCELLING);
+        cancelJobButton.setVisible(existing);
+        cancelJobButton.setActive(existing && (data.status() == InventoryMaintenanceStatus.CRAFTING
+                || data.status() == InventoryMaintenanceStatus.CANCELLING));
+        lower.registerValueListener(ignored -> refreshValidation());
+        upper.registerValueListener(ignored -> refreshValidation());
+        perJob.registerValueListener(ignored -> refreshValidation());
     }
 
     @Override
@@ -95,15 +96,20 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         hideTerminalSlots();
         super.init();
         var bounds = new Rect2i(LIST_LEFT, FIRST_ROW_Y, LIST_RIGHT - LIST_LEFT, ROW_HEIGHT * VISIBLE_ROWS);
-        entryList = new TianshuMaintenanceList<>(imageWidth, imageHeight, bounds, ROW_HEIGHT, scrollbar,
-                TopologyRow::new, this::openEntry, this::entryTooltip);
-        entryList.setEntries(draft.reserves);
+        boolean rebind = entryList != null;
+        if (!rebind) {
+            entryList = new TianshuMaintenanceList<>(bounds, ROW_HEIGHT, widgetBounds("scrollbar"),
+                    TopologyRow::new, this::openEntry, this::entryTooltip, this::isHandlingRightClick);
+            entryList.setEntries(draft.reserves);
+        }
         initForeground();
+        if (rebind) entryList.refreshRows();
     }
 
     private void initForeground() {
         int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         var root = new UIElement();
+        root.addChild(entryList);
         LdlibScreens.addLabel(root, Component.translatable(draft.data.ruleId() == null
                         ? "ae2lt.tianshu.maintenance.create_title" : "ae2lt.tianshu.maintenance.edit_title"),
                 textColor, 10, 9, 158);
@@ -127,7 +133,8 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         topologyColumns = List.of(topologyColumn(root, "stock", 117, textColor),
                 topologyColumn(root, "global_short", 151, textColor),
                 topologyColumn(root, "rule_short", 179, textColor));
-        foreground = LdlibScreens.localLayer(root, imageWidth, imageHeight);
+        setForeground(root);
+        refreshValidation();
     }
 
     private Label topologyColumn(UIElement root, String key, int center, int textColor) {
@@ -136,11 +143,10 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         return LdlibScreens.addLabel(root, caption, textColor, center - width / 2, 116, width + 1);
     }
 
-    private LdlibAe2TextField numberField(String id, long initialValue) {
-        var field = LdlibAe2TextField.add(widgets, style, id);
-        field.setMaxLength(19);
-        field.setFilter(TianshuMaintenanceRuleScreen::isNonNegativeIntegerDraft);
-        field.setValue(Long.toString(initialValue));
+    private TextField numberField(String id, long initialValue) {
+        var field = textField(id);
+        field.setTextValidator(value -> value.length() <= 19 && isNonNegativeIntegerDraft(value));
+        field.setText(Long.toString(initialValue));
         return field;
     }
 
@@ -172,29 +178,9 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         return false;
     }
 
-    @Override
-    protected void updateBeforeRender() {
-        super.updateBeforeRender();
-        saveButton.active = validationError() == null;
-        deleteButton.visible = draft.data.ruleId() != null;
-        deleteButton.active = draft.data.ruleId() != null;
-        deleteButton.setMessage(Component.translatable(deleteArmed
-                ? "ae2lt.tianshu.maintenance.confirm_delete"
-                : "ae2lt.tianshu.maintenance.delete"));
-
-        boolean existing = draft.data.ruleId() != null;
-        checkButton.visible = existing;
-        checkButton.active = existing && draft.data.status() != InventoryMaintenanceStatus.CRAFTING
-                && draft.data.status() != InventoryMaintenanceStatus.CANCELLING;
-        cancelJobButton.visible = existing;
-        cancelJobButton.active = existing && (draft.data.status() == InventoryMaintenanceStatus.CRAFTING
-                || draft.data.status() == InventoryMaintenanceStatus.CANCELLING);
-    }
-
-    @Override
-    public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-        super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
+    private void refreshValidation() {
         Component error = validationError();
+        saveButton.setActive(error == null);
         boolean topology = error == null && !draft.data.recoveryPage();
         topologyCaption.setText(error != null
                 ? Component.literal(font.plainSubstrByWidth(error.getString(), 181))
@@ -203,9 +189,6 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         topologyCaption.getTextStyle().textColor(style.getColor(
                 topology ? PaletteColor.DEFAULT_TEXT_COLOR : PaletteColor.ERROR).toARGB());
         for (var column : topologyColumns) column.setVisible(topology);
-
-        entryList.render(graphics, mouseX, mouseY);
-        foreground.getWidget().render(graphics, mouseX, mouseY, 0);
     }
 
     private static Component reserveText(long amount, ReservedStockMatchMode mode) {
@@ -233,21 +216,11 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         }
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        return entryList.mouseClicked(mouseX - leftPos, mouseY - topPos, button)
-                || super.mouseClicked(mouseX, mouseY, button);
-    }
-
     private void openEntry(ReserveDraft reserve) {
         switchToScreen(new ReserveEditorScreen<>(this, reserve,
-                draft.data.target().equals(reserve.key) ? draft.data.variants() : List.of()));
-    }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        return entryList.mouseScrolled(mouseX - leftPos, mouseY - topPos, scrollY)
-                || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+                draft.data.target().equals(reserve.key) ? draft.data.variants().stream()
+                        .map(variant -> new Variant(variant.key(), variant.storedAmount(), variant.craftable(), false))
+                        .toList() : List.of()));
     }
 
     @Override
@@ -303,7 +276,7 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         menu.sendMaintenanceSave(new SaveMaintenanceRulePacket(
                 menu.containerId, menu.getTianshuSelectionRevision(), draft.data.target(),
                 draft.data.ruleId(), false, parsedLower, parsedUpper, parsedPerJob,
-                enabled.isSelected(), edits));
+                enabled.isOn(), edits));
         returnToParent();
     }
 
@@ -331,7 +304,7 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         returnToParent();
     }
 
-    private static Long parse(LdlibAe2TextField field) {
+    private static Long parse(TextField field) {
         try {
             return Long.parseLong(field.getValue());
         } catch (NumberFormatException ignored) {
@@ -339,14 +312,6 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         }
     }
 
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            returnToParent();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
 
     private static String compactAmount(AEKey key, long amount) {
         return key.formatAmount(Math.max(0L, amount), AmountFormat.SLOT);
@@ -408,70 +373,56 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
 
     /** Second-level editor. Values are committed to the parent draft only when Done is pressed. */
     private static final class ReserveEditorScreen<M extends MEStorageMenu & TianshuMaintenanceMenu>
-            extends LdlibAeSubScreen<M, TianshuMaintenanceRuleScreen<M>> {
-        private TianshuReserveEditorDetails details;
+            extends TianshuMaintenanceSubScreen<M, TianshuMaintenanceRuleScreen<M>> {
 
         @Override
         protected PageAnchor getHelpTopic() {
             return TianshuMaintenanceTermScreen.terminalHelpTopic(menu,
-                    global ? "global-reserves" : "inventory-maintenance");
+                    draft.global ? "global-reserves" : "inventory-maintenance");
         }
 
         private final ReserveDraft reserve;
-        private final List<MaintenanceEditorData.VariantEntry> variants;
-        private final LdlibAe2TextField amount;
-        private final LdlibAe2Button scopeButton;
-        private final LdlibAe2Button modeButton;
-        private final LdlibAe2Button deleteButton;
-        private final LdlibAe2Button saveButton;
-        private final LdlibRowScroller scrollbar;
-        private boolean global = true;
-        private long globalAmount;
-        private ReservedStockMatchMode globalMode;
-        private long ruleAmount;
-        private ReservedStockMatchMode ruleMode;
+        private final List<Variant> variants;
+        private final TextField amount;
+        private TianshuReserveEditorDetails details;
+        private final ReserveEditDraft draft;
 
         ReserveEditorScreen(
                 TianshuMaintenanceRuleScreen<M> parent,
                 ReserveDraft reserve,
-                List<MaintenanceEditorData.VariantEntry> variants) {
-            this(parent, reserve, variants, new EditorState(
-                    true, reserve.globalAmount, reserve.globalMode,
-                    reserve.ruleAmount, reserve.ruleMode));
+                List<Variant> variants) {
+            this(parent, reserve, variants, new ReserveEditDraft(reserve));
         }
 
         private ReserveEditorScreen(
                 TianshuMaintenanceRuleScreen<M> parent,
                 ReserveDraft reserve,
-                List<MaintenanceEditorData.VariantEntry> variants,
-                EditorState state) {
+                List<Variant> variants,
+                ReserveEditDraft state) {
             super(parent, state.selectedMode() == ReservedStockMatchMode.IGNORE_SECONDARY
                     ? "/screens/tianshu_reserve_edit_expanded.json"
                     : "/screens/tianshu_reserve_edit.json");
             this.reserve = reserve;
-            this.variants = List.copyOf(variants);
-            global = state.global;
-            globalAmount = state.globalAmount;
-            globalMode = state.globalMode;
-            ruleAmount = state.ruleAmount;
-            ruleMode = state.ruleMode;
+            this.variants = variants;
+            this.draft = state;
 
-            scrollbar = LdlibRowScroller.add(widgets, "scrollbar");
-            scrollbar.setCaptureMouseWheel(false);
-            amount = LdlibAe2TextField.add(widgets, style, "amount");
-            amount.setMaxLength(19);
-            amount.setFilter(ReserveEditorScreen::validDraft);
-            amount.setValue(formatReserve(globalAmount).replace("∞", "-1"));
-            scopeButton = LdlibAe2Button.addText(widgets, style, "scope", scopeLabel(), this::toggleScope);
-            modeButton = LdlibAe2Button.addText(widgets, style, "mode", modeLabel(), this::toggleMode);
-            LdlibAe2Button.addText(widgets, style, "zero", Component.literal("0"), () -> amount.setValue("0"));
-            LdlibAe2Button.addText(widgets, style, "stack", Component.literal("64"), () -> amount.setValue("64"));
-            LdlibAe2Button.addText(widgets, style, "infinite", Component.literal("∞"), () -> amount.setValue("-1"));
-            deleteButton = LdlibAe2Button.addText(widgets, style, "delete",
+            amount = textField("amount");
+            amount.setTextValidator(value -> value.length() <= 19 && validDraft(value));
+            amount.setText(Long.toString(draft.selectedAmount()));
+            textButton("scope", () -> Component.translatable(draft.global
+                    ? "ae2lt.tianshu.reserve.global" : "ae2lt.tianshu.reserve.rule"), this::toggleScope);
+            textButton("mode", () -> TianshuMaintenanceRuleScreen.modeLabel(draft.selectedMode()), this::toggleMode);
+            textButton("zero", Component.literal("0"), () -> amount.setText("0"));
+            textButton("stack", Component.literal("64"), () -> amount.setText("64"));
+            textButton("infinite", Component.literal("∞"), () -> amount.setText("-1"));
+            var deleteButton = textButton("delete",
                     Component.translatable("ae2lt.tianshu.reserve.delete"), this::delete);
-            LdlibAe2Button.addText(widgets, style, "cancel", Component.translatable("gui.cancel"), this::returnToParent);
-            saveButton = LdlibAe2Button.addText(widgets, style, "save", Component.translatable("gui.done"), this::save);
-            widgets.add("back", LdlibAe2Button.back(Component.translatable("gui.back"), this::returnToParent));
+            textButton("cancel", Component.translatable("gui.cancel"), this::returnToParent);
+            var saveButton = textButton("save", Component.translatable("gui.done"), this::save);
+            backButton(this::returnToParent);
+            deleteButton.setActive(draft.selectedAmount() != 0L);
+            saveButton.setActive(parsedAmount() != Long.MIN_VALUE);
+            amount.registerValueListener(ignored -> saveButton.setActive(parsedAmount() != Long.MIN_VALUE));
         }
 
         @Override
@@ -485,34 +436,16 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         }
 
         @Override
-        protected void onReturnToParent() {
-            if (details != null) {
-                details.onRemoved();
-            }
-            super.onReturnToParent();
-        }
-
-        @Override
-        public void removed() {
-            try {
-                if (details != null) {
-                    details.onRemoved();
-                }
-            } finally {
-                super.removed();
-            }
-        }
-
-        @Override
         public void init() {
-            if (details != null) {
-                details.onRemoved();
-            }
             super.init();
-            details = new TianshuReserveEditorDetails(imageWidth, imageHeight, font, style, reserve.key,
-                    (global ? globalMode : ruleMode) == ReservedStockMatchMode.IGNORE_SECONDARY,
-                    variants.stream().map(variant -> new TianshuReserveEditorDetails.Variant(
-                            variant.key(), variant.storedAmount(), variant.craftable(), false)).toList(), scrollbar);
+            if (details == null) {
+                details = new TianshuReserveEditorDetails(imageWidth, font, style, reserve.key,
+                        draft.selectedMode() == ReservedStockMatchMode.IGNORE_SECONDARY,
+                        variants, widgetBounds("scrollbar"),
+                        () -> Component.translatable("ae2lt.tianshu.reserve.current_stock",
+                                compactAmount(reserve.key, reserve.storedAmount)), this::isHandlingRightClick);
+            }
+            setForeground(details);
         }
 
         private static boolean validDraft(String value) {
@@ -533,123 +466,79 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
             }
         }
 
-        private void storeVisibleDraft() {
+        private boolean storeVisibleDraft() {
             long parsed = parsedAmount();
-            if (parsed == Long.MIN_VALUE) return;
-            if (global) globalAmount = parsed;
-            else ruleAmount = parsed;
+            if (parsed == Long.MIN_VALUE) return false;
+            if (draft.global) draft.globalAmount = parsed;
+            else draft.ruleAmount = parsed;
+            return true;
         }
 
         private void toggleScope() {
-            if (parsedAmount() == Long.MIN_VALUE) return;
-            storeVisibleDraft();
-            global = !global;
+            if (!storeVisibleDraft()) return;
+            draft.global = !draft.global;
             reopen();
         }
 
         private void toggleMode() {
-            if (parsedAmount() == Long.MIN_VALUE) return;
-            storeVisibleDraft();
-            if (global) {
-                globalMode = globalMode == ReservedStockMatchMode.EXACT
+            if (!storeVisibleDraft()) return;
+            if (draft.global) {
+                draft.globalMode = draft.globalMode == ReservedStockMatchMode.EXACT
                         ? ReservedStockMatchMode.IGNORE_SECONDARY : ReservedStockMatchMode.EXACT;
             } else {
-                ruleMode = ruleMode == ReservedStockMatchMode.EXACT
+                draft.ruleMode = draft.ruleMode == ReservedStockMatchMode.EXACT
                         ? ReservedStockMatchMode.IGNORE_SECONDARY : ReservedStockMatchMode.EXACT;
             }
             reopen();
         }
 
         private void reopen() {
-            var next = new ReserveEditorScreen<>(getParent(), reserve, variants,
-                    new EditorState(global, globalAmount, globalMode, ruleAmount, ruleMode));
-            if (details != null) {
-                details.onRemoved();
-            }
-            releaseBackground();
+            var next = new ReserveEditorScreen<>(getParent(), reserve, variants, draft);
+            releaseMountedUi();
             switchToScreen(next);
         }
 
-        private Component scopeLabel() {
-            return Component.translatable(global
-                    ? "ae2lt.tianshu.reserve.global" : "ae2lt.tianshu.reserve.rule");
-        }
-
-        private Component modeLabel() {
-            var mode = global ? globalMode : ruleMode;
-            return TianshuMaintenanceRuleScreen.modeLabel(mode);
-        }
-
         private void save() {
-            if (parsedAmount() == Long.MIN_VALUE) return;
-            storeVisibleDraft();
-            reserve.globalAmount = globalAmount;
-            reserve.globalMode = globalMode;
-            reserve.ruleAmount = ruleAmount;
-            reserve.ruleMode = ruleMode;
-            returnToParent();
+            if (!storeVisibleDraft()) return;
+            commit();
         }
 
         private void delete() {
-            if (global) globalAmount = 0L;
-            else ruleAmount = 0L;
-            reserve.globalAmount = globalAmount;
-            reserve.globalMode = globalMode;
-            reserve.ruleAmount = ruleAmount;
-            reserve.ruleMode = ruleMode;
+            if (draft.global) draft.globalAmount = 0L;
+            else draft.ruleAmount = 0L;
+            commit();
+        }
+
+        private void commit() {
+            reserve.globalAmount = draft.globalAmount;
+            reserve.globalMode = draft.globalMode;
+            reserve.ruleAmount = draft.ruleAmount;
+            reserve.ruleMode = draft.ruleMode;
             returnToParent();
         }
 
-        @Override
-        protected void updateBeforeRender() {
-            super.updateBeforeRender();
-            deleteButton.active = (global ? globalAmount : ruleAmount) != 0L;
-            saveButton.active = parsedAmount() != Long.MIN_VALUE;
-            scopeButton.setMessage(scopeLabel());
-            modeButton.setMessage(modeLabel());
-        }
 
-        @Override
-        public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-            super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
-            details.render(graphics, mouseX, mouseY,
-                    Component.translatable("ae2lt.tianshu.reserve.current_stock",
-                            compactAmount(reserve.key, reserve.storedAmount)));
-        }
+        /** One edit transaction, retained across scope and layout changes until commit. */
+        private static final class ReserveEditDraft {
+            boolean global = true;
+            long globalAmount;
+            ReservedStockMatchMode globalMode;
+            long ruleAmount;
+            ReservedStockMatchMode ruleMode;
 
-        @Override
-        public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-            return details.scrollVariantsAtY(mouseY - topPos, scrollY)
-                    || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
-        }
-
-        @Override
-        protected void renderTooltip(GuiGraphics graphics, int x, int y) {
-            var lines = details.tooltipTextsAt(x - leftPos, y - topPos);
-            if (!lines.isEmpty()) {
-                drawTooltip(graphics, x, y, lines);
-                return;
+            ReserveEditDraft(ReserveDraft reserve) {
+                globalAmount = reserve.globalAmount;
+                globalMode = reserve.globalMode;
+                ruleAmount = reserve.ruleAmount;
+                ruleMode = reserve.ruleMode;
             }
-            super.renderTooltip(graphics, x, y);
-        }
 
-        @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-                returnToParent();
-                return true;
-            }
-            return super.keyPressed(keyCode, scanCode, modifiers);
-        }
-
-        private record EditorState(
-                boolean global,
-                long globalAmount,
-                ReservedStockMatchMode globalMode,
-                long ruleAmount,
-                ReservedStockMatchMode ruleMode) {
             ReservedStockMatchMode selectedMode() {
                 return global ? globalMode : ruleMode;
+            }
+
+            long selectedAmount() {
+                return global ? globalAmount : ruleAmount;
             }
         }
     }

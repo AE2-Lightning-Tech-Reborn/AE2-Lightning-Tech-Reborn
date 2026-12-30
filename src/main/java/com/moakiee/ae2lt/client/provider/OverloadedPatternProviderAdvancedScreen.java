@@ -1,120 +1,44 @@
 package com.moakiee.ae2lt.client.provider;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+import appeng.client.gui.Icon;
+import appeng.client.gui.style.PaletteColor;
+import appeng.menu.SlotSemantics;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
-import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
-
-import java.util.List;
-
-import org.lwjgl.glfw.GLFW;
-
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.network.chat.Component;
-
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.moakiee.ae2lt.client.ldlib.LdlibAeSubScreen;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import appeng.menu.SlotSemantics;
-import appeng.client.gui.style.PaletteColor;
-
+import com.moakiee.ae2lt.client.ldlib.LdlibForm;
+import com.moakiee.ae2lt.client.ldlib.LdlibMachineButtons;
+import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
+import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
 import com.moakiee.ae2lt.menu.OverloadedPatternProviderMenu;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 public final class OverloadedPatternProviderAdvancedScreen<M extends OverloadedPatternProviderMenu>
         extends LdlibAeSubScreen<M, OverloadedPatternProviderScreen<M>> {
     private static final int LABEL_X = 38;
-    private static final int STRATEGY_Y = 33;
-    private static final int SPEED_Y = 57;
-    private static final int FILTER_Y = 81;
-
-    private final TextureToggleButton wirelessStrategyButton;
-    private final TextureToggleButton wirelessSpeedButton;
-    private final TextureToggleButton filteredImportButton;
-    private final LdlibAe2Button machineAdaptationButton;
-    private final LdlibAe2TextField machineParallelism;
-    private final LdlibAe2Button applyParallelism;
+    private UIElement wirelessStrategy;
+    private UIElement wirelessSpeed;
+    private UIElement filteredImport;
+    private TextField machineParallelism;
+    private Button applyParallelism;
     private int lastSyncedParallelism;
-    private ModularUI foreground;
     private List<Label> wirelessLabels;
     private Label filterLabel;
-    private Label parallelismHint;
     private Label wirelessHint;
 
     public OverloadedPatternProviderAdvancedScreen(OverloadedPatternProviderScreen<M> parent) {
         super(parent, "/screens/overloaded_pattern_provider_advanced.json");
-
-        var backLabel = Component.translatable(parent.getMenu().getTitleTranslationKey());
-        widgets.add("return", LdlibAe2Button.back(backLabel, this::returnToParent));
-
-        this.wirelessStrategyButton = new TextureToggleButton(
-                TextureToggleButton.ButtonType.WIRELESS_STRATEGY,
-                state -> menu.clientToggleWirelessDispatchMode());
-        this.wirelessStrategyButton.setTooltipOn(
-                List.of(Component.translatable("ae2lt.gui.wireless_strategy.even")));
-        this.wirelessStrategyButton.setTooltipOff(
-                List.of(Component.translatable("ae2lt.gui.wireless_strategy.single")));
-        widgets.add("wirelessStrategy", this.wirelessStrategyButton);
-
-        this.wirelessSpeedButton = new TextureToggleButton(
-                TextureToggleButton.ButtonType.SPEED,
-                state -> menu.clientToggleWirelessSpeedMode());
-        this.wirelessSpeedButton.setTooltipOn(
-                List.of(Component.translatable("ae2lt.gui.wireless_speed.fast")));
-        this.wirelessSpeedButton.setTooltipOff(
-                List.of(Component.translatable("ae2lt.gui.wireless_speed.normal")));
-        widgets.add("wirelessSpeed", this.wirelessSpeedButton);
-
-        this.filteredImportButton = new TextureToggleButton(
-                TextureToggleButton.ButtonType.FILTERED_IMPORT,
-                state -> menu.clientToggleFilteredImport());
-        this.filteredImportButton.setTooltipOn(
-                List.of(Component.translatable("ae2lt.gui.filtered_import.on")));
-        this.filteredImportButton.setTooltipOff(
-                List.of(Component.translatable("ae2lt.gui.filtered_import.off")));
-        widgets.add("filteredImport", this.filteredImportButton);
-
-        machineAdaptationButton = LdlibAe2Button.addText(widgets, style, "machineAdaptation",
-                Component.empty(), menu::clientToggleMachineAdaptation);
-        machineAdaptationButton.setTooltip(Tooltip.create(Component.translatable(
-                "ae2lt.gui.machine_adaptation.tooltip")));
-
-        machineParallelism = LdlibAe2TextField.add(widgets, style, "machineParallelism");
-        machineParallelism.setMaxLength(10);
-        machineParallelism.setFilter(OverloadedPatternProviderAdvancedScreen::isParallelismDraft);
         lastSyncedParallelism = menu.machineParallelism;
-        machineParallelism.setValue(Integer.toString(lastSyncedParallelism));
-        machineParallelism.setTooltip(Tooltip.create(Component.translatable(
-                "ae2lt.gui.provider_advanced.machine_parallelism_tooltip")));
-        applyParallelism = LdlibAe2Button.addText(widgets, style, "applyParallelism",
-                Component.translatable("gui.done"), this::applyParallelism);
-    }
-
-    private static boolean isParallelismDraft(String text) {
-        if (text.isEmpty()) return true;
-        try {
-            return text.chars().allMatch(c -> c >= '0' && c <= '9')
-                    && Integer.parseInt(text) >= 0;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
-    }
-
-    private int draftedParallelism() {
-        try {
-            return Integer.parseInt(machineParallelism.getValue());
-        } catch (NumberFormatException ignored) {
-            return 0;
-        }
-    }
-
-    private void applyParallelism() {
-        int value = draftedParallelism();
-        if (value > 0) {
-            menu.clientSetMachineParallelism(value);
-        }
+        style.getText().keySet().forEach(id -> setTextHidden(id, true));
     }
 
     @Override
@@ -124,94 +48,152 @@ public final class OverloadedPatternProviderAdvancedScreen<M extends OverloadedP
 
     @Override
     protected void init() {
+        releaseMountedUi();
         super.init();
         setSlotsHidden(SlotSemantics.TOOLBOX, true);
-        var root = new UIElement();
-        int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-        wirelessLabels = List.of(
-                addLabel(root, "distribution", LABEL_X, STRATEGY_Y, textColor),
-                addLabel(root, "probe", LABEL_X, SPEED_Y, textColor),
-                addLabel(root, "machine_parallelism", 14, 129, textColor));
-        filterLabel = addLabel(root, "input_filter", LABEL_X, FILTER_Y, textColor);
-        parallelismHint = addLabel(root, "parallelism_hint", 14, 171, textColor);
-        wirelessHint = addLabel(root, "wireless_hint", 14, 185, textColor);
-        foreground = LdlibScreens.localLayer(root, imageWidth, imageHeight);
+        var root = new UIElement().setAllowHitTest(false).setOverflowVisible(true);
+        var bounds = new Rect2i(0, 0, imageWidth, imageHeight);
+        for (var text : style.getText().values()) {
+            var position = text.getPosition().resolve(bounds);
+            LdlibScreens.addLabel(root, text.getText(), style.getColor(text.getColor()).toARGB(),
+                    position.getX(), position.getY(), imageWidth - position.getX())
+                    .textStyle(s -> s.textWrap(TextWrap.NONE));
+        }
+        LdlibScreens.at(root, style, bounds, "return", LdlibToolbarButton.sideTab(Icon.BACK, this::returnToParent,
+                Component.translatable(menu.getTitleTranslationKey())), 20, 20);
+        wirelessStrategy = LdlibScreens.at(root, style, bounds, "wirelessStrategy", wirelessToggle("single_target",
+                "even_distribution", menu::isEvenDistributionMode, menu::clientToggleWirelessDispatchMode,
+                "wireless_strategy.single", "wireless_strategy.even"), 16, 16);
+        wirelessSpeed = LdlibScreens.at(root, style, bounds, "wirelessSpeed", wirelessToggle("speed_normal",
+                "speed_fast", menu::isFastSpeedMode, menu::clientToggleWirelessSpeedMode,
+                "wireless_speed.normal", "wireless_speed.fast"), 16, 16);
+        filteredImport = LdlibScreens.at(root, style, bounds, "filteredImport", LdlibMachineButtons.toggle(
+                LdlibToolbarButton.glyph("filtered_import_off"), LdlibToolbarButton.glyph("filtered_import_on"),
+                menu::isFilteredImport, menu::clientToggleFilteredImport,
+                tip("filtered_import.off"), tip("filtered_import.on")), 16, 16);
+
+        var adaptation = new Button();
+        LdlibForm.styleButton(adaptation, () -> Component.translatable(menu.isMachineAdaptationEnabled()
+                ? "ae2lt.gui.machine_adaptation.on" : "ae2lt.gui.machine_adaptation.off"),
+                menu::clientToggleMachineAdaptation);
+        LdlibScreens.tooltip(adaptation, () -> tip("machine_adaptation.tooltip"));
+        LdlibScreens.at(root, style, bounds, "machineAdaptation", adaptation, 20, 20);
+
+        String draft = machineParallelism == null ? Integer.toString(lastSyncedParallelism) : machineParallelism.getValue();
+        machineParallelism = new TextField() {
+            @Override
+            public boolean isEditable() {
+                return wirelessTuningActive() && super.isEditable();
+            }
+
+            @Override
+            protected void onKeyDown(UIEvent event) {
+                if (event.keyCode == GLFW.GLFW_KEY_ENTER || event.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                    applyParallelism();
+                    event.stopPropagation();
+                } else {
+                    super.onKeyDown(event);
+                }
+            }
+
+            @Override
+            public void insertText(String text) {
+                int start = Math.min(getSelectionStart(), getSelectionEnd());
+                int end = Math.max(getSelectionStart(), getSelectionEnd());
+                String value = getRawText();
+                if (isEditable() && isParallelismDraft(value.substring(0, start) + text + value.substring(end))) {
+                    super.insertText(text);
+                }
+            }
+        };
+        machineParallelism.setTextValidator(OverloadedPatternProviderAdvancedScreen::isParallelismDraft);
+        machineParallelism.setText(draft, false);
+        LdlibForm.styleField(machineParallelism, style.getWidget("machineParallelism").getHeight(), this::wirelessTuningActive);
+        LdlibScreens.tooltip(machineParallelism, () -> tip("provider_advanced.machine_parallelism_tooltip"));
+        LdlibScreens.at(root, style, bounds, "machineParallelism", machineParallelism, 16, 16);
+        applyParallelism = new Button();
+        LdlibForm.styleButton(applyParallelism, () -> Component.translatable("gui.done"), this::applyParallelism);
+        LdlibScreens.at(root, style, bounds, "applyParallelism", applyParallelism, 20, 20);
+
+        wirelessLabels = List.of(addLabel(root, "distribution", LABEL_X, 33),
+                addLabel(root, "probe", LABEL_X, 57), addLabel(root, "machine_parallelism", 14, 129),
+                addLabel(root, "parallelism_hint", 14, 171));
+        filterLabel = addLabel(root, "input_filter", LABEL_X, 81);
+        wirelessHint = addLabel(root, "wireless_hint", 14, 185);
+        mountUi(root);
     }
 
-    private Label addLabel(UIElement root, String key, int x, int y, int color) {
-        var label = LdlibScreens.label(Component.translatable("ae2lt.gui.provider_advanced." + key), color);
-        label.setAllowHitTest(false);
-        label.textStyle(style -> style.textWrap(TextWrap.NONE));
-        root.addChild(LdlibScreens.at(label, x, y, imageWidth - x, 9));
+    private UIElement wirelessToggle(String off, String on, BooleanSupplier state,
+            Runnable toggle, String offTip, String onTip) {
+        var normal = List.of(LdlibToolbarButton.glyph(off), LdlibToolbarButton.glyph(on));
+        var disabled = List.of(LdlibToolbarButton.dimmedGlyph(off), LdlibToolbarButton.dimmedGlyph(on));
+        return LdlibToolbarButton.sideButton(
+                () -> (wirelessTuningActive() ? normal : disabled).get(state.getAsBoolean() ? 1 : 0), () -> false,
+                backwards -> toggle.run(), () -> tip(state.getAsBoolean() ? onTip : offTip));
+    }
+
+    private static List<Component> tip(String key) {
+        return List.of(Component.translatable("ae2lt.gui." + key));
+    }
+
+    private Label addLabel(UIElement root, String key, int x, int y) {
+        var label = LdlibScreens.addLabel(root, Component.translatable("ae2lt.gui.provider_advanced." + key),
+                style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), x, y, imageWidth - x);
+        label.textStyle(s -> s.textWrap(TextWrap.NONE));
         return label;
+    }
+
+    private static boolean isParallelismDraft(String text) {
+        if (text.isEmpty()) return true;
+        try {
+            return text.length() <= 10 && text.chars().allMatch(c -> c >= '0' && c <= '9')
+                    && Integer.parseInt(text) >= 0;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private int draftedParallelism() {
+        String value = machineParallelism.getValue();
+        return value.isEmpty() ? 0 : Integer.parseInt(value);
+    }
+
+    private boolean wirelessTuningActive() {
+        return menu.isWirelessTuningVisible() && menu.isWirelessMode();
+    }
+
+    private void applyParallelism() {
+        int value = draftedParallelism();
+        if (wirelessTuningActive() && value > 0 && value != menu.machineParallelism) {
+            menu.clientSetMachineParallelism(value);
+        }
     }
 
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
-
-        boolean wirelessTuningVisible = menu.isWirelessTuningVisible();
-        boolean wirelessTuningActive = wirelessTuningVisible && menu.isWirelessMode();
-
-        this.wirelessStrategyButton.setState(menu.isEvenDistributionMode());
-        this.wirelessStrategyButton.setVisibility(wirelessTuningVisible);
-        this.wirelessStrategyButton.active = wirelessTuningActive;
-
-        this.wirelessSpeedButton.setState(menu.isFastSpeedMode());
-        this.wirelessSpeedButton.setVisibility(wirelessTuningVisible);
-        this.wirelessSpeedButton.active = wirelessTuningActive;
-
-        machineAdaptationButton.setMessage(Component.translatable(menu.isMachineAdaptationEnabled()
-                ? "ae2lt.gui.machine_adaptation.on" : "ae2lt.gui.machine_adaptation.off"));
-
-        this.filteredImportButton.setState(menu.isFilteredImport());
-        this.filteredImportButton.setVisibility(menu.isFilteredImportVisible());
-
+        boolean visible = menu.isWirelessTuningVisible();
+        boolean active = wirelessTuningActive();
+        wirelessStrategy.setVisible(visible).setActive(active);
+        wirelessSpeed.setVisible(visible).setActive(active);
+        filteredImport.setVisible(menu.isFilteredImportVisible());
         if (lastSyncedParallelism != menu.machineParallelism) {
-            if (!machineParallelism.isFocused()
-                    || draftedParallelism() == lastSyncedParallelism) {
-                machineParallelism.setValue(Integer.toString(menu.machineParallelism));
+            if (!machineParallelism.isFocused() || draftedParallelism() == lastSyncedParallelism) {
+                machineParallelism.setText(Integer.toString(menu.machineParallelism), false);
             }
             lastSyncedParallelism = menu.machineParallelism;
         }
-        machineParallelism.setVisible(wirelessTuningVisible);
-        machineParallelism.setEditable(wirelessTuningActive, true);
-        applyParallelism.visible = wirelessTuningVisible;
-        applyParallelism.active = wirelessTuningActive
-                && draftedParallelism() > 0
-                && draftedParallelism() != menu.machineParallelism;
-        for (var label : wirelessLabels) {
-            label.setVisible(wirelessTuningVisible);
-        }
+        machineParallelism.textFieldStyle(s -> s.textColor(active ? 0xFFFFFFFF : 0xFF707070));
+        machineParallelism.setVisible(visible);
+        int draft = draftedParallelism();
+        applyParallelism.setVisible(visible).setActive(active && draft > 0 && draft != menu.machineParallelism);
+        for (var label : wirelessLabels) label.setVisible(visible);
         filterLabel.setVisible(menu.isFilteredImportVisible());
-        parallelismHint.setVisible(wirelessTuningVisible);
-        wirelessHint.setVisible(wirelessTuningVisible && !wirelessTuningActive);
-    }
-
-    @Override
-    public void drawFG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-        super.drawFG(guiGraphics, offsetX, offsetY, mouseX, mouseY);
-        foreground.getWidget().render(guiGraphics, mouseX, mouseY, 0);
+        wirelessHint.setVisible(visible && !active);
     }
 
     @Override
     public void onClose() {
         returnToParent();
-    }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (machineParallelism.isFocused()
-                && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
-            if (applyParallelism.active) applyParallelism();
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE
-                || !machineParallelism.isFocused()
-                        && this.minecraft.options.keyInventory.matches(keyCode, scanCode)) {
-            returnToParent();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 }

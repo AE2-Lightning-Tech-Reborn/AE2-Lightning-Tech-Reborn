@@ -1,99 +1,58 @@
 package com.moakiee.ae2lt.client.ldlib;
 
-import appeng.client.Point;
-import appeng.client.gui.WidgetContainer;
+import appeng.client.gui.me.common.MEStorageScreen;
+import appeng.client.gui.widgets.IScrollSource;
 import appeng.client.gui.widgets.Scrollbar;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.Rect2i;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventDispatcher;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 
-/** Exposes an LDLib scroller through the AE2 scrollbar API used by terminals and WT. */
-public final class LdlibTerminalScrollbar extends Scrollbar {
-    private final LdlibRowScroller view;
-
-    private LdlibTerminalScrollbar(Style style) {
-        super(style);
-        view = new LdlibRowScroller(style);
+/** The terminal repository reads the native LDLib row value directly. */
+public final class LdlibTerminalScrollbar extends LdlibIntegerRows implements IScrollSource {
+    public LdlibTerminalScrollbar(Scrollbar.Style style) {
+        super(style, 16, 0);
     }
 
-    public static LdlibTerminalScrollbar add(WidgetContainer widgets, String id, Style style) {
-        var bar = new LdlibTerminalScrollbar(style);
-        widgets.add(id, bar);
-        return bar;
+    public interface Host {
+        LdlibTerminalScrollbar ae2lt$getTerminalScrollbar();
     }
 
-    @Override
-    public void setPosition(Point position) {
-        super.setPosition(position);
-        view.setPosition(position);
+    public static LdlibTerminalScrollbar get(MEStorageScreen<?> screen) {
+        return ((Host) screen).ae2lt$getTerminalScrollbar();
     }
 
-    @Override
-    public void setSize(int width, int height) {
-        super.setSize(width, height);
-        view.setSize(width, height);
+    public void mount(UIElement root) {
+        root.addChild(this);
+        root.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+            if (canScroll()) onScrollWheel(event);
+        });
     }
 
     @Override
-    public Scrollbar setHeight(int height) {
-        super.setHeight(height);
-        view.setHeight(height);
-        return this;
+    public void onScrollWheel(UIEvent event) {
+        if (canScroll() && event.deltaY != 0) {
+            setCurrentScroll((int) (getCurrentScroll() - Math.clamp(event.deltaY, -1, 1) * pageSize));
+            event.stopPropagation();
+        }
     }
 
-    @Override
-    public void setRange(int min, int max, int pageSize) {
-        view.setRange(min, max, pageSize);
+    public UIElement scrollTarget(double x, double y) {
+        var ui = getModularUI();
+        ui.refreshHoveredElementAtScreen((float) x, (float) y);
+        return ui.getLastHoveredElement();
     }
 
-    @Override
-    public int getCurrentScroll() {
-        return view.getCurrentScroll();
-    }
-
-    @Override
-    public void setCurrentScroll(int row) {
-        view.setCurrentScroll(row);
-    }
-
-    @Override
-    public boolean onMouseDown(Point mouse, int button) {
-        return view.onMouseDown(mouse, button);
-    }
-
-    @Override
-    public boolean onMouseDrag(Point mouse, int button) {
-        return view.onMouseDrag(mouse, button);
-    }
-
-    @Override
-    public boolean onMouseUp(Point mouse, int button) {
-        view.onMouseUp(mouse, button);
-        return false;
-    }
-
-    @Override
-    public boolean wantsAllMouseUpEvents() {
-        return view.wantsAllMouseUpEvents();
-    }
-
-    @Override
-    public boolean onMouseWheel(Point mouse, double delta) {
-        return view.onMouseWheel(mouse, delta);
-    }
-
-    @Override
-    public void tick() {
-        view.tick();
-    }
-
-    @Override
-    public void setVisible(boolean visible) {
-        super.setVisible(visible);
-        view.setVisible(visible);
-    }
-
-    @Override
-    public void drawForegroundLayer(GuiGraphics graphics, Rect2i bounds, Point mouse) {
-        view.drawForegroundLayer(graphics, bounds, mouse);
+    /** A null target means AE2 has already handled Shift+wheel inventory actions. */
+    public boolean mouseScrolled(UIElement target, double x, double y, double deltaX, double deltaY) {
+        if (target == null && !canScroll()) return false;
+        var event = UIEvent.create(UIEvents.MOUSE_WHEEL);
+        event.x = (float) x;
+        event.y = (float) y;
+        event.deltaX = (float) deltaX;
+        event.deltaY = (float) deltaY;
+        event.target = target == null ? this : target;
+        UIEventDispatcher.dispatchEvent(event);
+        return event.hasHandler;
     }
 }

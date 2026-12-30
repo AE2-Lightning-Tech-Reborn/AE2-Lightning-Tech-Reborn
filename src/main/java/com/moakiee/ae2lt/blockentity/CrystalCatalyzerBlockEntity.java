@@ -42,7 +42,6 @@ import appeng.api.orientation.RelativeSide;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 import appeng.me.ManagedGridNode;
 import appeng.me.helpers.BlockEntityNodeListener;
@@ -68,7 +67,7 @@ import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipeC
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipeService;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 import com.moakiee.ae2lt.machine.overloadfactory.OverloadProcessingFactoryEnergyStorage;
-import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
@@ -76,7 +75,8 @@ import com.moakiee.ae2lt.util.NativeStackDropHelper;
 public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
         implements IActionHost, RedstoneControlledMachine,
         LightningCollapseMatrixHost,
-        GridRecipeMachineHost<CrystalCatalyzerLockedRecipe, CrystalCatalyzerRecipeCandidate> {
+        GridRecipeMachineHost<CrystalCatalyzerLockedRecipe, CrystalCatalyzerRecipeCandidate>,
+        com.moakiee.ae2lt.ui.MachineUiHost {
 
     private static final String TAG_INVENTORY = "Inventory";
     private static final String TAG_TANK = "Tank";
@@ -271,7 +271,12 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
     }
 
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(CrystalCatalyzerMenu.TYPE, player, locator);
+        NativeUi.open(player, this);
+    }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(Player player) {
+        return com.moakiee.ae2lt.ui.machine.CrystalCatalyzerUi.create(this, player);
     }
 
     @Override

@@ -10,12 +10,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.moakiee.ae2lt.block.MatrixPortBlock;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftingMath;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftingProfile;
 import com.moakiee.ae2lt.api.tianshu.synthesis.TianshuSynthesizer;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.machine.MatrixPortUi;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
 
 import net.minecraft.core.BlockPos;
@@ -46,7 +49,7 @@ import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.me.helpers.MachineSource;
 
 public class MatrixPortBlockEntity extends AENetworkedBlockEntity
-        implements TianshuSynthesizer {
+        implements TianshuSynthesizer, MachineUiHost {
     private static final String TAG_CONTROLLER_POS = "ControllerPos";
     private static final String TAG_FORMED = "Formed";
     private static final String TAG_CLUSTER = "Cluster";
@@ -69,6 +72,11 @@ public class MatrixPortBlockEntity extends AENetworkedBlockEntity
 
     public MatrixPortBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MATRIX_PORT.get(), pos, state);
+    }
+
+    @Override
+    public ModularUI createUi(net.minecraft.world.entity.player.Player player) {
+        return MatrixPortUi.create(this, player);
     }
 
     public static void serverTick(Level level,

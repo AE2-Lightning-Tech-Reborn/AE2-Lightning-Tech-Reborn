@@ -1,17 +1,30 @@
 package com.moakiee.ae2lt.client.gui;
 
-import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.Icon;
-import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
-import appeng.client.gui.widgets.AE2Button;
-import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
-import appeng.client.gui.widgets.TabButton;
+import com.lowdragmc.lowdraglib2.gui.LDLibFonts;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Scroller;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.UISoundUtils;
 import com.moakiee.ae2lt.client.frequency.ManagementViewCache;
+import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
+import com.moakiee.ae2lt.client.ldlib.LdlibAeScreen;
+import com.moakiee.ae2lt.client.ldlib.LdlibForm;
+import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
+import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
 import com.moakiee.ae2lt.client.render.NetworkDeviceHighlight;
-import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 import com.moakiee.ae2lt.logic.management.DeviceLocation;
 import com.moakiee.ae2lt.logic.management.ManagementMode;
 import com.moakiee.ae2lt.logic.management.ManagementQuery;
@@ -29,8 +42,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -39,23 +52,28 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-/** AE2's generated chassis, text field, tabs, buttons, scrollbar and palette. */
-public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagementMenu> {
+/** Native LDLib management controls over the existing AE2 menu and network actions. */
+public final class NetworkManagementScreen extends LdlibAeScreen<NetworkManagementMenu> {
     private static final int COL_MUTED = 0xFF4A5068;
     private static final int COL_RATE = 0xFF144673;
     private static final int COL_LOADED = 0xFF1C6B34;
     private static final int COL_UNLOADED = 0xFF8F2B23;
 
+    private static final IGuiTexture MODE_BUTTON = VanillaSpriteTexture.of("ae2:button");
+    private static final IGuiTexture MODE_BUTTON_SELECTED = VanillaSpriteTexture.of("ae2:button_highlighted");
+
     private static final String[] WINDOWS = {"1t", "1s", "5s", "30s", "1min"};
     private static final String[] SORTS = {"name", "dimension", "type", "distance", "power"};
     private static final DecimalFormat RATE = new DecimalFormat("#,##0.##");
-    private final AETextField search;
-    private final Scrollbar scrollbar;
-    private final AE2Button sortButton, directionButton, groupButton, windowButton, disconnectButton, configureButton;
-    private final TabButton managementTab;
-    private final java.util.EnumMap<ManagementMode, AE2Button> modeButtons = new java.util.EnumMap<>(ManagementMode.class);
-    private final RowButton[] rowButtons = new RowButton[ManagementQuery.PAGE_SIZE];
-    private final LocateButton[] locateButtons = new LocateButton[ManagementQuery.PAGE_SIZE];
+    private TextField search;
+    private Scroller.Vertical scrollbar;
+    private Button groupButton, windowButton, disconnectButton, configureButton;
+    private final RowView[] rowButtons = new RowView[ManagementQuery.PAGE_SIZE];
+    private Label notice, selectionLabel, summaryLabel;
+    private UIElement selectionMarker;
+    private ManagementRow selectedRow;
+    private String searchText = "";
+    private int scrollOffset, maxScroll;
     private final List<ItemName> itemNames = new ArrayList<>();
     private record ItemName(String id, String name) {}
     private ManagementMode mode;
@@ -81,66 +99,10 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         mode = menu.initialMode(); sort = energy() ? 4 : 2; descending = energy();
         for (var item : BuiltInRegistries.ITEM) itemNames.add(new ItemName(BuiltInRegistries.ITEM.getKey(item).toString(),
                 item.getName(new ItemStack(item)).getString().toLowerCase(Locale.ROOT)));
-        search = widgets.addTextField("search");
-        search.setMaxLength(128);
-        search.setPlaceholder(tr("search"));
-        search.setTooltipMessage(List.of(tr("search_help")));
-        search.setResponder(value -> changed(5));
-        scrollbar = widgets.addScrollBar("scrollbar", Scrollbar.SMALL);
-        scrollbar.setRange(0, 0, 1);
-        var navigation = FrequencyNavigation.create(0, 0, FrequencyPage.TAB_DEVICES, true, true, page -> {
-            if (!page.isManagement()) { rememberView(); menu.clientFrequencyPage(page); }
-        });
-        for (var button : navigation) {
-            // FrequencyScreen needs vanilla tooltips; this AEBaseScreen renders TabButton's ITooltip itself.
-            button.setTooltip(null);
-            widgets.add(button.page().widgetId(), button);
-        }
-        managementTab = navigation.stream().filter(b -> b.page() == FrequencyPage.TAB_DEVICES).findFirst().orElseThrow();
-        if (menu.hasParentMenu()) {
-            var back = new TabButton(Icon.BACK,
-                    Component.translatable("ae2lt.gui.button.return_to_terminal"), button -> PacketDistributor.sendToServer(
-                            appeng.core.network.serverbound.SwitchGuisPacket.returnToParentMenu()));
-            back.setStyle(TabButton.Style.BOX);
-            widgets.add("return_to_terminal", back);
-        }
-        for (var view : ManagementMode.values()) {
-            var button = new ModeButton(view);
-            widgets.add("mode_" + view.name().toLowerCase(Locale.ROOT), button);
-            button.setTooltip(Tooltip.create(tr("view_help." + view.name().toLowerCase(Locale.ROOT))));
-            modeButtons.put(view, button);
-        }
-        sortButton = widgets.addButton("sort", Component.empty(), () -> { sort = (sort + 1) % (energy() ? 5 : 4); changed(0); });
-        directionButton = new DirectionButton(() -> { descending = !descending; changed(0); });
-        widgets.add("direction", directionButton);
-        groupButton = widgets.addButton("group", Component.empty(), () -> {
-            grouped = !grouped;
-            changed(0);
-        });
-        windowButton = widgets.addButton("window", Component.empty(), () -> { window = (window + 1) % 5; changed(0); });
-        windowButton.setTooltip(Tooltip.create(tr("window_help")));
-        disconnectButton = widgets.addButton("disconnect", tr("disconnect"), () -> {
-            var row = selection();
-            if (!awaitingResponse && row != null && row.canDisconnect()) {
-                menu.clientDisconnect(row.id()); selected = null; pages.clear(); changed(3, false);
-            }
-        });
-        disconnectButton.setTooltip(Tooltip.create(tr("disconnect_help")));
-        configureButton = widgets.addButton("configure", tr("configure"), () -> {
-            var row = selection();
-            if (!awaitingResponse && !energy() && row != null && row.canConfigure()) menu.clientConfigure(row.id());
-        });
-        configureButton.setTooltip(Tooltip.create(tr("configure_help")));
-        for (int i = 0; i < rowButtons.length; i++) {
-            final int index = i;
-            rowButtons[i] = new RowButton(() -> select(index));
-            widgets.add("row" + i, rowButtons[i]);
-            locateButtons[i] = new LocateButton();
-            widgets.add("locate" + i, locateButtons[i]);
-        }
+        setTextContent("dialog_title", Component.empty());
         if (menu.initialQuery() != null) {
             var view = menu.initialQuery();
-            search.setValue(view.search());
+            searchText = view.search();
             mode = view.mode(); grouped = view.grouped(); expandedTypes.addAll(view.expandedTypes()); sort = view.sort();
             descending = view.descending(); window = view.window(); requestedOffset = view.offset();
             serial = view.serial(); selected = menu.initialSelection() != null ? menu.initialSelection()
@@ -152,6 +114,219 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             awaitingResponse = false; debounce = 0; refresh = 20;
         }
     }
+    @Override protected void init() {
+        boolean focused = search != null && search.isFocused();
+        int cursor = focused ? search.getCursorPos() : 0;
+        int start = focused ? search.getSelectionStart() : 0;
+        int end = focused ? search.getSelectionEnd() : 0;
+        releaseMountedUi();
+        super.init();
+        var root = new UIElement().setAllowHitTest(false).setOverflowVisible(true);
+        root.style(s -> s.background(LdlibStyleSprite.from(style.getBackground()).full()));
+        LdlibScreens.addLabel(root, tr("network"), textColor(), 8, 6, imageWidth - 16);
+        notice = LdlibScreens.addLabel(root, Component.empty(), textColor(), 8, 66 + (105 - 8) / 2, 206);
+        notice.textStyle(s -> s.textAlignHorizontal(Horizontal.CENTER).textWrap(TextWrap.NONE));
+        buildNavigation(root);
+        search = new TextField().setAnyString();
+        search.setTextValidator(value -> value.length() <= 128);
+        search.setText(searchText, false);
+        search.setTextResponder(value -> { searchText = value; changed(5); });
+        LdlibForm.styleField(search, style.getWidget("search").getHeight(), () -> true);
+        search.textFieldStyle(s -> s.placeholder(tr("search").withColor(
+                style.getColor(PaletteColor.TEXTFIELD_PLACEHOLDER).toARGB() & 0xFFFFFF)));
+        search.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                search.setText("");
+                search.focus();
+                event.stopPropagation();
+            }
+        });
+        place(root, LdlibScreens.tooltip(search, () -> List.of(tr("search_help"))), "search");
+        for (var view : ManagementMode.values()) {
+            var button = button(root, "mode_" + view.name().toLowerCase(Locale.ROOT), () -> {
+                var label = tr("view." + view.name().toLowerCase(Locale.ROOT));
+                return view == mode ? label.withStyle(net.minecraft.ChatFormatting.BOLD) : label;
+            }, () -> switchMode(view));
+            IGuiTexture face = (g, mx, my, x, y, w, h, ticks) -> {
+                boolean hover = button.isHover() || view == mode;
+                (hover ? MODE_BUTTON_SELECTED : MODE_BUTTON)
+                        .draw(g, mx, my, x, y, w, h, ticks);
+                var label = tr("view." + view.name().toLowerCase(Locale.ROOT));
+                if (view == mode) label.withStyle(net.minecraft.ChatFormatting.BOLD);
+                LDLibFonts.drawText(g, font, label.getVisualOrderText(),
+                        (int) x + ((int) w - font.width(label)) / 2,
+                        (int) y + ((int) h - 9) / 2 + (hover ? 1 : 0), hover ? 0xFF517497 : 0xFFF2F2F2, false);
+            };
+            button.buttonStyle(s -> s.baseTexture(face).hoverTexture(face).pressedTexture(face));
+            LdlibScreens.tooltip(button, () -> List.of(tr("view_help." + view.name().toLowerCase(Locale.ROOT))));
+        }
+        button(root, "sort", () -> tr("sort." + SORTS[sort]), () -> { sort = (sort + 1) % (energy() ? 5 : 4); changed(0); });
+        var direction = button(root, "direction", Component::empty, () -> { descending = !descending; changed(0); });
+        var arrowUp = LdlibAe2Icons.texture(Icon.S_ARROW_UP);
+        var arrowDown = LdlibAe2Icons.texture(Icon.S_ARROW_DOWN);
+        var arrow = new UIElement().setAllowHitTest(false).style(s -> s.background((g, mx, my, x, y, w, h, ticks) -> {
+            var icon = descending ? Icon.S_ARROW_DOWN : Icon.S_ARROW_UP;
+            (descending ? arrowDown : arrowUp).draw(g, mx, my,
+                    (int) x + ((int) w - icon.width) / 2, (int) y + ((int) h - icon.height) / 2,
+                    icon.width, icon.height, ticks);
+        }));
+        var directionStyle = style.getWidget("direction");
+        direction.addChild(LdlibScreens.at(arrow, 0, 0, directionStyle.getWidth(), directionStyle.getHeight()));
+        LdlibScreens.tooltip(direction, () -> List.of(tr(descending ? "descending" : "ascending")));
+        groupButton = button(root, "group", () -> tr(grouped ? "grouped" : "individual"), () -> { grouped = !grouped; changed(0); });
+        windowButton = button(root, "window", () -> Component.literal(WINDOWS[window] + " · FE/t"), () -> { window = (window + 1) % 5; changed(0); });
+        LdlibScreens.tooltip(windowButton, () -> List.of(tr("window_help")));
+        disconnectButton = button(root, "disconnect", () -> tr("disconnect"), () -> {
+            var row = selectedRow;
+            if (!awaitingResponse && row != null && row.canDisconnect()) {
+                menu.clientDisconnect(row.id()); selected = null; pages.clear(); changed(3, false);
+            }
+        });
+        LdlibScreens.tooltip(disconnectButton, () -> List.of(tr("disconnect_help")));
+        configureButton = button(root, "configure", () -> tr("configure"), () -> {
+            var row = selectedRow;
+            if (!awaitingResponse && !energy() && row != null && row.canConfigure()) menu.clientConfigure(row.id());
+        });
+        LdlibScreens.tooltip(configureButton, () -> List.of(tr("configure_help")));
+        var list = new UIElement();
+        root.addChild(LdlibScreens.at(list, 8, 66, 224, 105));
+        root.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+            if (maxScroll > 0 && event.deltaY != 0) {
+                setScrollOffset(scrollOffset - (int) Math.signum(event.deltaY));
+                event.stopPropagation();
+            }
+        }, true);
+        buildScrollbar(root);
+        for (int i = 0; i < rowButtons.length; i++) rowButtons[i] = new RowView(root, i);
+        int footerTop = style.getWidget("configure").resolve(screenBounds()).getY();
+        selectionMarker = rect(root, 9, footerTop + 5, 5, 5, () -> 0xFF1864AB);
+        selectionLabel = LdlibScreens.label(Component.empty(), textColor());
+        root.addChild(LdlibScreens.at(selectionLabel.setId("selection").setAllowHitTest(true), 9, footerTop + 4, 134, 9));
+        summaryLabel = LdlibScreens.label(Component.empty(), textColor());
+        root.addChild(LdlibScreens.at(summaryLabel.setId("summary").setAllowHitTest(true), 9, footerTop - 10, imageWidth - 18, 9));
+        refreshRows();
+        setInitialFocus(mountWidgetUi(root).getWidget());
+        if (focused) {
+            search.focus();
+            search.setCursor(cursor);
+            search.setSelection(start, end);
+        }
+    }
+    private net.minecraft.client.renderer.Rect2i screenBounds() {
+        return new net.minecraft.client.renderer.Rect2i(0, 0, imageWidth, imageHeight);
+    }
+    private void place(UIElement root, UIElement element, String id) {
+        var widget = style.getWidget(id);
+        var position = widget.resolve(screenBounds());
+        root.addChild(LdlibScreens.at(element.setId(id), position.getX(), position.getY(), widget.getWidth(), widget.getHeight()));
+    }
+    private Button button(UIElement root, String id, java.util.function.Supplier<Component> label, Runnable action) {
+        var button = new Button();
+        LdlibForm.styleButton(button, label, action);
+        button.setFocusable(true);
+        button.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (button.isActive() && event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                UISoundUtils.playButtonClickSound();
+                action.run();
+                event.stopPropagation();
+            }
+        });
+        bindKeys(button, action);
+        place(root, button, id);
+        return button;
+    }
+    private void bindAction(UIElement element, Runnable action) {
+        element.setFocusable(true);
+        element.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (element.isActive() && (event.button == GLFW.GLFW_MOUSE_BUTTON_LEFT || event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT)) {
+                UISoundUtils.playButtonClickSound();
+                action.run();
+                event.stopPropagation();
+            }
+        });
+        bindKeys(element, action);
+    }
+    private void bindKeys(UIElement element, Runnable action) {
+        element.addEventListener(UIEvents.KEY_DOWN, event -> {
+            if (element.isActive() && (event.keyCode == GLFW.GLFW_KEY_ENTER || event.keyCode == GLFW.GLFW_KEY_KP_ENTER
+                    || event.keyCode == GLFW.GLFW_KEY_SPACE)) {
+                UISoundUtils.playButtonClickSound();
+                action.run();
+                event.stopPropagation();
+            }
+        });
+    }
+    private void buildNavigation(UIElement root) {
+        var tabNormal = LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND);
+        var tabFocus = LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND_FOCUS);
+        var cogIcon = LdlibAe2Icons.texture(Icon.COG);
+        var backIcon = LdlibAe2Icons.texture(Icon.BACK);
+        for (var page : FrequencyPage.NAVIGATION) {
+            var tab = new UIElement();
+            if (page == FrequencyPage.TAB_DEVICES) tab.addClass("frequency-navigation-selected");
+            String texture = switch (page) {
+                case TAB_HOME -> "menu";
+                case TAB_SELECTION -> "frequency_select";
+                case TAB_MEMBER -> "frequency_member";
+                default -> null;
+            };
+            var customIcon = texture == null ? null
+                    : com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton.glyph(texture);
+            var itemIcon = page == FrequencyPage.TAB_DEVICES
+                    ? new ItemStackTexture(new ItemStack(appeng.core.definitions.AEBlocks.DRIVE.block())) : null;
+            tab.style(s -> s.background((g, mx, my, x, y, w, h, ticks) -> {
+                (tab.hasClass("frequency-navigation-selected") || tab.isHover() || tab.isFocused()
+                        ? tabFocus : tabNormal).draw(g, mx, my, (int) x, (int) y, 20, 20, ticks);
+                if (customIcon != null) customIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+                else if (page == FrequencyPage.TAB_SETTING) cogIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+                else if (itemIcon != null) itemIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+            }));
+            bindAction(tab, () -> { if (!page.isManagement()) { rememberView(); menu.clientFrequencyPage(page); } });
+            LdlibScreens.tooltip(tab, () -> List.of(Component.translatable(page.navigationTranslationKey())));
+            place(root, tab, page.widgetId());
+        }
+        if (menu.hasParentMenu()) {
+            var back = new UIElement();
+            back.style(s -> s.background((g, mx, my, x, y, w, h, ticks) -> {
+                (back.isHover() || back.isFocused() ? tabFocus : tabNormal)
+                        .draw(g, mx, my, (int) x, (int) y, 20, 20, ticks);
+                backIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+            }));
+            bindAction(back, () -> PacketDistributor.sendToServer(appeng.core.network.serverbound.SwitchGuisPacket.returnToParentMenu()));
+            LdlibScreens.tooltip(back, () -> List.of(Component.translatable("ae2lt.gui.button.return_to_terminal")));
+            place(root, back, "return_to_terminal");
+        }
+    }
+    private void buildScrollbar(UIElement root) {
+        var widget = style.getWidget("scrollbar");
+        var position = widget.resolve(screenBounds());
+        int width = Scrollbar.SMALL.handleWidth(), height = widget.getHeight();
+        var track = new UIElement().setAllowHitTest(false).setOverflowVisible(true).style(s -> s.background((g, mx, my, x, y, w, h, ticks) ->
+                com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack.draw(g,
+                        new net.minecraft.client.renderer.Rect2i(0, 0, width, height), Math.round(x), Math.round(y))));
+        root.addChild(LdlibScreens.at(track, position.getX(), position.getY(), width, height));
+        var enabledThumb = VanillaSpriteTexture.of(Scrollbar.SMALL.enabledSprite());
+        var disabledThumb = VanillaSpriteTexture.of(Scrollbar.SMALL.disabledSprite());
+        IGuiTexture thumb = IGuiTexture.dynamic(() -> maxScroll > 0 ? enabledThumb : disabledThumb);
+        scrollbar = LdlibScreens.thumbScroller(thumb, thumb, Scrollbar.SMALL.handleHeight(), height);
+        scrollbar.setOnValueChanged(value -> scrollOffset = Math.round(value * maxScroll));
+        root.addChild(LdlibScreens.at(scrollbar.setId("scrollbar"), position.getX(), position.getY(), width, height));
+        syncScrollbar();
+    }
+    private void setScrollOffset(int offset) {
+        scrollOffset = net.minecraft.util.Mth.clamp(offset, 0, maxScroll);
+        syncScrollbar();
+    }
+    private void syncScrollbar() {
+        LdlibScreens.syncRowThumb(scrollbar, scrollOffset, maxScroll);
+        int height = style.getWidget("scrollbar").getHeight();
+        LdlibScreens.positionThumbPixels(scrollbar, maxScroll == 0 ? 0 : scrollOffset * (height - Scrollbar.SMALL.handleHeight()) / maxScroll,
+                Scrollbar.SMALL.handleHeight());
+    }
+    private void setSearchText(String value) {
+        searchText = value;
+        search.setText(value, false);
+    }
     private boolean energy() { return mode == ManagementMode.ENERGY; }
     private void switchMode(ManagementMode next) {
         if (mode == next) return;
@@ -159,14 +334,14 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         var saved = ManagementViewCache.get(menu.viewCachePos(), menu.frequency(), next);
         var view = saved.query();
         mode = next; grouped = view.grouped(); expandedTypes.clear(); expandedTypes.addAll(view.expandedTypes());
-        search.setValue(view.search()); sort = view.sort(); descending = view.descending(); window = view.window();
-        requestedOffset = view.offset(); selected = saved.selection();
+        setSearchText(view.search()); sort = view.sort(); descending = view.descending(); window = view.window();
+        requestedOffset = view.offset(); scrollOffset = requestedOffset; selected = saved.selection();
         changed(0, false);
     }
     private void rememberView() {
         var terms = tokens();
         if (!searchTooBroad) ManagementViewCache.remember(menu.viewCachePos(), menu.frequency(),
-                new ManagementQuery(serial, mode, grouped, List.copyOf(expandedTypes), search.getValue(), terms,
+                new ManagementQuery(serial, mode, grouped, List.copyOf(expandedTypes), searchText, terms,
                         sort, descending, window, requestedOffset), selected);
     }
     @Override public void removed() { rememberView(); super.removed(); }
@@ -177,25 +352,25 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         serial++; error = "";
         if (resetScroll) {
             selected = null; requestedOffset = 0;
-            if (scrollbar != null) scrollbar.setCurrentScroll(0);
+            scrollOffset = 0;
         }
         var key = viewKey();
         var cached = pages.get(key);
         if (cached != null) showSnapshot(cached, key);
-        else if (displayedView != null && displayedView.mode() != mode) { snapshot = null; displayedView = null; }
+        else if (displayedView != null && displayedView.mode() != mode) { snapshot = null; displayedView = null; maxScroll = 0; }
         // Keep the last visible page during edits within this view until a complete response replaces it.
         awaitingResponse = true; debounce = delay; refresh = 0;
     }
     private ViewKey viewKey() {
-        return new ViewKey(mode, grouped, List.copyOf(expandedTypes), search.getValue(), sort, descending, window, requestedOffset);
+        return new ViewKey(mode, grouped, List.copyOf(expandedTypes), searchText, sort, descending, window, requestedOffset);
     }
     private void showSnapshot(ManagementSnapshot next, ViewKey key) {
         snapshot = next; displayedView = key;
-        scrollbar.setRange(0, Math.max(0, next.total() - rowButtons.length), 1);
-        scrollbar.setCurrentScroll(next.offset());
+        maxScroll = Math.max(0, next.total() - rowButtons.length);
+        scrollOffset = net.minecraft.util.Mth.clamp(next.offset(), 0, maxScroll);
     }
     private List<ManagementQuery.Token> tokens() {
-        String value = search.getValue().strip().toLowerCase(Locale.ROOT);
+        String value = searchText.strip().toLowerCase(Locale.ROOT);
         if (value.equals(parsedSearch)) return parsedTokens;
         parsedSearch = value; parsedTokens = List.of();
         var result = new ArrayList<ManagementQuery.Token>();
@@ -240,7 +415,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             var terms = tokens();
             if (searchTooBroad) return;
             PacketDistributor.sendToServer(new NetworkManagementRequestPacket(menu.containerId,
-                    new ManagementQuery(serial, mode, grouped, List.copyOf(expandedTypes), search.getValue(), terms, sort, descending, window, requestedOffset)));
+                    new ManagementQuery(serial, mode, grouped, List.copyOf(expandedTypes), searchText, terms, sort, descending, window, requestedOffset)));
         }
     }
     public void receive(NetworkManagementSyncPacket packet) {
@@ -255,22 +430,46 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         awaitingResponse = false; refresh = 20;
     }
     private void readScrollbarChange() {
-        if (scrollbar.getCurrentScroll() != requestedOffset && snapshot != null) {
-            requestedOffset = scrollbar.getCurrentScroll(); changed(0, false);
+        if (scrollOffset != requestedOffset && snapshot != null) {
+            requestedOffset = scrollOffset; changed(0, false);
         }
     }
     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && search.isMouseOver(mouseX, mouseY)) {
-            search.setValue("");
-            setFocused(search);
-            search.setFocused(true);
-            return true;
-        }
+        var ui = mountedUi();
+        ui.refreshHoveredElement((float) mouseX, (float) mouseY);
+        if (ui.getLastHoveredElement() == null) ui.clearFocus();
         return super.mouseClicked(mouseX, mouseY, button);
     }
-    private void select(int index) {
-        if (snapshot == null || awaitingResponse || index >= snapshot.rows().size()) return;
-        var row = snapshot.rows().get(index);
+    @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        var ui = mountedUi();
+        ui.refreshHoveredElement((float) x, (float) y);
+        return ui.getLastHoveredElement() != null ? ui.getWidget().mouseScrolled(x, y, dx, dy)
+                : super.mouseScrolled(x, y, dx, dy);
+    }
+    @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        var ui = mountedUi();
+        return ui.getDragHandler().isDragging() ? ui.getWidget().mouseDragged(x, y, button, dx, dy)
+                : super.mouseDragged(x, y, button, dx, dy);
+    }
+    @Override public boolean mouseReleased(double x, double y, int button) {
+        var ui = mountedUi();
+        if (ui.getDragHandler().isDragging()) {
+            setDragging(false);
+            return ui.getWidget().mouseReleased(x, y, button);
+        }
+        return super.mouseReleased(x, y, button);
+    }
+    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        var ui = mountedUi();
+        if (search.isFocused() && key != GLFW.GLFW_KEY_ESCAPE && key != GLFW.GLFW_KEY_TAB) {
+            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) ui.clearFocus();
+            else ui.getWidget().keyPressed(key, scan, modifiers);
+            return true;
+        }
+        return super.keyPressed(key, scan, modifiers);
+    }
+    private void select(ManagementRow row) {
+        if (row == null || awaitingResponse) return;
         if (row.group()) {
             String type = row.target().type();
             if (!expandedTypes.remove(type)) {
@@ -285,95 +484,55 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         }
         else {
             selected = row.id();
-            disconnectButton.active = !awaitingResponse && row.canDisconnect();
-            configureButton.active = !awaitingResponse && !energy() && row.canConfigure();
+            selectedRow = row;
+            refreshStatus();
+            disconnectButton.setActive(!awaitingResponse && row.canDisconnect());
+            configureButton.setActive(!awaitingResponse && !energy() && row.canConfigure());
         }
-    }
-    private ManagementRow selection() {
-        return snapshot == null || selected == null ? null : snapshot.rows().stream().filter(r -> r.id().equals(selected)).findFirst().orElse(null);
     }
     @Override protected void updateBeforeRender() {
         super.updateBeforeRender();
-        managementTab.setSelected(true);
-        setTextContent("dialog_title", tr("network"));
-        for (var entry : modeButtons.entrySet()) {
-            var label = tr("view." + entry.getKey().name().toLowerCase(Locale.ROOT));
-            if (entry.getKey() == mode) label.withStyle(net.minecraft.ChatFormatting.BOLD);
-            entry.getValue().setMessage(label);
-        }
-        sortButton.setMessage(tr("sort." + SORTS[sort]));
-        directionButton.setTooltip(Tooltip.create(tr(descending ? "descending" : "ascending")));
-        groupButton.visible = !energy();
-        groupButton.setMessage(tr(grouped ? "grouped" : "individual"));
-        windowButton.visible = energy();
-        windowButton.setMessage(Component.literal(WINDOWS[window] + " · FE/t"));
-        var selectedRow = selection();
-        disconnectButton.visible = energy();
-        disconnectButton.active = !awaitingResponse && selectedRow != null && selectedRow.canDisconnect();
-        configureButton.visible = !energy();
-        configureButton.active = !awaitingResponse && !energy() && selectedRow != null && !selectedRow.group() && selectedRow.canConfigure();
-        for (int i = 0; i < rowButtons.length; i++) {
-            var row = snapshot != null && i < snapshot.rows().size() ? snapshot.rows().get(i) : null;
-            rowButtons[i].row = row;
-            rowButtons[i].visible = row != null;
-            rowButtons[i].active = row != null && !awaitingResponse;
-            rowButtons[i].setWidth(row != null && row.group() ? imageWidth - 34 : imageWidth - 52);
-            rowButtons[i].setMessage(row == null ? Component.empty() : displayName(row.target()));
-            rowButtons[i].setTooltip(row == null ? null : Tooltip.create(tooltip(row)));
-            locateButtons[i].row = row;
-            locateButtons[i].visible = row != null && !row.group();
-            locateButtons[i].active = row != null && !row.group() && !awaitingResponse;
-            locateButtons[i].setTooltip(row == null ? null : Tooltip.create(tr("locate_help").append("\n").append(address(row.target()))));
-        }
-    }
-    @Override public void drawBG(GuiGraphics graphics, int ox, int oy, int mx, int my, float partialTick) {
-        super.drawBG(graphics, ox, oy, mx, my, partialTick);
-        SmallScrollbarTrack.draw(graphics, scrollbar, ox, oy);
-        // AE2 19's text-field painter only fills 126 inner pixels. Tile its own middle texture for this wide field.
-        var bounds = search.getTooltipArea();
-        int variant = search.isFocused() ? 24 : 0;
-        for (int x = 1; x < bounds.getWidth() - 1; x += 126) {
-            int width = Math.min(126, bounds.getWidth() - 1 - x);
-            Blitter.texture("guis/text_field.png", 128, 128)
-                    .src(1, variant, width, 12).dest(bounds.getX() + x, bounds.getY()).blit(graphics);
-        }
+        groupButton.setVisible(!energy());
+        windowButton.setVisible(energy());
+        refreshRows();
+        disconnectButton.setVisible(energy());
+        disconnectButton.setActive(!awaitingResponse && selectedRow != null && selectedRow.canDisconnect());
+        configureButton.setVisible(!energy());
+        configureButton.setActive(!awaitingResponse && !energy() && selectedRow != null && !selectedRow.group() && selectedRow.canConfigure());
+        scrollbar.setActive(maxScroll > 0);
+        syncScrollbar();
     }
     @Override public void drawFG(GuiGraphics graphics, int ox, int oy, int mx, int my) {
-        int wellCenterX = 8 + 206 / 2;
-        int wellCenterY = 66 + (105 - 8) / 2;
-        if (searchTooBroad) {
-            Component msg = tr("search_too_broad");
-            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, textColor(), false);
-        } else if (!error.isEmpty()) {
-            Component msg = Component.translatable("ae2lt.wireless_energy." + error);
-            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, COL_UNLOADED, false);
-        } else if (snapshot != null && snapshot.rows().isEmpty()) {
-            Component msg = tr("empty");
-            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, textColor(), false);
+        LdlibScreens.renderForeground(mountedUi(), graphics, leftPos, topPos, mx, my);
+    }
+    private void refreshRows() {
+        var visibleRows = snapshot == null ? List.<ManagementRow>of() : snapshot.rows();
+        selectedRow = null;
+        for (int i = 0; i < rowButtons.length; i++) {
+            var row = i < visibleRows.size() ? visibleRows.get(i) : null;
+            rowButtons[i].refresh(row);
+            if (row != null && row.id().equals(selected)) selectedRow = row;
         }
-
-        var selectedRow = selection();
-        Component selectionLabel = selectedRow == null
-                ? tr(energy() ? "disconnect_help" : "select_device")
-                : displayName(selectedRow.target());
-        int footerTop = configureButton.getY() - oy;
-        int selectionBoxWidth = 138;
-        if (selectedRow != null) {
-            graphics.fill(9, footerTop + 5, 14, footerTop + 10, 0xFF1864AB);
-            graphics.drawString(font, fit(selectionLabel, selectionBoxWidth - 14), 18, footerTop + 4, textColor(), false);
-        } else {
-            graphics.drawString(font, fit(selectionLabel, selectionBoxWidth - 4), 9, footerTop + 4, textColor(), false);
-        }
-        if (selectedRow != null && isHovering(8, footerTop, selectionBoxWidth, 16, mx, my))
-            drawTooltip(graphics, mx - ox, my - oy, List.of(tooltip(selectedRow)));
-
+        refreshStatus();
+    }
+    private void refreshStatus() {
+        notice.setText(searchTooBroad ? tr("search_too_broad") : !error.isEmpty()
+                ? Component.translatable("ae2lt.wireless_energy." + error)
+                : snapshot != null && rowButtons[0].row == null ? tr("empty") : Component.empty());
+        notice.textStyle(s -> s.textColor(!searchTooBroad && !error.isEmpty() ? COL_UNLOADED : textColor()));
+        var label = selectedRow == null ? tr(energy() ? "disconnect_help" : "select_device") : displayName(selectedRow.target());
+        int width = selectedRow == null ? 134 : 124;
+        selectionLabel.setText(fit(label, width));
+        selectionLabel.layout(layout -> layout.left(selectedRow == null ? 9 : 18).width(width));
+        selectionLabel.style(s -> s.tooltips(selectedRow == null ? new Component[0] : new Component[]{tooltip(selectedRow)}));
+        selectionMarker.setVisible(selectedRow != null);
+        summaryLabel.setVisible(snapshot != null);
         if (snapshot != null) {
             Component summary = energy() ? tr("summary_power", snapshot.total(), rate(snapshot.totals()[window]))
                     : tr(mode == ManagementMode.CONNECTIONS ? "summary_connections" : "summary_devices", snapshot.devices(), snapshot.total());
             if (snapshot.limited()) summary = tr("incomplete").append(summary);
-            graphics.drawString(font, fit(summary, imageWidth - 18), 9, footerTop - 10, textColor(), false);
-            if (snapshot.limited() && isHovering(8, footerTop - 12, imageWidth - 16, 12, mx, my))
-                drawTooltip(graphics, mx - ox, my - oy, List.of(tr("history_limit")));
+            summaryLabel.setText(fit(summary, imageWidth - 18));
+            summaryLabel.style(s -> s.tooltips(snapshot.limited() ? new Component[]{tr("history_limit")} : new Component[0]));
         }
     }
     private Component tooltip(ManagementRow row) {
@@ -389,131 +548,107 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         }
         return text;
     }
-    private final class DirectionButton extends AE2Button {
-        private DirectionButton(Runnable action) {
-            super(Component.empty(), button -> action.run());
-        }
-        @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
-            var icon = descending ? Icon.S_ARROW_DOWN : Icon.S_ARROW_UP;
-            icon.getBlitter()
-                    .dest(getX() + (width - icon.width) / 2, getY() + (height - icon.height) / 2)
-                    .blit(graphics);
-        }
+    private static UIElement tint(UIElement element, IntSupplier color) {
+        var texture = new ColorRectTexture();
+        return element.style(s -> s.background(IGuiTexture.dynamic(() -> texture.setColor(color.getAsInt()))));
     }
-    private final class ModeButton extends AE2Button {
-        private final ManagementMode view;
-        private ModeButton(ManagementMode view) {
-            super(tr("view." + view.name().toLowerCase(Locale.ROOT)), button -> switchMode(view));
-            this.view = view;
-        }
-        @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            // Use AE2's highlighted button sprite for the current view, entirely within its bounds.
-            boolean hovered = isHovered;
-            isHovered |= view == mode;
-            try {
-                super.renderWidget(graphics, mouseX, mouseY, partialTick);
-            } finally {
-                isHovered = hovered;
-            }
-        }
+    private static UIElement rect(UIElement parent, int x, int y, int width, int height, IntSupplier color) {
+        var element = tint(new UIElement().setAllowHitTest(false), color);
+        parent.addChild(LdlibScreens.at(element, x, y, width, height));
+        return element;
     }
-    private final class LocateButton extends AE2Button {
+    private final class RowView extends UIElement {
         private ManagementRow row;
-        private LocateButton() {
-            super(tr("locate"), button -> {
-                var target = ((LocateButton) button).row;
-                if (target != null && !target.group() && !awaitingResponse) NetworkDeviceHighlight.locate(target.target());
+        private final Label name = LdlibScreens.label(Component.empty(), textColor());
+        private final Label secondary = LdlibScreens.label(Component.empty(), textColor());
+        private final Label right = LdlibScreens.label(Component.empty(), textColor());
+        private final UIElement icon = new UIElement().setAllowHitTest(false);
+        private final UIElement arrow = new UIElement().setAllowHitTest(false);
+        private final UIElement branch = new UIElement().setAllowHitTest(false);
+        private final UIElement locate = new UIElement();
+
+        private RowView(UIElement root, int index) {
+            place(root, this, "row" + index);
+            int height = NetworkManagementScreen.this.style.getWidget("row" + index).getHeight();
+            tint(this, () -> rowSelected() ? hovered() ? 0xFF88C0F4 : 0xFF78B0E4 : hovered() ? 0xFF96C2EC : 0xFF878FA5);
+            rect(this, 0, 0, 1, 1, () -> rowSelected() || hovered() ? 0xFFDAFFFF : 0xFFADB4C8)
+                    .layout(l -> l.widthPercent(100));
+            rect(this, 0, height - 1, 1, 1, () -> rowSelected() || hovered() ? 0xFF5282B8 : 0xFF565B70)
+                    .layout(l -> l.widthPercent(100));
+            rect(this, 0, 0, 2, height, () -> rowSelected() ? 0xFF1864AB : 0);
+            addChild(LdlibScreens.at(arrow, 1, 2, Icon.ARROW_RIGHT.width, Icon.ARROW_RIGHT.height));
+            addChild(LdlibScreens.at(branch, 15, 2, 6, height - 4));
+            rect(branch, 0, 0, 1, height - 4, () -> COL_MUTED);
+            rect(branch, 0, 9, 6, 1, () -> COL_MUTED);
+            addChild(LdlibScreens.at(icon, 4, 2, 16, 16));
+            name.setAllowHitTest(true);
+            addChild(LdlibScreens.at(name, 23, 2, 1, height - 2));
+            addChild(LdlibScreens.at(secondary.setAllowHitTest(false), 23, 11, 1, 9));
+            right.textStyle(s -> s.textAlignHorizontal(Horizontal.RIGHT));
+            addChild(LdlibScreens.at(right.setAllowHitTest(false), 0, (height - 8) / 2, 1, 9));
+            bindAction(this, () -> NetworkManagementScreen.this.select(row));
+
+            place(root, locate, "locate" + index);
+            int locateWidth = NetworkManagementScreen.this.style.getWidget("locate" + index).getWidth();
+            int locateHeight = NetworkManagementScreen.this.style.getWidget("locate" + index).getHeight();
+            tint(locate, () -> rowSelected() ? 0xFF78B0E4 : 0xFF878FA5);
+            rect(locate, 0, 0, locateWidth, 1, () -> rowSelected() ? 0xFFDAFFFF : 0xFFADB4C8);
+            rect(locate, 0, locateHeight - 1, locateWidth, 1, () -> rowSelected() ? 0xFF5282B8 : 0xFF565B70);
+            rect(locate, 0, 2, 1, locateHeight - 4, () -> rowSelected() ? 0xFF5282B8 : 0xFF696D88);
+            rect(locate, 2, 3, 15, 15, () -> locating() ? 0xFF3E5C82 : 0);
+            rect(locate, 3, 4, 13, 13, () -> locating() ? 0xFFB8E2FF : 0);
+            rect(locate, 3, 4, 13, 1, () -> locating() ? 0xFFE8F8FF : 0);
+            for (int[] bounds : new int[][]{{6, 7, 7, 1}, {6, 13, 7, 1}, {6, 8, 1, 5}, {12, 8, 1, 5},
+                    {9, 5, 1, 3}, {9, 13, 1, 3}, {4, 10, 3, 1}, {12, 10, 3, 1}, {9, 10, 1, 1}}) {
+                rect(locate, bounds[0], bounds[1], bounds[2], bounds[3], () -> locating() ? 0xFF0A2E52 : 0xFF242838);
+            }
+            bindAction(locate, () -> {
+                if (row != null && !row.group() && !awaitingResponse) NetworkDeviceHighlight.locate(row.target());
             });
         }
-        @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            if (row == null || row.group()) return;
-            int x = getX(), y = getY(), cx = x + 9, cy = y + 10;
-            boolean hovered = active && isHoveredOrFocused();
-            boolean rowSelected = row.id().equals(selected);
-            if (rowSelected) {
-                graphics.fill(x, y, x + width, y + height, 0xFF78B0E4);
-                graphics.fill(x, y, x + width, y + 1, 0xFFDAFFFF);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF5282B8);
-                graphics.fill(x, y + 2, x + 1, y + height - 2, 0xFF5282B8);
-            } else {
-                graphics.fill(x, y, x + width, y + height, 0xFF878FA5);
-                graphics.fill(x, y, x + width, y + 1, 0xFFADB4C8);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF565B70);
-                graphics.fill(x, y + 2, x + 1, y + height - 2, 0xFF696D88);
-            }
-            if (hovered) {
-                graphics.fill(cx - 7, cy - 7, cx + 8, cy + 8, 0xFF3E5C82);
-                graphics.fill(cx - 6, cy - 6, cx + 7, cy + 7, 0xFFB8E2FF);
-                graphics.fill(cx - 6, cy - 6, cx + 7, cy - 5, 0xFFE8F8FF);
-            }
-            int color = hovered ? 0xFF0A2E52 : 0xFF242838;
-            // Crisp locator crosshair inside the row action cell.
-            graphics.fill(cx - 3, cy - 3, cx + 4, cy - 2, color);
-            graphics.fill(cx - 3, cy + 3, cx + 4, cy + 4, color);
-            graphics.fill(cx - 3, cy - 2, cx - 2, cy + 3, color);
-            graphics.fill(cx + 3, cy - 2, cx + 4, cy + 3, color);
-            graphics.fill(cx, cy - 5, cx + 1, cy - 2, color);
-            graphics.fill(cx, cy + 3, cx + 1, cy + 6, color);
-            graphics.fill(cx - 5, cy, cx - 2, cy + 1, color);
-            graphics.fill(cx + 3, cy, cx + 6, cy + 1, color);
-            graphics.fill(cx, cy, cx + 1, cy + 1, color);
-        }
-    }
-    private final class RowButton extends AE2Button {
-        private ManagementRow row;
-        private RowButton(Runnable action) { super(Component.empty(), b -> action.run()); }
-        @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        private boolean rowSelected() { return row != null && row.id().equals(NetworkManagementScreen.this.selected); }
+        private boolean hovered() { return isActive() && (isHover() || isFocused() || name.isHover()); }
+        private boolean locating() { return locate.isActive() && (locate.isHover() || locate.isFocused()); }
+
+        private void refresh(ManagementRow next) {
+            row = next;
+            setVisible(row != null);
+            setActive(row != null && !awaitingResponse);
+            locate.setVisible(row != null && !row.group());
+            locate.setActive(row != null && !row.group() && !awaitingResponse);
             if (row == null) return;
-            int x = getX(), y = getY();
-            boolean hovered = active && isHoveredOrFocused();
-            boolean rowSelected = row.id().equals(selected);
-            if (rowSelected) {
-                graphics.fill(x, y, x + width, y + height, hovered ? 0xFF88C0F4 : 0xFF78B0E4);
-                graphics.fill(x, y, x + width, y + 1, 0xFFDAFFFF);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF5282B8);
-                graphics.fill(x, y, x + 2, y + height, 0xFF1864AB);
-            } else if (hovered) {
-                graphics.fill(x, y, x + width, y + height, 0xFF96C2EC);
-                graphics.fill(x, y, x + width, y + 1, 0xFFDAFFFF);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF5282B8);
-            } else {
-                graphics.fill(x, y, x + width, y + height, 0xFF878FA5);
-                graphics.fill(x, y, x + width, y + 1, 0xFFADB4C8);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF565B70);
-            }
-
+            int width = row.group() ? imageWidth - 34 : imageWidth - 52;
+            layout(l -> l.width(width));
             boolean tree = displayedView != null && displayedView.mode() != ManagementMode.ENERGY && displayedView.grouped();
-            int iconX = x + (tree ? row.group() ? 16 : 24 : 4);
-            int textX = iconX + 19;
-            if (row.group()) {
-                (row.state().equals("expanded") ? Icon.ARROW_DOWN : Icon.ARROW_RIGHT)
-                        .getBlitter().dest(x + 1, y + 2).blit(graphics);
-            } else if (tree) {
-                graphics.fill(x + 15, y + 2, x + 16, y + height - 2, COL_MUTED);
-                graphics.fill(x + 15, y + 11, x + 21, y + 12, COL_MUTED);
-            }
+            int iconX = tree ? row.group() ? 16 : 24 : 4;
+            icon.layout(l -> l.left(iconX));
             var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(row.target().type()));
-            if (item != net.minecraft.world.item.Items.AIR) graphics.renderItem(new ItemStack(item), iconX, y + 2);
-            else Icon.LEVEL_ENERGY.getBlitter().dest(iconX, y + 2).blit(graphics);
-
-            Component name = displayName(row.target());
-            boolean power = displayedView != null && displayedView.mode() == ManagementMode.ENERGY;
-            String right = row.group() ? "×" + row.count() : power ? compactRate(row.rates()[window]) + " FE/t"
-                    : row.kind().equals("connection") ? tr("state." + row.state()).getString() : "";
-            int rightColor = row.group() ? textColor()
-                    : power ? (row.rates()[window] > 0 ? COL_RATE : textColor())
-                    : row.state().equals("loaded") ? COL_LOADED : COL_UNLOADED;
-            int rightX = x + width - 5 - font.width(right);
-            int leftMaxW = right.isEmpty() ? (x + width - textX - 4) : Math.max(24, rightX - textX - 6);
-            graphics.drawString(font, fit(name, leftMaxW), textX, y + 2, textColor(), false);
-            if (!right.isEmpty()) {
-                graphics.drawString(font, right, rightX, y + (height - 8) / 2, rightColor, false);
+            icon.style(s -> s.background(item != net.minecraft.world.item.Items.AIR
+                    ? new ItemStackTexture(new ItemStack(item)) : LdlibAe2Icons.texture(Icon.LEVEL_ENERGY)));
+            arrow.setVisible(row.group());
+            if (row.group()) {
+                var glyph = row.state().equals("expanded") ? Icon.ARROW_DOWN : Icon.ARROW_RIGHT;
+                arrow.style(s -> s.background(LdlibAe2Icons.texture(glyph)));
+                arrow.layout(l -> l.width(glyph.width).height(glyph.height));
             }
-            Component secondary = row.group()
-                    ? tr(row.state().equals("expanded") ? "collapse" : "expand", row.count())
-                    : Component.literal(shortAddress(row.target()));
-            graphics.drawString(font, fit(secondary, leftMaxW), textX, y + 11, textColor(), false);
+            branch.setVisible(tree && !row.group());
+            boolean power = displayedView != null && displayedView.mode() == ManagementMode.ENERGY;
+            String value = row.group() ? "×" + row.count() : power ? compactRate(row.rates()[window]) + " FE/t"
+                    : row.kind().equals("connection") ? tr("state." + row.state()).getString() : "";
+            int color = row.group() ? textColor() : power ? row.rates()[window] > 0 ? COL_RATE : textColor()
+                    : row.state().equals("loaded") ? COL_LOADED : COL_UNLOADED;
+            int textX = iconX + 19;
+            int textWidth = value.isEmpty() ? width - textX - 4 : Math.max(24, width - 5 - font.width(value) - textX - 6);
+            name.setText(fit(displayName(row.target()), textWidth));
+            name.layout(l -> l.left(textX).width(textWidth));
+            name.style(s -> s.tooltips(tooltip(row)));
+            secondary.setText(fit(row.group() ? tr(row.state().equals("expanded") ? "collapse" : "expand", row.count())
+                    : Component.literal(shortAddress(row.target())), textWidth));
+            secondary.layout(l -> l.left(textX).width(textWidth));
+            right.setText(Component.literal(value));
+            right.layout(l -> l.width(width - 5));
+            right.textStyle(s -> s.textColor(color));
+            locate.style(s -> s.tooltips(tr("locate_help").append("\n").append(address(row.target()))));
         }
     }
     private int textColor() {
@@ -521,8 +656,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
     }
 
     private Component fit(Component value, int max) {
-        String text = value.getString();
-        return Component.literal(font.width(text) <= max ? text : font.plainSubstrByWidth(text, Math.max(0, max - font.width("…"))) + "…");
+        return Component.literal(FittingText.withEllipsis(font, value.getString(), max));
     }
     private static String compactRate(double amount) {
         if (amount >= 1e18) return String.format(Locale.ROOT, "%.3g", amount);

@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.integration.emi;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.integration.recipeviewer.RecipeDecor;
+import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
@@ -13,7 +14,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 final class EmiRecipeWidgets {
-    static final int TEXT_COLOR = 0x404040;
+    static final int TEXT_COLOR = MachineRecipeDecor.TEXT_COLOR;
 
     private EmiRecipeWidgets() {
     }
@@ -63,19 +64,11 @@ final class EmiRecipeWidgets {
     }
 
     static Component tierName(LightningKey.Tier tier) {
-        return Component.translatable(tier == LightningKey.Tier.EXTREME_HIGH_VOLTAGE
-                ? "ae2lt.gui.lightning_simulation.tier.extreme_high_voltage"
-                : "ae2lt.gui.lightning_simulation.tier.high_voltage");
+        return MachineRecipeDecor.tierName(tier);
     }
 
     static String compactEnergy(long energy) {
-        if (energy >= 1_000_000L) {
-            return compactValue(energy / 1_000_000D, "m");
-        }
-        if (energy >= 1_000L) {
-            return compactValue(energy / 1_000D, "k");
-        }
-        return Long.toString(energy);
+        return MachineRecipeDecor.compactEnergy(energy);
     }
 
     static String processTime(int ticks) {
@@ -86,11 +79,4 @@ final class EmiRecipeWidgets {
         return String.format(java.util.Locale.ROOT, "%.1fs", seconds);
     }
 
-    private static String compactValue(double value, String suffix) {
-        double rounded = Math.round(value * 10.0D) / 10.0D;
-        if (Math.abs(rounded - Math.rint(rounded)) < 0.0001D) {
-            return Long.toString(Math.round(rounded)) + suffix;
-        }
-        return rounded + suffix;
-    }
 }

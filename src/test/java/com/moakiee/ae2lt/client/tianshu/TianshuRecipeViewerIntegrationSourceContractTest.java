@@ -58,7 +58,7 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
                         + "compat/JeiRecipeTransferMetadata.java"));
 
         assertTrue(jei.contains("!doTransfer"));
-        assertTrue(jei.contains("resetProcessingEncoding()"));
+        assertTrue(context.contains("menu.resetProcessingEncoding()"));
         assertTrue(jei.contains("TianshuRecipeTransferContext.clear"));
         assertTrue(jei.contains("captureVanillaRecipe"));
         assertTrue(jei.contains("fallback.sourceKey()"));
@@ -66,14 +66,13 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         assertFalse(jei.contains(
                 "!TianshuRecipeTransferContext.isSupportedCraftingRecipe(recipeBase)"));
         assertTrue(emi.contains("!doTransfer"));
-        assertTrue(emi.contains("resetProcessingEncoding()"));
         assertTrue(emi.contains("TianshuRecipeTransferContext.clear"));
         assertTrue(emi.contains("category.getId().toString()"));
         assertTrue(emi.contains("emiRecipe.getId().toString()"));
         assertTrue(emi.contains("getWorkstations"));
         assertTrue(emi.contains("addDefaultAlias"));
         assertTrue(emi.contains("captureVanillaRecipe("));
-        assertTrue(emi.contains("tianshuMenu, holder, sourceKey, defaultAliases"));
+        assertTrue(emi.contains("tianshuMenu, holder, sourceKey, recipeId, defaultAliases, machineIds"));
         assertFalse(emi.contains(
                 "isSupportedCraftingRecipe(holder)) return"));
         assertTrue(context.contains("BuiltInRegistries.RECIPE_TYPE"));
@@ -127,7 +126,7 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         assertFalse(selection.contains("getPrimaryOutput()"));
         assertFalse(selection.contains("key.getId().toString()"));
         assertFalse(context.contains("recipe.getType().toString()"));
-        assertTrue(context.contains("does not start encoding itself"));
+        assertTrue(context.contains("metadata publication itself never starts encoding"));
     }
 
     @Test
@@ -150,14 +149,17 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         String transferButton = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/mixin/recipeviewer/jei/"
                         + "JeiRecipeTransferButtonControllerMixin.java"));
+        String context = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuRecipeTransferContext.java"));
 
         assertTrue(jei.contains("delegate.transferRecipe("));
         assertTrue(jei.contains("error == null"));
-        assertTrue(jei.contains("Screen.hasAltDown()"));
-        assertTrue(jei.contains("encodeAndUploadDirectly()"));
+        assertTrue(jei.contains("TianshuRecipeTransferContext.completeTransfer("));
+        assertTrue(context.contains("Screen.hasAltDown()"));
+        assertTrue(context.contains("menu.encodeAndUploadDirectly()"));
         assertTrue(emi.contains("EmiRecipeTransferResultAccessor result"));
         assertTrue(emi.contains("result.ae2lt$canCraft()"));
-        assertTrue(emi.contains("encodeAndUploadDirectly()"));
+        assertTrue(emi.contains("TianshuRecipeTransferContext.completeTransfer(tianshuMenu,"));
         assertTrue(emi.contains("currentScreen != EmiApi.getHandledScreen()"));
         assertTrue(emi.contains("TianshuDirectUploadClient.holdRecipeScreen("));
         assertTrue(picker.contains("directUploadRequested"));
@@ -188,7 +190,7 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         int resultReady = coordinator.indexOf("isEncodingResultReady(menu, stack)");
         int targetRefresh = coordinator.indexOf("requestUploadTargetsAfterEncoding()");
         assertTrue(resultReady >= 0 && targetRefresh > resultReady);
-        int emiEncode = emi.indexOf("tianshuMenu.encodeAndUploadDirectly()");
+        int emiEncode = emi.indexOf("TianshuRecipeTransferContext.completeTransfer(tianshuMenu,");
         int emiHold = emi.indexOf("TianshuDirectUploadClient.holdRecipeScreen(");
         assertTrue(emiEncode >= 0 && emiHold > emiEncode);
         int beginEncoding = menu.indexOf("private void beginClientEncoding(");
@@ -236,8 +238,8 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         String picker = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuUploadTargetScreen.java"));
 
-        assertTrue(picker.contains("sourceField.setValue(aliasEditor ? \"\" : sourceKey)"));
-        assertTrue(picker.contains("aliasField.setValue(storedAlias)"));
+        assertTrue(picker.contains("sourceField.setText(aliasEditor ? \"\" : sourceKey)"));
+        assertTrue(picker.contains("aliasField.setText(storedAlias)"));
         assertTrue(picker.contains("String source = sourceField.getValue().strip()"));
         assertTrue(picker.contains("String query = aliasField.getValue().strip()"));
         assertTrue(picker.contains("defaultAliases.get(defaultAliasIndex)"));
@@ -246,9 +248,9 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         assertTrue(picker.contains("storedAlias.isBlank()"));
         assertTrue(picker.contains("focusedIndex = -1;"));
         assertFalse(picker.contains("focusedIndex = filtered.isEmpty() ? -1 : 0;"));
-        assertTrue(picker.contains("public boolean mouseScrolled"));
-        assertTrue(picker.contains("aliasField.setValue(\"\")"));
-        assertFalse(picker.contains("sourceField.setResponder"));
+        assertTrue(picker.contains("aliasField.addEventListener(UIEvents.MOUSE_WHEEL"));
+        assertTrue(picker.contains("clearOnRightClick(aliasField)"));
+        assertFalse(picker.contains("sourceField.setTextResponder"));
         assertFalse(picker.contains("recipeContext.queries()"));
         assertFalse(picker.contains("selectedQueryIndex"));
         assertFalse(picker.contains("selectedQuery()"));

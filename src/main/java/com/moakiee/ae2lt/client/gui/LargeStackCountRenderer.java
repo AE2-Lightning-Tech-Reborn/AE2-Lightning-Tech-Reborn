@@ -1,15 +1,14 @@
 package com.moakiee.ae2lt.client.gui;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.inventory.Slot;
 
-import com.moakiee.ae2lt.menu.LargeStackAppEngSlot;
 import com.moakiee.ae2lt.mixin.client.GuiGraphicsBatchAccessor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.moakiee.ae2lt.client.ldlib.LdlibText;
@@ -32,25 +31,6 @@ public final class LargeStackCountRenderer {
     }
 
     /**
-     * Renders the abbreviated stack count on a slot if it is a
-     * {@link LargeStackAppEngSlot} with a count greater than 1.
-     */
-    public static void renderSlotCount(GuiGraphics guiGraphics, Font font, Slot slot) {
-        if (!(slot instanceof LargeStackAppEngSlot)) {
-            return;
-        }
-
-        var stack = slot.getItem();
-        long amount = ((LargeStackAppEngSlot) slot).getDisplayedAmount();
-        if (stack.isEmpty() || amount <= 1) {
-            return;
-        }
-
-        String text = formatCount(amount);
-        renderLabel(guiGraphics, font, slot.x, slot.y, text);
-    }
-
-    /**
      * Renders an abbreviated stack count at a slot position.
      * <p>
      * Intended for contexts like JEI where there is no real {@link Slot}
@@ -62,19 +42,7 @@ public final class LargeStackCountRenderer {
             return;
         }
 
-        renderLabel(guiGraphics, font, slotX, slotY, formatCount(count));
-    }
-
-    /**
-     * Appends a tooltip line showing the exact count when the hovered slot is a
-     * {@link LargeStackAppEngSlot} with a count greater than 1.
-     */
-    public static void appendCountTooltip(List<Component> lines, Slot slot) {
-        if (!(slot instanceof LargeStackAppEngSlot) || !slot.hasItem()) {
-            return;
-        }
-
-        appendCountTooltip(lines, ((LargeStackAppEngSlot) slot).getDisplayedAmount());
+        drawLabel(guiGraphics, font, slotX, slotY, formatCount(count), SCALE, 0, 300);
     }
 
     /**
@@ -82,18 +50,19 @@ public final class LargeStackCountRenderer {
      * source, including JEI recipe ingredients.
      */
     public static void appendCountTooltip(List<Component> lines, long count) {
-        if (count > 1) {
-            lines.add(Component.translatable("ae2lt.gui.slot_count", String.format("%,d", count))
-                    .withStyle(ChatFormatting.GRAY));
-        }
+        appendCountTooltip(count, line -> lines.add(line));
     }
 
     /**
      * Appends a tooltip line showing the exact count for JEI rich tooltips.
      */
     public static void appendCountTooltip(ITooltipBuilder tooltip, long count) {
+        appendCountTooltip(count, line -> tooltip.add(line));
+    }
+
+    private static void appendCountTooltip(long count, Consumer<Component> output) {
         if (count > 1) {
-            tooltip.add(Component.translatable("ae2lt.gui.slot_count", String.format("%,d", count))
+            output.accept(Component.translatable("ae2lt.gui.slot_count", String.format("%,d", count))
                     .withStyle(ChatFormatting.GRAY));
         }
     }
@@ -133,9 +102,6 @@ public final class LargeStackCountRenderer {
         return Math.round(value) + suffix;
     }
 
-    private static void renderLabel(GuiGraphics guiGraphics, Font font, int slotX, int slotY, String text) {
-        drawLabel(guiGraphics, font, slotX, slotY, text, SCALE, 0, 300);
-    }
 
     public static void renderTerminalLabel(GuiGraphics graphics, Font font, float slotX, float slotY,
                                            String text, boolean largeFont) {

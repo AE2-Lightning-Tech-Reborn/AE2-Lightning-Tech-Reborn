@@ -1,0 +1,66 @@
+// Run from the repository root, using the existing D-drive Gradle distribution/cache:
+// $env:GRADLE_USER_HOME = 'D:\document\dev\gradle\.gradle'
+// .\gradlew.bat --offline --no-daemon --project-cache-dir build/tianshu-closed-loop-project-cache -I scripts/tianshu-closed-loop-client-test.init.gradle runClient
+// No seed save, downloads, or production-file modifications. The client creates a fresh flat save.
+
+gradle.startParameter.offline = true
+
+def requiredCache = new File('D:/document/dev/gradle/.gradle').canonicalFile
+if (gradle.gradleUserHomeDir.canonicalFile != requiredCache) {
+    throw new GradleException("Set GRADLE_USER_HOME to ${requiredCache} before invoking the existing gradlew.bat; this probe must not use another cache.")
+}
+
+allprojects {
+    layout.buildDirectory.set(file('build/tianshu-closed-loop-validation-isolated'))
+    afterEvaluate {
+        // Match native-slots isolation, but compile exactly this one JDB source and no unrelated fixtures.
+        sourceSets.jdb.java.setIncludes([
+                'com/moakiee/ae2lt/client/tianshu/TianshuClosedLoopClientProbe.java'])
+        sourceSets.jdb.resources.setSrcDirs([])
+        sourceSets.jdb.java.destinationDirectory.set(layout.buildDirectory.dir('classes/tianshu-closed-loop-jdb'))
+
+        // LDLib remains inherited from ldlibDistribution; AE2 is implementation.
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+
+        // Deliberately a sibling of the validation build, not that build's default nested client dir.
+        def clientDirectory = project.file('build/tianshu-closed-loop-client')
+        def report = new File(clientDirectory, 'tianshu-closed-loop-probe.txt')
+        neoForge.runs.client {
+            gameDirectory = clientDirectory
+            logLevel = org.slf4j.event.Level.INFO
+            systemProperty 'ae2lt.closedLoopClientProbe', 'true'
+            systemProperty 'ae2lt.closedLoopGenerateWorld', 'true'
+            systemProperty 'neoforge.enabledGameTestNamespaces', ''
+            programArguments.addAll '--username', 'ClosedLoopQA', '--width', '1200', '--height', '900'
+        }
+        def cachePath = gradle.gradleUserHomeDir.absolutePath
+        def buildPath = project.layout.buildDirectory.get().asFile.absolutePath
+        tasks.named('runClient').configure {
+            doFirst {
+                clientDirectory.mkdirs()
+                def options = new File(clientDirectory, 'options.txt')
+                if (!options.isFile()) {
+                    options.setText('onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:5\nmaxFps:60\ntutorialStep:none\nlang:zh_cn\n', 'UTF-8')
+                }
+                def loaderConfig = new File(clientDirectory, 'config/fml.toml')
+                if (!loaderConfig.isFile()) {
+                    loaderConfig.parentFile.mkdirs()
+                    loaderConfig.setText('earlyWindowControl = false\nversionCheck = false\n', 'UTF-8')
+                }
+                report.setText('TIANSHU_CLOSED_LOOP_QA RUNNING\n', 'UTF-8')
+                logger.lifecycle("Closed-loop probe: offline=true; cache=${cachePath}")
+                logger.lifecycle("Closed-loop probe build: ${buildPath}")
+                logger.lifecycle("Closed-loop probe game/report/screenshots: ${clientDirectory}")
+            }
+            doLast {
+                def expected = 'TIANSHU_CLOSED_LOOP_QA PASS: closed-loop native client regression complete'
+                if (!report.isFile() || !report.getText('UTF-8').startsWith(expected + '\n')) {
+                    throw new GradleException("Closed-loop client probe did not PASS. Inspect ${report} and ${new File(clientDirectory, 'logs/latest.log')}")
+                }
+                logger.lifecycle("Closed-loop client probe PASS. Report: ${report}")
+            }
+        }
+    }
+}

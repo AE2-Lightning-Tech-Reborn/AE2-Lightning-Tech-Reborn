@@ -1,8 +1,6 @@
 package com.moakiee.ae2lt.network;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
-import com.moakiee.ae2lt.network.hub.DeviceHubSyncPacket;
 import com.moakiee.ae2lt.network.hub.OpenDeviceHubPacket;
 import com.moakiee.ae2lt.network.hub.OpenEntityDeviceHubPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamChainFxPacket;
@@ -70,18 +68,6 @@ public final class NetworkInit {
                 OpenFrequencyMenuPacket.TYPE,
                 OpenFrequencyMenuPacket.STREAM_CODEC,
                 OpenFrequencyMenuPacket::handle);
-        registrar.playToServer(
-                MatrixControllerActionPacket.TYPE,
-                MatrixControllerActionPacket.STREAM_CODEC,
-                MatrixControllerActionPacket::handle);
-        registrar.playToServer(MatrixPatternMigrationActionPacket.TYPE,
-                MatrixPatternMigrationActionPacket.STREAM_CODEC, MatrixPatternMigrationActionPacket::handle);
-        registrar.playToClient(MatrixPatternMigrationStatusPacket.TYPE,
-                MatrixPatternMigrationStatusPacket.STREAM_CODEC, MatrixPatternMigrationStatusPacket::handle);
-        registrar.playToServer(
-                TianshuControllerActionPacket.TYPE,
-                TianshuControllerActionPacket.STREAM_CODEC,
-                TianshuControllerActionPacket::handle);
 
         // frequency system: C→S
         registrar.playToServer(
@@ -192,15 +178,6 @@ public final class NetworkInit {
                 OpenEntityDeviceHubPacket.TYPE,
                 OpenEntityDeviceHubPacket.STREAM_CODEC,
                 OpenEntityDeviceHubPacket::handle);
-        registrar.playToServer(
-                DeviceHubActionPacket.TYPE,
-                DeviceHubActionPacket.STREAM_CODEC,
-                DeviceHubActionPacket::handle);
-        // Device Hub: S→C
-        registrar.playToClient(
-                DeviceHubSyncPacket.TYPE,
-                DeviceHubSyncPacket.STREAM_CODEC,
-                DeviceHubSyncPacket::handle);
 
         registrar.playToServer(
                 OpenMaintenanceEditorPacket.TYPE,

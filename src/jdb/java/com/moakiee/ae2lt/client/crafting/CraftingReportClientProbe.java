@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.client.crafting;
 
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -14,22 +15,21 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.*;
 import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.*;
 import appeng.api.storage.ISubMenuHost;
 import appeng.api.storage.MEStorage;
-import appeng.client.gui.AESubScreen;
 import appeng.client.gui.me.crafting.CraftErrorScreen;
 import appeng.client.gui.style.StyleManager;
-import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.core.AEConfig;
 import appeng.crafting.CraftingPlan;
 import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
 import appeng.menu.ISubMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
-import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
-import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
+import appeng.menu.me.crafting.CraftingPlanSummary;
+import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 import com.moakiee.thunderbolt.ae2.crafting.ThunderboltCraftingPlanSummary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -55,7 +55,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class CraftingReportClientProbe {
     private static int phase, ticks;
-    private static boolean done;
+    private static boolean started, done;
+    private static appeng.client.gui.me.crafting.CraftConfirmScreen nativeScreen;
     private static volatile boolean serverPassed;
     private static volatile Throwable serverFailure;
     private static AE2LtCraftConfirmScreen report;
@@ -66,8 +67,26 @@ public final class CraftingReportClientProbe {
         if (!Boolean.getBoolean("ae2lt.craftReportProbe") || done) return;
         var mc = Minecraft.getInstance();
         mc.options.pauseOnLostFocus = false;
-        if (mc.player == null || mc.getSingleplayerServer() == null || ++ticks % 30 != 0) return;
         try {
+            if (!started) {
+                if (!(mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                        || mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen)
+                        || mc.getOverlay() != null) return;
+                started = true;
+                mc.options.renderDistance().set(4);
+                mc.createWorldOpenFlows().createFreshLevel("CraftConfirm-" + System.currentTimeMillis(),
+                        new net.minecraft.world.level.LevelSettings("Craft confirmation validation",
+                                net.minecraft.world.level.GameType.CREATIVE, false, net.minecraft.world.Difficulty.PEACEFUL,
+                                true, new net.minecraft.world.level.GameRules(),
+                                net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                        new net.minecraft.world.level.levelgen.WorldOptions(0, false, false),
+                        access -> access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                                .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
+                                .createWorldDimensions(), mc.screen);
+                return;
+            }
+            if (++ticks > 6000) throw new AssertionError("client probe timeout");
+            if (mc.player == null || mc.getSingleplayerServer() == null || ticks % 30 != 0) return;
             if (serverFailure != null) throw new AssertionError("server checks", serverFailure);
             switch (phase) {
                 case 0 -> {
@@ -89,85 +108,147 @@ public final class CraftingReportClientProbe {
                     BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).limit(36)
                             .forEach(item -> used.set(AEItemKey.of(item), 35));
                     used.set(AEItemKey.of(Items.IRON_ORE), 35);
+                    var missing = new KeyCounter();
+                    missing.set(AEItemKey.of(Items.GOLD_INGOT), 20);
                     menu.setPlan(ThunderboltCraftingPlanSummary.fromPlan(new CraftingPlan(
                             new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1), 435, false, false,
-                            used, new KeyCounter(), new KeyCounter(), Map.of(treePattern(), 1L))));
+                            used, missing, new KeyCounter(), Map.of(treePattern(), 1L))));
                     mc.player.containerMenu = menu;
-                    report = new AE2LtCraftConfirmScreen(menu, mc.player.getInventory(), Component.empty(),
-                            StyleManager.loadStyleDoc("/screens/ae2lt_craft_confirm.json"));
-                    mc.setScreen(report);
+                    nativeScreen = nativeScreen(mc);
+                    mc.setScreen(nativeScreen);
                 }
                 case 2 -> {
-                    require(mc.screen == report, "report recursively routed to another instance");
-                    require(intField(report, "imageHeight") == 206, "medium must match native height");
-                    require(intField(report, "visibleRows") == 5, "medium must display five rows");
-                    var start = ((com.moakiee.ae2lt.mixin.client.CraftConfirmScreenAccessor) (Object) report).ae2lt$getStart();
-                    menu.noCPU = false;
-                    start.onPress();
-                    require(menu.retries == 1, "native start button did not reach the report submission path");
-                    menu.noCPU = true;
-                    start.onPress();
-                    require(menu.retries == 1, "native start button bypassed the report CPU guard");
-                    menu.retries = 0;
-                    capture("medium.png");
-                    styleButton().onPress();
+                    require(mc.screen == nativeScreen, "native planner confirmation unexpectedly routed");
+                    capture("native-confirm.png");
+                    set(menu, "ae2lt$showReport", true);
                 }
                 case 3 -> {
-                    require(intField(report, "visibleRows") == 7, "tall must display seven rows");
-                    capture("tall.png");
-                    styleButton().onPress();
+                    require(mc.screen instanceof AE2LtCraftConfirmScreen, "native entry did not route to report");
+                    report = (AE2LtCraftConfirmScreen) mc.screen;
+                    require(report.getMenu() == menu, "routing changed menu");
+                    require(intField(report, "imageHeight") == 206 && intField(report, "visibleRows") == 5,
+                            "medium layout differs from native height");
+                    var rootWidget = ui().getWidget();
+                    require(report.children().stream().filter(child -> child == rootWidget).count() == 1,
+                            "report must register exactly one LDLib root");
+                    require(!((com.moakiee.ae2lt.mixin.client.WidgetContainerAccessor)
+                            field(report, "widgets").get(report)).ae2lt$getCompositeWidgets().containsKey("scrollbar"),
+                            "old composite scrollbar still receives input");
+                    menu.noCPU = false;
+                    report.updateBeforeRender();
+                    clickNative(((com.moakiee.ae2lt.mixin.client.CraftConfirmScreenAccessor) (Object) report).ae2lt$getStart(), 0);
+                    require(menu.retries == 1, "native start button did not submit exactly once");
+                    menu.noCPU = true;
+                    report.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0, 0);
+                    require(menu.retries == 1, "Enter bypassed report CPU guard");
+                    menu.noCPU = false;
+                    report.updateBeforeRender();
+                    var cpu = ((com.moakiee.ae2lt.mixin.client.CraftConfirmScreenAccessor) (Object) report).ae2lt$getSelectCpu();
+                    clickNative(cpu, 0);
+                    require(menu.cpuForward == 1, "CPU forward selection lost");
+                    clickNative(cpu, 1);
+                    require(menu.cpuBackward == 1, "CPU reverse selection lost");
+                    var startablePlan = menu.getPlan();
+                    var shortageEntries = new ArrayList<>(startablePlan.getEntries());
+                    shortageEntries.add(new CraftingPlanSummaryEntry(AEItemKey.of(Items.GOLD_INGOT), 20, 0, 0));
+                    menu.setPlan(new CraftingPlanSummary(startablePlan.getUsedBytes(), true, shortageEntries));
+                    report.updateBeforeRender();
+                    require(com.moakiee.ae2lt.integration.jei.JeiBookmarkAccess.isAvailable(), "JEI bookmark runtime unavailable");
+                    var bookmark = (com.lowdragmc.lowdraglib2.gui.ui.elements.Button) field(report, "bookmarkMissing").get(report);
+                    require(bookmark.isActive(), "missing materials did not enable root bookmark button");
+                    clickAt(report.getGuiLeft() + 100, report.getGuiTop() + intField(report, "imageHeight") - 18, 0);
+                    require(mc.screen == report && menu.retries == 1 && menu.backs == 0, "bookmark changed screen or submitted");
+                    var overlay = Class.forName("mezz.jei.api.runtime.IJeiRuntime").getMethod("getBookmarkOverlay")
+                            .invoke(jeiRuntime());
+                    var bookmarks = overlay.getClass().getMethod("getBookmarkList").invoke(overlay);
+                    require(!(boolean) bookmarks.getClass().getMethod("isEmpty").invoke(bookmarks),
+                            "missing gold was not bookmarked");
+                    menu.setPlan(startablePlan);
+                    menu.retries = 0;
+                    capture("report-medium.png");
+                    clickStyle(0);
                 }
                 case 4 -> {
-                    require(intField(report, "imageHeight") <= report.height - 28, "full clipped at bottom");
-                    capture("full.png");
-                    styleButton().onPress();
+                    require(mc.screen == report && intField(report, "visibleRows") == 7, "tall report layout/identity");
+                    capture("report-tall.png");
+                    clickStyle(0);
                 }
                 case 5 -> {
-                    require(intField(report, "visibleRows") == 3, "small must display three rows");
-                    var scroll = (com.moakiee.ae2lt.client.ldlib.LdlibRowScroller) field(report, "scrollbar").get(report);
-                    int lastRow = (menu.getPlan().getEntries().size() + 2) / 3 - 3;
-                    scroll.setCurrentScroll(lastRow);
-                    report.updateBeforeRender();
-                    require(scroll.getCurrentScroll() == lastRow, "scroll clamp hid the small report's last rows");
-                    capture("small.png");
-                    styleButton().onPress();
-                    var tree = buttons().stream().filter(b -> b.getClass().getName().equals(
-                            "com.neuvillette.ae2ct.gui.ChangeButton")).findFirst().orElseThrow();
-                    tree.onPress();
+                    require(intField(report, "imageHeight") <= report.height - 28, "full report clipped");
+                    capture("report-full.png");
+                    clickStyle(0);
                 }
                 case 6 -> {
-                    require(mc.screen.getClass().getName().equals("com.neuvillette.ae2ct.gui.CraftingTreeScreen"),
-                            "native AE2 Crafting Tree screen did not open");
-                    capture("tree.png");
-                    mc.screen.children().stream().filter(appeng.client.gui.widgets.TabButton.class::isInstance)
-                            .map(Button.class::cast).findFirst().orElseThrow().onPress();
+                    require(intField(report, "visibleRows") == 3, "small report rows");
+                    int x = report.getGuiLeft() + 220, y = report.getGuiTop() + 30;
+                    report.mouseScrolled(x, y, 0, -1);
+                    require(intField(report, "scrollRow") == 1, "wheel over thumb must advance one row, not twice");
+                    report.mouseScrolled(0, 0, 0, -1);
+                    require(intField(report, "scrollRow") == 2, "screen-wide wheel behavior lost");
+                    int thumbY = report.getGuiTop() + 26 + 2 * (69 - appeng.client.gui.widgets.Scrollbar.BIG.handleHeight())
+                            / intField(report, "maxScroll");
+                    report.mouseClicked(x, thumbY + 3, 0);
+                    report.mouseDragged(x, report.getGuiTop() + 94, 0, 0, 70);
+                    report.mouseReleased(x, report.getGuiTop() + 94, 0);
+                    require(intField(report, "scrollRow") == intField(report, "maxScroll"), "LDLib thumb did not drag to last row");
+                    capture("report-small-last-row.png");
+                    clickStyle(1);
                 }
                 case 7 -> {
-                    require(mc.screen == report && report.getMenu() == menu, "tree did not return to same report/menu");
+                    require(AEConfig.instance().getTerminalStyle() == TerminalStyle.FULL, "right-click did not reverse style");
+                    clickStyle(1);
+                }
+                case 8 -> {
+                    require(AEConfig.instance().getTerminalStyle() == TerminalStyle.TALL, "reverse tall style");
+                    clickStyle(1);
+                }
+                case 9 -> {
+                    require(AEConfig.instance().getTerminalStyle() == TerminalStyle.MEDIUM, "reverse medium style");
+                    require(mc.screen == report, "report recursively routed to another instance");
                     menu.submitError = new CraftConfirmMenu.SyncableSubmitResult(
                             CraftingSubmitResult.missingIngredient(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 20)));
                 }
-                case 8 -> {
-                    require(mc.screen instanceof CraftErrorScreen, "missing did not open native popup");
-                    require(mc.screen.children().stream().filter(Button.class::isInstance)
-                            .map(Button.class::cast).filter(b -> b.visible).count() == 3,
-                            "error popup must have exactly three actions");
+                case 10 -> {
+                    require(mc.screen instanceof CraftErrorScreen, "report missing did not open native popup");
                     require(mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                             .anyMatch(b -> b.getMessage().getString().equals(Component.translatable(
-                                    "gui.ae2lt.crafting_report.replan").getString())), "explicit replan label");
-                    capture("missing.png");
-                    var retry = mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                            .filter(b -> b.getMessage().getString().equals(
-                                    appeng.core.localization.GuiText.CraftErrorRetry.text().getString()))
-                            .findFirst().orElseThrow();
-                    retry.onPress();
-                    require(mc.screen == report && menu.retries == 1, "retry did not return to report and submit");
+                                    "gui.ae2lt.crafting_report.replan").getString())), "explicit report replan label");
+                    capture("report-missing.png");
+                    retry();
+                    require(mc.screen == report && menu.retries == 1, "retry did not return to same report/menu and submit once");
                 }
-                case 9 -> {
+                case 11 -> {
+                    require(mc.screen == report && !ui().isRemoved(), "return did not rebuild live report root");
+                    capture("report-return.png");
+                    var cancel = report.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                            .filter(b -> b.getMessage().equals(appeng.core.localization.GuiText.Cancel.text()))
+                            .findFirst().orElseThrow();
+                    clickNative(cancel, 0);
+                    require(menu.backs == 1, "report cancel did not use original menu goBack");
+                    set(menu, "ae2lt$showReport", false);
+                    menu.clearError();
+                    nativeScreen = nativeScreen(mc);
+                    mc.setScreen(nativeScreen);
+                }
+                case 12 -> {
+                    require(mc.screen == nativeScreen, "ordinary native entry did not remain native");
+                    menu.submitError = new CraftConfirmMenu.SyncableSubmitResult(
+                            CraftingSubmitResult.missingIngredient(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 20)));
+                }
+                case 13 -> {
+                    require(mc.screen instanceof CraftErrorScreen, "native missing popup did not open");
+                    capture("native-missing.png");
+                    retry();
+                    require(mc.screen == nativeScreen && menu.retries == 2, "native retry/return changed identity or submitted twice");
+                }
+                case 14 -> {
+                    require(mc.screen == nativeScreen, "native return unexpectedly routed");
+                    capture("native-return.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("report-result.txt"),
-                            "PASS: native server menu initial capture, missing x2, frozen replan 100->80->75, "
-                                    + "fresh request reset; medium=206px/5 rows, 4 style buttons, "
-                                    + "AE2 Crafting Tree open/return, native missing popup and retry.");
+                            "PASS: native entry preserved; native->AE2LT automatic routing keeps menu; one LDLib root; "
+                            + "four sizes and reverse cycling; single wheel step and thumb drag to last row; JEI missing gold bookmarked; "
+                            + "start/Enter CPU guard, CPU forward/backward, cancel; report and native missing popup open/retry/return; "
+                            + "server frozen-stock/replan checks.");
                     done = true;
                     mc.stop();
                 }
@@ -185,11 +266,14 @@ public final class CraftingReportClientProbe {
 
     private static void serverChecks(ServerPlayer player) throws Exception {
         var iron = AEItemKey.of(Items.IRON_INGOT);
-        long[] live = {100}, observed = {0}, missing = {20};
+        long[] live = {100}, observed = {0}, missing = {20}, availableAfterFailure = {80};
         int[] reads = {0};
         MEStorage storage = new MEStorage() {
             public Component getDescription() { return Component.literal("probe"); }
             public void getAvailableStacks(KeyCounter out) { reads[0]++; out.set(iron, live[0]); }
+            public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
+                return key.equals(iron) ? Math.min(amount, availableAfterFailure[0]) : 0;
+            }
         };
         var storageService = proxy(IStorageService.class, (name, args) -> switch (name) {
             case "getInventory" -> storage;
@@ -208,7 +292,11 @@ public final class CraftingReportClientProbe {
             case "submitJob" -> CraftingSubmitResult.missingIngredient(new GenericStack(iron, missing[0]));
             default -> null;
         });
-        var grid = proxy(IGrid.class, (name, args) -> name.equals("getCraftingService") ? service : null);
+        var grid = proxy(IGrid.class, (name, args) -> switch (name) {
+            case "getCraftingService" -> service;
+            case "getStorageService" -> storageService;
+            default -> null;
+        });
         var node = proxy(IGridNode.class, (name, args) -> name.equals("getGrid") ? grid : null);
         var host = new Host(node);
         host.setLevel(player.serverLevel());
@@ -225,6 +313,7 @@ public final class CraftingReportClientProbe {
         set(serverMenu, "ae2lt$showReport", true);
         set(serverMenu, "result", plan);
         missing[0] = 5;
+        availableAfterFailure[0] = 75;
         serverMenu.startJob();
         serverMenu.replan();
         require(reads[0] == 1 && observed[0] == 75, "second replan did not keep reduced snapshot");
@@ -245,13 +334,43 @@ public final class CraftingReportClientProbe {
         };
     }
 
-    private static List<Button> buttons() {
-        var bar = ((AEBaseScreenAccessor) (Object) report).ae2lt$getVerticalToolbar();
-        return ((VerticalButtonBarAccessor) bar).ae2lt$getButtons();
+    private static appeng.client.gui.me.crafting.CraftConfirmScreen nativeScreen(Minecraft mc) {
+        return new appeng.client.gui.me.crafting.CraftConfirmScreen(menu, mc.player.getInventory(), Component.empty(),
+                StyleManager.loadStyleDoc("/screens/craft_confirm.json"));
     }
 
-    private static Button styleButton() {
-        return buttons().stream().filter(SettingToggleButton.class::isInstance).findFirst().orElseThrow();
+    private static com.lowdragmc.lowdraglib2.gui.ui.ModularUI ui() throws Exception {
+        return (com.lowdragmc.lowdraglib2.gui.ui.ModularUI) field(report, "reportUi").get(report);
+    }
+
+    private static Object jeiRuntime() throws Exception {
+        var type = Class.forName("com.moakiee.ae2lt.integration.jei.JeiBookmarkAccessImpl");
+        var runtime = type.getDeclaredField("runtime");
+        runtime.setAccessible(true);
+        return runtime.get(null);
+    }
+
+    private static void clickStyle(int button) throws Exception {
+        var anchor = (Button) field(report, "terminalStyleAnchor").get(report);
+        require(!report.children().contains(anchor), "toolbar anchor still draws or receives input");
+        clickAt(anchor.getX() + 8, anchor.getY() + 8, button);
+    }
+
+    private static void clickNative(Button button, int mouseButton) {
+        clickAt(button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2, mouseButton);
+    }
+
+    private static void clickAt(int x, int y, int button) {
+        var screen = Minecraft.getInstance().screen;
+        screen.mouseClicked(x, y, button);
+        screen.mouseReleased(x, y, button);
+    }
+
+    private static void retry() {
+        var button = Minecraft.getInstance().screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(b -> b.getMessage().getString().equals(appeng.core.localization.GuiText.CraftErrorRetry.text().getString()))
+                .findFirst().orElseThrow();
+        clickNative(button, 0);
     }
 
     private static void capture(String name) throws Exception {
@@ -292,9 +411,11 @@ public final class CraftingReportClientProbe {
     }
 
     private static final class UiMenu extends CraftConfirmMenu {
-        int retries;
+        int retries, cpuForward, cpuBackward, backs;
         UiMenu(Inventory inventory) { super(18, inventory, new Host(null)); }
         @Override public void startJob() { clearError(); retries++; }
+        @Override public void cycleSelectedCPU(boolean forward) { if (forward) cpuForward++; else cpuBackward++; }
+        @Override public void goBack() { backs++; }
         @Override public void removed(Player player) { }
     }
 }

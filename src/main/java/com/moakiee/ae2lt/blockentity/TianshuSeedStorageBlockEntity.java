@@ -7,12 +7,13 @@ import appeng.api.storage.StorageCells;
 import appeng.api.storage.cells.StorageCell;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.AEBaseBlockEntity;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
-import com.moakiee.ae2lt.menu.TianshuSeedStorageMenu;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.NativeUi;
+import com.moakiee.ae2lt.ui.machine.TianshuSeedStorageUi;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class TianshuSeedStorageBlockEntity extends AEBaseBlockEntity
-        implements InternalInventoryHost {
+        implements InternalInventoryHost, MachineUiHost {
     public static final int CELL_SLOTS = 10;
     private static final String TAG_CELLS = "Cells";
     private static final String TAG_PORT_POS = "PortPos";
@@ -106,8 +107,13 @@ public final class TianshuSeedStorageBlockEntity extends AEBaseBlockEntity
         return stack.isEmpty() ? null : StorageCells.getCellInventory(stack, this::saveChanges);
     }
 
+    @Override
+    public ModularUI createUi(Player player) {
+        return TianshuSeedStorageUi.create(this, player);
+    }
+
     public void openMenu(Player player) {
-        MenuOpener.open(TianshuSeedStorageMenu.TYPE, player, MenuLocators.forBlockEntity(this));
+        NativeUi.open(player, this);
     }
 
     public void dropCells() {

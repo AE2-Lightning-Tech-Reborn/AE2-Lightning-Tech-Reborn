@@ -48,7 +48,8 @@ import org.jetbrains.annotations.Nullable;
 
 /** AE2-style cell queues with a bounded, round-robin resource-key transfer driver. */
 public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
-        implements IUpgradeableObject, IConfigurableObject, IGridTickable {
+        implements IUpgradeableObject, IConfigurableObject, IGridTickable,
+        com.moakiee.ae2lt.ui.MachineUiHost {
     public static final int CELL_SLOTS = 6;
     public static final int UPGRADE_SLOTS = 5;
     public static final int SPEED_CARD_SLOTS = 4;
@@ -117,6 +118,11 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
     }
     public int getLastBatches() { return lastBatches; }
     public Status getStatus() { return status; }
+
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.ModularUI createUi(net.minecraft.world.entity.player.Player player) {
+        return com.moakiee.ae2lt.ui.machine.OverloadedIOPortUi.create(this, player);
+    }
     public boolean hasPendingTransfer() { return pending != null; }
     public boolean isActive() {
         return level != null && !level.isClientSide ? getMainNode().isActive() : clientActive;

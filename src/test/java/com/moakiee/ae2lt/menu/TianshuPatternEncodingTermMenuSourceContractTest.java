@@ -225,7 +225,8 @@ class TianshuPatternEncodingTermMenuSourceContractTest {
         assertTrue(menu.contains("snapshotClosedLoopOutputKeys()"));
         assertTrue(menu.contains("orderClosedLoopOutputs("));
         assertTrue(menu.contains("closedLoopOutputRoles[i] = i == 0 ? 1 : 2"));
-        assertTrue(panel.contains("LdlibAe2Button.small(Icon.S_CYCLE"));
+        assertTrue(panel.contains("LdlibToolbarButton.smallButton(Icon.S_CYCLE"));
+        assertFalse(panel.contains("LdlibAe2Button"));
         assertTrue(panel.contains("menu::cycleClosedLoopOutput"));
         assertTrue(panel.contains("menu.canCycleClosedLoopOutputs()"));
         assertTrue(layout.contains(

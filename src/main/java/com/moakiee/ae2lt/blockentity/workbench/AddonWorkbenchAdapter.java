@@ -7,7 +7,6 @@ import com.moakiee.ae2lt.device.energy.DeviceEnergyBuffer;
 import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
 import com.moakiee.ae2lt.device.network.DeviceNetworkBinding;
 import com.moakiee.ae2lt.device.network.RailgunNetworkBinding;
-import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -27,8 +26,7 @@ public final class AddonWorkbenchAdapter implements DeviceWorkbenchAdapter, Devi
     public DeviceEnergyBuffer energyBuffer() { return this; }
     public DeviceNetworkBinding networkBinding() { return RailgunNetworkBinding.INSTANCE; }
     public List<StructuralSlotSpec> structuralSlots() {
-        return device.hasCoreSlot() ? List.of(new StructuralSlotSpec(0, DeviceSlotType.CORE,
-                Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_CORE)) : List.of();
+        return device.hasCoreSlot() ? List.of(new StructuralSlotSpec(0, DeviceSlotType.CORE)) : List.of();
     }
     public Predicate<ItemStack> moduleInputValidator(ItemStack d, HolderLookup.Provider r) { return s -> device.canInstallOne(d, s); }
     public List<ItemStack> listModuleEntries(ItemStack d, HolderLookup.Provider r) { return device.modules(d); }

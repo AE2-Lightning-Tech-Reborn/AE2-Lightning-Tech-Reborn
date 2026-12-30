@@ -1,109 +1,38 @@
 package com.moakiee.ae2lt.menu;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
 class LargeStackInteractionContractTest {
-    private static final Path MENU_DIR = Path.of("src/main/java/com/moakiee/ae2lt/menu");
-
     @Test
-    void sharedPolicyRejectsUnsafeDirectExtractionAndCapsCursorStacks() throws Exception {
-        String source = Files.readString(MENU_DIR.resolve("LargeStackAppEngSlot.java"));
-
-        assertTrue(source.contains("return clickType == ClickType.SWAP;"));
-        assertTrue(source.contains("int nativeMax = slotStack.getMaxStackSize();"),
-                "Normal pickup must respect the item's native stack size");
-        assertTrue(source.contains("slotStack.getCount() > slotStack.getMaxStackSize()"),
-                "Cursor swaps must reject oversized machine stacks");
-        assertTrue(source.contains("GenericStack.wrapInItemStack(key, actual.getCount())"),
-                "Oversized menu stacks must use AE2's long-count presentation wrapper");
-        assertTrue(source.contains("if (isRemote() && hasSynchronizedDisplayStack)"),
-                "Client display synchronization must not overwrite the real machine inventory");
-        assertTrue(source.contains("if (menu.isClientSide())"),
-                "Only the authoritative server may mutate the backing inventory");
-        assertTrue(source.contains("Math.min(amount, actual.getMaxStackSize())"),
-                "Generic slot extraction must return at most one native stack");
-        assertTrue(source.contains("backingInventory.insertItem(backingSlot, offered, false)"),
-                "Insertion must mutate the backing inventory instead of the presentation proxy");
-        assertTrue(source.contains("backingInventory.isItemValid(backingSlot, stack)"),
-                "Insertion validation must consult the backing inventory even while the display is wrapped");
-        assertTrue(source.contains("setNotDraggable();"),
-                "Quick-craft dragging must not replace an oversized backing stack with a presentation copy");
-        assertTrue(source.contains("var slotStack = slot.getBackingItem();"),
-                "The authoritative click handler must operate on the backing stack");
-        assertTrue(source.contains("case QUICK_MOVE -> handleQuickMove"),
-                "Shift-click extraction must bypass the read-only presentation wrapper safely");
-        assertTrue(source.contains("case THROW -> handleThrow"),
-                "Q and Ctrl+Q must materialize only native-sized stacks");
-    }
-
-    @Test
-    void commonAe2MenuMixinOwnsTheGuardAndMachinesDoNotRepeatIt() throws Exception {
-        Set<String> menuNames;
-        try (var files = Files.list(MENU_DIR)) {
-            menuNames = files
-                    .filter(path -> path.getFileName().toString().endsWith("Menu.java"))
-                    .filter(LargeStackInteractionContractTest::constructsLargeStackSlot)
-                    .map(path -> path.getFileName().toString())
-                    .collect(Collectors.toSet());
-        }
-
-        assertEquals(Set.of(
-                "AtmosphericIonizerMenu.java",
-                "CrystalCatalyzerMenu.java",
-                "LightningAssemblyChamberMenu.java",
-                "LightningCollectorMenu.java",
-                "LightningSimulationChamberMenu.java",
-                "MiningFactoryMenu.java",
-                "OverloadProcessingFactoryMenu.java",
-                "TeslaCoilMenu.java"), menuNames);
-
-        String mixin = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/mixin/AEBaseMenuManagedSlotClickMixin.java"));
-        assertTrue(mixin.contains("@Mixin(AEBaseMenu.class)"));
-        assertTrue(mixin.contains("@Inject(method = \"clicked\", at = @At(\"HEAD\"), cancellable = true)"));
-        assertTrue(mixin.contains("LargeStackAppEngSlot.handleMenuInteraction(menu, slotId, button, clickType, player)"));
-        assertTrue(mixin.contains("button != 40"),
-                "The overloaded provider return slot must reject the offhand SWAP button");
-        assertTrue(mixin.contains("SlotSemantics.STORAGE"),
-                "The provider rule must be limited to return/storage slots");
-
+    void nativeMachineStackSlotOwnsBoundedExtractionAndClickGuard() throws Exception {
+        String slot = Files.readString(Path.of("src/main/java/com/moakiee/ae2lt/ui/NativeMachineStackSlot.java"));
+        String mixin = Files.readString(Path.of("src/main/java/com/moakiee/ae2lt/mixin/NativeMachineStackClickMixin.java"));
         String mixinConfig = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
-        assertTrue(mixinConfig.contains("\"AEBaseMenuManagedSlotClickMixin\""));
 
-        for (String menuName : menuNames) {
-            assertNoRepeatedMenuGuard(menuName);
-        }
+        assertTrue(slot.contains("Math.min(amount, getItem().getMaxStackSize())"),
+                "Generic slot extraction must return at most one native stack");
+        assertTrue(slot.contains("click == ClickType.SWAP && stored.getCount() > directLimit"));
+        assertTrue(slot.contains("click == ClickType.PICKUP && stored.getCount() > directLimit"));
+        assertTrue(slot.contains("click == ClickType.PICKUP_ALL"));
+        assertTrue(mixin.contains("slot instanceof NativeMachineStackSlot stack && stack.clicked("));
+        assertTrue(mixinConfig.contains("\"NativeMachineStackClickMixin\""));
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/menu/LargeStackAppEngSlot.java")));
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/mixin/AEBaseMenuManagedSlotClickMixin.java")));
+        assertFalse(mixinConfig.contains("\"AEBaseMenuManagedSlotClickMixin\""));
     }
 
-    private static boolean constructsLargeStackSlot(Path path) {
-        try {
-            return Files.readString(path).contains("new LargeStackAppEngSlot");
-        } catch (Exception e) {
-            throw new IllegalStateException("Could not inspect " + path, e);
-        }
-    }
+    @Test
+    void overloadedProviderMenuRejectsOffhandSwapOnReturnSlots() throws Exception {
+        String provider = Files.readString(Path.of("src/main/java/com/moakiee/ae2lt/menu/OverloadedPatternProviderMenu.java"));
 
-    private static void assertNoRepeatedMenuGuard(String fileName) throws Exception {
-        String source = Files.readString(MENU_DIR.resolve(fileName)).replace("\r\n", "\n");
-        assertTrue(!source.contains("LargeStackAppEngSlot.handleMenuInteraction("),
-                "Large-stack click forwarding must stay centralized, not repeated in " + fileName);
-
-        int destinationsStart = source.indexOf("private List<Slot> getPlayerDestinationSlots()");
-        int destinationsEnd = source.indexOf("private static ItemStack moveIntoSlots", destinationsStart);
-        assertTrue(destinationsStart >= 0 && destinationsEnd > destinationsStart,
-                "Could not isolate player destination whitelist in " + fileName);
-        String destinations = source.substring(destinationsStart, destinationsEnd);
-        assertTrue(destinations.contains("SlotSemantics.PLAYER_INVENTORY"),
-                "Quick move must include the player inventory in " + fileName);
-        assertTrue(destinations.contains("SlotSemantics.PLAYER_HOTBAR"),
-                "Quick move must include the player hotbar in " + fileName);
+        assertTrue(provider.contains("public void clicked(int slotId, int button, ClickType clickType, Player player)"));
+        assertTrue(provider.contains("clickType == ClickType.SWAP && button == 40"));
+        assertTrue(provider.contains("getSlotSemantic(getSlot(slotId)) == SlotSemantics.STORAGE"));
     }
 }

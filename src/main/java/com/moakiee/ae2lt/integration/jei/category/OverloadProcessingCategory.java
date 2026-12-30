@@ -1,22 +1,16 @@
 package com.moakiee.ae2lt.integration.jei.category;
 
 import com.moakiee.ae2lt.integration.jei.JeiRecipeDecor;
-import com.moakiee.ae2lt.integration.recipeviewer.RecipeDecor;
-import java.util.Arrays;
-import java.util.List;
+import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.blockentity.OverloadProcessingFactoryBlockEntity;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe;
-import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModBlocks;
 
 import mezz.jei.api.constants.VanillaTypes;
@@ -33,16 +27,6 @@ public class OverloadProcessingCategory implements IRecipeCategory<OverloadProce
     public static final RecipeType<OverloadProcessingRecipe> TYPE =
             RecipeType.create(AE2LightningTech.MODID, "overload_processing", OverloadProcessingRecipe.class);
 
-    private static final ResourceLocation BACKGROUND_TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/guis/overload_processing_factory.png");
-
-    private static final int BACKGROUND_U = 4;
-    private static final int BACKGROUND_V = 14;
-    private static final int BACKGROUND_WIDTH = 168;
-    private static final int BACKGROUND_HEIGHT = 68;
-    private static final int WIDTH = 168;
-    private static final int HEIGHT = 90;
-
     private static final int INPUT_START_X = 25;
     private static final int INPUT_START_Y = 10;
     private static final int SLOT_SPACING = 18;
@@ -55,22 +39,10 @@ public class OverloadProcessingCategory implements IRecipeCategory<OverloadProce
     private static final int FLUID_OUTPUT_X = 147;
     private static final int FLUID_OUTPUT_Y = 9;
     private static final int FLUID_WIDTH = 16;
-    private static final int FLUID_HEIGHT = 54;
-    private static final int FIRST_TICK_PIXELS = 5;
-
-    private static final int PROCESS_X = 80;
-    private static final int PROCESS_Y = 32;
-    private static final int PROCESS_OVERLAY_U = 176;
-    private static final int PROCESS_OVERLAY_V = 18;
-    private static final int PROCESS_OVERLAY_WIDTH = 31;
-    private static final int PROCESS_OVERLAY_HEIGHT = 10;
-    private static final long PROCESS_CYCLE_MS = 2_000L;
-
-    private static final int ENERGY_TEXT_Y = 70;
-    private static final int LIGHTNING_TEXT_Y = 80;
+    private static final int FLUID_HEIGHT = MachineRecipeDecor.OVERLOAD_FLUID_HEIGHT;
 
     private final IDrawable icon;
-    private final JeiRecipeDecor<OverloadProcessingRecipe> decor = new JeiRecipeDecor<>(OverloadProcessingCategory::decor);
+    private final JeiRecipeDecor<OverloadProcessingRecipe> decor = new JeiRecipeDecor<>(MachineRecipeDecor::overload);
 
     public OverloadProcessingCategory(mezz.jei.api.helpers.IGuiHelper guiHelper) {
         this.icon = guiHelper.createDrawableItemStack(ModBlocks.OVERLOAD_PROCESSING_FACTORY.toStack());
@@ -83,12 +55,12 @@ public class OverloadProcessingCategory implements IRecipeCategory<OverloadProce
 
     @Override
     public int getWidth() {
-        return WIDTH;
+        return MachineRecipeDecor.OVERLOAD_WIDTH;
     }
 
     @Override
     public int getHeight() {
-        return HEIGHT;
+        return MachineRecipeDecor.OVERLOAD_HEIGHT;
     }
 
     @Override
@@ -107,21 +79,17 @@ public class OverloadProcessingCategory implements IRecipeCategory<OverloadProce
             var input = recipe.itemInputs().get(index);
             int col = index % 3;
             int row = index / 3;
-            builder.addSlot(
-                            RecipeIngredientRole.INPUT,
-                            INPUT_START_X + col * SLOT_SPACING,
-                            INPUT_START_Y + row * SLOT_SPACING)
-                    .setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.INSTANCE)
-                    .addItemStacks(expandIngredient(input.ingredient(), input.count()))
-                    .addRichTooltipCallback((recipeSlotView, tooltip) ->
-                            LargeStackCountRenderer.appendCountTooltip(tooltip, input.count()));
+            LargeStackJeiItemRenderer.configureSlot(
+                    builder.addSlot(RecipeIngredientRole.INPUT,
+                            INPUT_START_X + col * SLOT_SPACING, INPUT_START_Y + row * SLOT_SPACING),
+                    input.count(), input.ingredient().getItems());
         }
 
         if (!recipe.fluidInput().isEmpty()) {
             var fluidInput = recipe.fluidInput();
             builder.addSlot(RecipeIngredientRole.INPUT, FLUID_INPUT_X, FLUID_INPUT_Y)
                     .setFluidRenderer(
-                            displayCapacity(fluidInput.getAmount(),
+                            MachineRecipeDecor.overloadFluidCapacity(fluidInput.getAmount(),
                                     OverloadProcessingFactoryBlockEntity.INPUT_TANK_CAPACITY),
                             false,
                             FLUID_WIDTH,
@@ -142,7 +110,7 @@ public class OverloadProcessingCategory implements IRecipeCategory<OverloadProce
             var fluidResult = recipe.fluidResult();
             builder.addSlot(RecipeIngredientRole.OUTPUT, FLUID_OUTPUT_X, FLUID_OUTPUT_Y)
                     .setFluidRenderer(
-                            displayCapacity(fluidResult.getAmount(),
+                            MachineRecipeDecor.overloadFluidCapacity(fluidResult.getAmount(),
                                     OverloadProcessingFactoryBlockEntity.OUTPUT_TANK_CAPACITY),
                             false,
                             FLUID_WIDTH,
@@ -161,55 +129,4 @@ public class OverloadProcessingCategory implements IRecipeCategory<OverloadProce
         decor.draw(recipe, guiGraphics, mouseX, mouseY);
     }
 
-    /** Machine art, looping process arrow and info text as an LDLib2 decoration. */
-    private static RecipeDecor decor(OverloadProcessingRecipe recipe) {
-        return RecipeDecor.of(WIDTH, HEIGHT)
-                .texture(BACKGROUND_TEXTURE, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT,
-                        BACKGROUND_U, BACKGROUND_V)
-                .horizontalReveal(BACKGROUND_TEXTURE, PROCESS_X, PROCESS_Y,
-                        PROCESS_OVERLAY_WIDTH, PROCESS_OVERLAY_HEIGHT, PROCESS_OVERLAY_U, PROCESS_OVERLAY_V, PROCESS_CYCLE_MS)
-                .centeredText(Component.translatable(
-                        "jei.ae2lt.overload_processing.energy",
-                        formatCompactEnergy(recipe.totalEnergy())), ENERGY_TEXT_Y, 0x404040)
-                .centeredText(Component.translatable(
-                        "jei.ae2lt.overload_processing.lightning",
-                        recipe.lightningCost(),
-                        Component.translatable(recipe.lightningTier() == LightningKey.Tier.EXTREME_HIGH_VOLTAGE
-                        ? "ae2lt.gui.lightning_simulation.tier.extreme_high_voltage"
-                        : "ae2lt.gui.lightning_simulation.tier.high_voltage")), LIGHTNING_TEXT_Y, 0x404040);
-    }
-
-
-
-    private static List<ItemStack> expandIngredient(Ingredient ingredient, int count) {
-        return Arrays.stream(ingredient.getItems())
-                .map(stack -> stack.copyWithCount(count))
-                .toList();
-    }
-
-    private static long displayCapacity(int amount, int tankCapacity) {
-        if (amount <= 0) {
-            return Math.max(1, tankCapacity);
-        }
-        long tickFloorCapacity = Math.max(1L, (long) amount * FLUID_HEIGHT / FIRST_TICK_PIXELS);
-        return Math.min((long) tankCapacity, tickFloorCapacity);
-    }
-
-    private static String formatCompactEnergy(long energy) {
-        if (energy >= 1_000_000L) {
-            return formatCompactValue(energy / 1_000_000D, "m");
-        }
-        if (energy >= 1_000L) {
-            return formatCompactValue(energy / 1_000D, "k");
-        }
-        return Long.toString(energy);
-    }
-
-    private static String formatCompactValue(double value, String suffix) {
-        double rounded = Math.round(value * 10.0D) / 10.0D;
-        if (Math.abs(rounded - Math.rint(rounded)) < 0.0001D) {
-            return Long.toString(Math.round(rounded)) + suffix;
-        }
-        return rounded + suffix;
-    }
 }

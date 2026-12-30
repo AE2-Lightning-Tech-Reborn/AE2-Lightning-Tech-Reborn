@@ -6,11 +6,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.MultidimensionalProtectionSubmodule;
 import com.moakiee.ae2lt.client.hub.DeviceHubKeyMappings;
-import com.moakiee.ae2lt.client.hub.DeviceHubScreen;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.ui.DeviceHubUi;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -73,23 +74,25 @@ public final class OwnedEntityArmorClientProbe {
                     pressConfig(maid);
                 }
                 case 2 -> {
-                    if (!(mc.screen instanceof DeviceHubScreen screen)
-                            || screen.getMenu().getModuleEnabled().isEmpty()) return;
-                    require(screen.getMenu().isEntityEquipment(), "hotkey opened player's own menu");
-                    require(screen.getMenu().getEquipmentWearer(mc.player).getId() == maidId,
+                    var snap = hubSnapshot(mc);
+                    if (snap == null || snap.state().moduleEnabled().isEmpty()) return;
+                    var screen = (ModularUIContainerScreen) mc.screen;
+                    require(snap.entityEquipment(), "hotkey opened player's own menu");
+                    require(snap.equipmentWearer() != null && snap.equipmentWearer().getId() == maidId,
                             "client equipment icons use the wrong wearer");
                     require(screen.getTitle().getString().contains("Maid QA"), "target name missing from title");
-                    require(screen.getMenu().getDeviceName().equals("Maid armor"), "wrong equipment status");
+                    require(snap.state().deviceName().equals("Maid armor"), "wrong equipment status");
                     capture = "01-maid-equipment.png";
                 }
                 case 3 -> {
-                    var screen = (DeviceHubScreen) mc.screen;
+                    var screen = (ModularUIContainerScreen) mc.screen;
                     require(screen.mouseClicked((screen.width - 176) / 2.0 + 150,
                             (screen.height - 223) / 2.0 + 88, 0), "module toggle click rejected");
                 }
                 case 4 -> {
-                    if (!(mc.screen instanceof DeviceHubScreen screen)
-                            || screen.getMenu().getModuleEnabled().getFirst()) return;
+                    var snap = hubSnapshot(mc);
+                    if (snap == null || snap.state().moduleEnabled().isEmpty()
+                            || snap.state().moduleEnabled().getFirst()) return;
                     server(player -> {
                         var maid = (TamableAnimal) player.level().getEntity(maidId);
                         require(!CelestweaveArmorState.isSubmoduleEnabled(maid.getItemBySlot(EquipmentSlot.CHEST),
@@ -106,10 +109,10 @@ public final class OwnedEntityArmorClientProbe {
                     pressConfig(maid);
                 }
                 case 6 -> {
-                    if (!(mc.screen instanceof DeviceHubScreen screen)
-                            || screen.getMenu().getModuleEnabled().isEmpty()) return;
-                    require(!screen.getMenu().isEntityEquipment(), "foreign maid did not fall back to own equipment");
-                    require(screen.getMenu().getDeviceName().equals("Owner armor"), "player menu regression");
+                    var snap = hubSnapshot(mc);
+                    if (snap == null || snap.state().moduleEnabled().isEmpty()) return;
+                    require(!snap.entityEquipment(), "foreign maid did not fall back to own equipment");
+                    require(snap.state().deviceName().equals("Owner armor"), "player menu regression");
                     capture = "02-player-fallback.png";
                 }
                 case 7 -> {
@@ -126,6 +129,11 @@ public final class OwnedEntityArmorClientProbe {
             done = true;
             mc.stop();
         }
+    }
+
+    private static DeviceHubUi.ClientSnapshot hubSnapshot(Minecraft mc) {
+        return mc.screen instanceof ModularUIContainerScreen screen
+                ? DeviceHubUi.clientSnapshot(screen.getMenu().modularUI) : null;
     }
 
     private static void pressConfig(TamableAnimal maid) {

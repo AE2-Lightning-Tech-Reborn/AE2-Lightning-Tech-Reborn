@@ -17,7 +17,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class MiningFactoryBlock extends AEBaseEntityBlock<MiningFactoryBlockEntity> {
+public final class MiningFactoryBlock extends AEBaseEntityBlock<MiningFactoryBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
     public MiningFactoryBlock() {
         super(metalProps().noOcclusion().forceSolidOn());

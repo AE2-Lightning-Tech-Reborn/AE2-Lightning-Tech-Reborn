@@ -1,0 +1,15 @@
+// ./gradlew -I scripts/native-machine-ui-test.init.gradle runGameTestServer
+// Opens every migrated machine through LDLib's native block menu for a real server player.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/NativeMachineUiGameTests.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'de.mari_023', 'top.theillusivec4.curios'] || dep.name in ['applied-flux-965012', 'glodium-957920'])
+        }
+        neoForge.runs.gameTestServer {
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_native_ui'
+            gameDirectory = project.layout.buildDirectory.dir('native-machine-ui-gametest').get().asFile
+        }
+    }
+}

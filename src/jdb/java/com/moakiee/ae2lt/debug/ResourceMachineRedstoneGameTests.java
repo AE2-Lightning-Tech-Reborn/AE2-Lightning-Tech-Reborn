@@ -18,7 +18,6 @@ import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
-import appeng.menu.SlotSemantics;
 import appeng.parts.automation.StorageLevelEmitterPart;
 import appeng.util.SettingsFrom;
 import com.mojang.authlib.GameProfile;
@@ -30,9 +29,11 @@ import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilInventory;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilMode;
 import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
-import com.moakiee.ae2lt.menu.RedstoneMachineMenu;
-import com.moakiee.ae2lt.menu.TeslaCoilMenu;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.factory.LDMenuTypes;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.core.BlockPos;
@@ -101,22 +102,22 @@ public final class ResourceMachineRedstoneGameTests {
         var player = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.randomUUID(), "RedstoneQA"));
         player.getInventory().clearContent();
         player.setPos(host.getBlockPos().getX() + 0.5, host.getBlockPos().getY(), host.getBlockPos().getZ() + 0.5);
-        RedstoneMachineMenu<?> menu = tesla
-                ? new TeslaCoilMenu(1, player.getInventory(), (TeslaCoilBlockEntity) host)
-                : new CrystalCatalyzerMenu(1, player.getInventory(), (CrystalCatalyzerBlockEntity) host);
+        var state = host.getBlockState();
+        var holder = ((BlockUIMenuType.BlockUI) state.getBlock()).createUIHolder(player, host.getBlockPos(), state);
+        AbstractContainerMenu menu = new ModularUIContainerMenu(LDMenuTypes.BLOCK_UI.get(), 1, player.getInventory(), holder);
+        int upgradeIndex = tesla ? 2 : 3;
+        Slot upgrade = menu.getSlot(upgradeIndex);
+        Slot source = menu.getSlot(upgradeIndex + 28);
         player.containerMenu = menu;
-        var upgrades = menu.getSlots(SlotSemantics.UPGRADE);
-        check(upgrades.size() == 1 && !upgrades.getFirst().mayPlace(AEItems.SPEED_CARD.stack()),
-                "expected exactly one redstone-only slot");
+        check(!upgrade.mayPlace(AEItems.SPEED_CARD.stack()), "expected a redstone-only slot");
         player.getInventory().setItem(0, AEItems.REDSTONE_CARD.stack(2));
-        var source = menu.getSlots(SlotSemantics.PLAYER_HOTBAR).getFirst();
         menu.clicked(source.index, 0, ClickType.QUICK_MOVE, player);
         check(controlled.getRedstoneControl().hasCard() && player.getInventory().getItem(0).getCount() == 1,
                 "shift-click did not install exactly one card");
         controlled.getRedstoneControl().setMode(RedstoneMode.HIGH_SIGNAL);
         menu.broadcastChanges();
-        check(menu.redstoneCardInstalled && menu.redstonePaused && menu.redstoneMode == RedstoneMode.HIGH_SIGNAL,
-                "menu redstone state was not synchronized");
+        check(upgrade.getItem().is(AEItems.REDSTONE_CARD.asItem()) && !controlled.getRedstoneControl().isEnabled(),
+                "native upgrade slot did not control the machine");
         controlled.getRedstoneControl().setMode(RedstoneMode.SIGNAL_PULSE);
         check(controlled.getRedstoneControl().getMode() == RedstoneMode.HIGH_SIGNAL, "pulse mode accepted");
         var tag = new CompoundTag();
@@ -134,7 +135,7 @@ public final class ResourceMachineRedstoneGameTests {
         host.addAdditionalDrops(h.getLevel(), host.getBlockPos(), drops);
         check(drops.stream().filter(s -> s.is(AEItems.REDSTONE_CARD.asItem())).mapToInt(ItemStack::getCount).sum() == 1,
                 "breaking machine lost or duplicated the upgrade");
-        menu.clicked(upgrades.getFirst().index, 0, ClickType.QUICK_MOVE, player);
+        menu.clicked(upgrade.index, 0, ClickType.QUICK_MOVE, player);
         check(!controlled.getRedstoneControl().hasCard() && controlled.getRedstoneControl().isEnabled()
                 && player.getInventory().getItem(0).getCount() == 2, "card removal failed to restore normal operation");
         copy.loadTag(new CompoundTag(), h.getLevel().registryAccess());

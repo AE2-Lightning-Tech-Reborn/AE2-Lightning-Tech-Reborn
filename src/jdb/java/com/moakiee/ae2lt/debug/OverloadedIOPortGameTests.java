@@ -18,8 +18,6 @@ import com.moakiee.ae2lt.machine.lightningassembly.LightningAssemblyChamberInven
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipeInput;
 import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
-import com.moakiee.ae2lt.menu.OverloadedIOPortMenu;
 import com.mojang.authlib.GameProfile;
 import com.moakiee.ae2lt.registry.*;
 import net.minecraft.core.*;
@@ -752,17 +750,19 @@ public final class OverloadedIOPortGameTests {
             for (var click : List.of(ClickType.PICKUP,ClickType.QUICK_MOVE,ClickType.SWAP,ClickType.THROW)) {
                 player.getInventory().clearContent();
                 be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
-                var menu=new OverloadedIOPortMenu(7,player.getInventory(),be);
+                var holder = ((com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType.BlockUI) be.getBlockState().getBlock())
+                        .createUIHolder(player, be.getBlockPos(), be.getBlockState());
+                var menu = new com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu(
+                        com.lowdragmc.lowdraglib2.gui.factory.LDMenuTypes.BLOCK_UI.get(), 7, player.getInventory(), holder);
                 player.containerMenu=menu;
-                var slot=menu.getSlots(Ae2ltSlotSemantics.OVERLOADED_IO_MATRIX).getFirst();
+                var slot=menu.slots.stream().filter(s -> s.getItem().is(ModItems.LIGHTNING_COLLAPSE_MATRIX.get())).findFirst().orElseThrow();
                 menu.broadcastChanges();
-                h.assertTrue(menu.transferCap==Long.MAX_VALUE && menu.batchLimit==16,"installed matrices update menu");
+                h.assertTrue(be.getTransferCap()==Long.MAX_VALUE && be.getBatchLimit()==16,"installed matrices update menu");
                 menu.clicked(slot.index,click==ClickType.THROW?1:0,click,player);
                 menu.broadcastChanges();
                 h.assertTrue(be.getMatrixInventory().isEmpty() && be.getMatrixCount()==0,
                         click+" removes matrices from the real server inventory");
-                h.assertTrue(be.getTransferCap()==BASE_CAP && be.getBatchLimit()==4
-                        && menu.transferCap==BASE_CAP && menu.batchLimit==4,
+                h.assertTrue(be.getTransferCap()==BASE_CAP && be.getBatchLimit()==4,
                         click+" restores server and menu limits");
                 menu.setCarried(ItemStack.EMPTY);
                 menu.removed(player);
@@ -855,7 +855,7 @@ public final class OverloadedIOPortGameTests {
         inputs.setStackInSlot(3,new ItemStack(ModItems.OVERLOAD_SINGULARITY.get()));
         h.assertTrue(recipe.matches(LightningAssemblyRecipeInput.fromInventory(inputs),h.getLevel()),
                 "four IO ports, sixty-four engineering processors, two frames and one overload singularity match");
-        h.assertTrue(ModMenuTypes.OVERLOADED_IO_PORT.get()==com.moakiee.ae2lt.menu.OverloadedIOPortMenu.TYPE,"menu registered");
+        h.assertTrue(ModBlocks.OVERLOADED_IO_PORT.get() instanceof com.moakiee.ae2lt.ui.MachineUiBlock, "native menu registered");
         fixture(h,be->{h.assertTrue(h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK,be.getBlockPos(),Direction.UP)!=null,"item capability registered");h.succeed();});
     }
 }

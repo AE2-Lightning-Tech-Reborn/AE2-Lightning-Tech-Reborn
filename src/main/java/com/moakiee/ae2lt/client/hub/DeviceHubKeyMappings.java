@@ -18,7 +18,7 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
+import com.moakiee.ae2lt.ui.DeviceHubUi;
 import com.moakiee.ae2lt.network.DashPacket;
 import com.moakiee.ae2lt.network.hub.OpenDeviceHubPacket;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
@@ -75,7 +75,7 @@ public final class DeviceHubKeyMappings {
                 int defaultTab = -1;
                 if (minecraft.player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
                         || minecraft.player.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem) {
-                    defaultTab = DeviceHubMenu.TAB_RAILGUN;
+                    defaultTab = DeviceHubUi.TAB_RAILGUN;
                 }
 
                 if (defaultTab < 0) {
@@ -119,10 +119,10 @@ public final class DeviceHubKeyMappings {
 
         private static int tabFor(EquipmentSlot slot) {
             return switch (slot) {
-                case HEAD -> DeviceHubMenu.TAB_HELMET;
-                case CHEST -> DeviceHubMenu.TAB_CHESTPLATE;
-                case LEGS -> DeviceHubMenu.TAB_LEGGINGS;
-                case FEET -> DeviceHubMenu.TAB_BOOTS;
+                case HEAD -> DeviceHubUi.TAB_HELMET;
+                case CHEST -> DeviceHubUi.TAB_CHESTPLATE;
+                case LEGS -> DeviceHubUi.TAB_LEGGINGS;
+                case FEET -> DeviceHubUi.TAB_BOOTS;
                 default -> -1;
             };
         }

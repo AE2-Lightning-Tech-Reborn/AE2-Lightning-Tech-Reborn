@@ -1,25 +1,20 @@
 package com.moakiee.ae2lt.integration.jei.category;
 
 import com.moakiee.ae2lt.integration.jei.JeiRecipeDecor;
+import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
 import com.moakiee.ae2lt.integration.recipeviewer.RecipeDecor;
-import java.util.Arrays;
-import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipe;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipeService;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModBlocks;
 
-import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
@@ -89,18 +84,14 @@ public class LightningSimulationCategory implements IRecipeCategory<LightningSim
     public void setRecipe(IRecipeLayoutBuilder builder, LightningSimulationRecipe recipe, IFocusGroup focuses) {
         for (int index = 0; index < recipe.inputs().size(); index++) {
             var input = recipe.inputs().get(index);
-            builder.addSlot(RecipeIngredientRole.INPUT, SLOT_INPUT_X, SLOT_INPUT_Y + index * SLOT_INPUT_SPACING)
-                    .setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.INSTANCE)
-                    .addItemStacks(expandIngredient(input.ingredient(), input.count()))
-                    .addRichTooltipCallback((recipeSlotView, tooltip) ->
-                            LargeStackCountRenderer.appendCountTooltip(tooltip, input.count()));
+            LargeStackJeiItemRenderer.configureSlot(
+                    builder.addSlot(RecipeIngredientRole.INPUT, SLOT_INPUT_X, SLOT_INPUT_Y + index * SLOT_INPUT_SPACING),
+                    input.count(), input.ingredient().getItems());
         }
 
-        builder.addSlot(RecipeIngredientRole.OUTPUT, SLOT_OUTPUT_X, SLOT_OUTPUT_Y)
-                .setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.INSTANCE)
-                .addItemStack(recipe.getResultStack())
-                .addRichTooltipCallback((recipeSlotView, tooltip) ->
-                        LargeStackCountRenderer.appendCountTooltip(tooltip, recipe.getResultStack().getCount()));
+        var output = recipe.getResultStack();
+        LargeStackJeiItemRenderer.configureSlot(
+                builder.addSlot(RecipeIngredientRole.OUTPUT, SLOT_OUTPUT_X, SLOT_OUTPUT_Y), output.getCount(), output);
     }
 
     @Override
@@ -120,7 +111,7 @@ public class LightningSimulationCategory implements IRecipeCategory<LightningSim
                         BACKGROUND_U, BACKGROUND_V)
                 .centeredText(Component.translatable(
                         "jei.ae2lt.lightning_simulation.energy",
-                        formatCompactEnergy(recipe.totalEnergy())), ENERGY_TEXT_Y, 0x404040)
+                        MachineRecipeDecor.compactEnergy(recipe.totalEnergy())), ENERGY_TEXT_Y, 0x404040)
                 .centeredText(Component.translatable(
                         "jei.ae2lt.lightning_simulation.lightning",
                         recipe.lightningCost(),
@@ -135,30 +126,5 @@ public class LightningSimulationCategory implements IRecipeCategory<LightningSim
                             recipe.lightningCost())), SUBSTITUTION_TEXT_Y, 0x404040);
         }
         return decor;
-    }
-
-
-    private static List<ItemStack> expandIngredient(Ingredient ingredient, int count) {
-        return Arrays.stream(ingredient.getItems())
-                .map(stack -> stack.copyWithCount(count))
-                .toList();
-    }
-
-    private static String formatCompactEnergy(long energy) {
-        if (energy >= 1_000_000L) {
-            return formatCompactValue(energy / 1_000_000D, "m");
-        }
-        if (energy >= 1_000L) {
-            return formatCompactValue(energy / 1_000D, "k");
-        }
-        return Long.toString(energy);
-    }
-
-    private static String formatCompactValue(double value, String suffix) {
-        double rounded = Math.round(value * 10.0D) / 10.0D;
-        if (Math.abs(rounded - Math.rint(rounded)) < 0.0001D) {
-            return Long.toString(Math.round(rounded)) + suffix;
-        }
-        return rounded + suffix;
     }
 }

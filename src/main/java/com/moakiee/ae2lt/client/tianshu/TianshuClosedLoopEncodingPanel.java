@@ -6,20 +6,19 @@
 
 package com.moakiee.ae2lt.client.tianshu;
 
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
+
 import appeng.client.gui.style.PaletteColor;
 import appeng.api.crafting.PatternDetailsHelper;
-import appeng.client.Point;
-import appeng.client.gui.ICompositeWidget;
 import appeng.client.gui.Icon;
-import appeng.api.config.ActionItems;
-import appeng.client.gui.WidgetContainer;
+import appeng.core.localization.ButtonToolTips;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.LDLibFonts;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.logic.tianshu.terminal.SeedRefillSync;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
@@ -31,14 +30,13 @@ import net.minecraft.ChatFormatting;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /** Inline closed-loop editor shown in the terminal's encoding area, mirroring the processing panel. */
-final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
+final class TianshuClosedLoopEncodingPanel {
     private static final SpriteTexture BG =
             TianshuEncodingModePanel.PATTERN_MODES_ATLAS.slice(0, 70, 124, 66);
     // Reuse a blank part of AE2's processing panel to remove its input-to-output arrow.
@@ -65,98 +63,106 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
 
     private final TianshuPatternEncodingTermScreen<?> screen;
     private final TianshuPatternEncodingTermMenu menu;
-    private final LdlibRowScroller scrollbar;
-    private final LdlibAe2Button detailButton;
-    private final LdlibAe2Button autoFillButton;
-    private final LdlibAe2Button clearButton;
-    private final LdlibAe2Button cycleOutputButton;
-    private final LdlibAe2Button refillButton;
-    private final LdlibAe2TextField executionField;
-    private final LdlibAe2TextField storedField;
-    private final ModularUI panelUi;
+    private final LdlibIntegerRows scrollbar;
+    private final Button detailButton;
+    private final Button autoFillButton;
+    private final UIElement clearButton;
+    private final UIElement cycleOutputButton;
+    private final UIElement refillButton;
+    private final TianshuClosedLoopControls.Multipliers multipliers;
+    private final TextField executionField;
+    private final TextField storedField;
+    private final UIElement root = new UIElement().setAllowHitTest(false).setOverflowVisible(true);
+    private final UIElement artwork;
     private boolean visible;
-    private boolean syncing;
     private int x;
     private int y;
 
     TianshuClosedLoopEncodingPanel(
             TianshuPatternEncodingTermScreen<?> screen,
-            WidgetContainer widgets,
             Runnable openDetail) {
         this.screen = screen;
         this.menu = screen.getMenu();
-        scrollbar = LdlibRowScroller.add(widgets, "closedLoopScrollbar");
-        scrollbar.setRange(0,
-                TianshuPatternEncodingTermMenu.CLOSED_LOOP_MEMBER_SLOTS / 3 - VISIBLE_ROWS, 3);
-        scrollbar.setCaptureMouseWheel(false);
-
-        detailButton = LdlibAe2Button.addText(widgets, screen.getStyle(), "closedLoopDetail",
-                Component.translatable("ae2lt.tianshu.closed_loop.detail"), openDetail);
-        detailButton.setTooltip(Tooltip.create(Component.translatable(
+        scrollbar = new LdlibIntegerRows(52);
+        scrollbar.setRange(0, TianshuPatternEncodingTermMenu.CLOSED_LOOP_MEMBER_SLOTS / 3 - VISIBLE_ROWS, 3);
+        artwork = buildPanel();
+        root.addChild(artwork);
+        var style = screen.getStyle();
+        var initial = new Rect2i(0, 0, 0, 0);
+        detailButton = TianshuClosedLoopControls.button(root, style, initial, "closedLoopDetail",
+                () -> Component.translatable("ae2lt.tianshu.closed_loop.detail"), openDetail);
+        LdlibScreens.tooltip(detailButton, () -> List.of(Component.translatable(
                 "ae2lt.tianshu.closed_loop.detail.tooltip")));
-        autoFillButton = LdlibAe2Button.addText(widgets, screen.getStyle(), "closedLoopAutoFill",
-                Component.translatable("ae2lt.tianshu.closed_loop.auto_fill"),
-                menu::autoFillClosedLoop);
-        clearButton = LdlibAe2Button.small(Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clearClosedLoopDraft);
-        widgets.add("closedLoopClear", clearButton);
-
-        cycleOutputButton = LdlibAe2Button.small(Icon.S_CYCLE,
-                ActionItems.S_CYCLE_PROCESSING_OUTPUT, menu::cycleClosedLoopOutput);
-        widgets.add("closedLoopCycleOutput", cycleOutputButton);
-
-        refillButton = LdlibAe2Button.small(Icon.S_ARROW_DOWN,
-                Component.translatable("ae2lt.tianshu.closed_loop.refill_seeds"),
-                Component.translatable("ae2lt.tianshu.closed_loop.refill_seeds.tooltip").withStyle(ChatFormatting.GRAY),
-                menu::refillClosedLoopSeeds);
-        refillButton.setMessage(Component.empty());
-        widgets.add("closedLoopSeedRefill", refillButton);
-
-        executionField = LdlibAe2TextField.add(widgets, screen.getStyle(), "closedLoopExecMultiplier");
-        storedField = LdlibAe2TextField.add(widgets, screen.getStyle(), "closedLoopStoredMultiplier");
-        for (var field : List.of(executionField, storedField)) {
-            field.setMaxLength(9);
-            field.setFilter(TianshuClosedLoopEncodingPanel::isPositiveIntDraft);
-            field.setResponder(ignored -> submitMultipliers());
-        }
-        updateMultiplierTooltips();
-        panelUi = buildPanel();
+        autoFillButton = TianshuClosedLoopControls.button(root, style, initial, "closedLoopAutoFill",
+                () -> Component.translatable("ae2lt.tianshu.closed_loop.auto_fill"), menu::autoFillClosedLoop);
+        LdlibScreens.tooltip(autoFillButton, () -> List.of(Component.translatable(
+                "ae2lt.tianshu.closed_loop.auto_fill.tooltip",
+                menu.closedLoopCandidateCount == 0 ? 0 : menu.closedLoopCandidateIndex + 1,
+                menu.closedLoopCandidateCount)));
+        clearButton = LdlibToolbarButton.smallButton(Icon.S_CLEAR, menu::clearClosedLoopDraft,
+                ButtonToolTips.Clear.text().copy().append("\n").append(ButtonToolTips.ClearSettings.text()));
+        cycleOutputButton = LdlibToolbarButton.smallButton(Icon.S_CYCLE, menu::cycleClosedLoopOutput,
+                ButtonToolTips.CycleProcessingOutput.text().copy().append("\n").append(ButtonToolTips.CycleProcessingOutputTooltip.text()));
+        refillButton = LdlibToolbarButton.smallButton(Icon.S_ARROW_DOWN, menu::refillClosedLoopSeeds,
+                Component.translatable("ae2lt.tianshu.closed_loop.refill_seeds"));
+        LdlibScreens.tooltip(refillButton, () -> List.of(Component.translatable(
+                "ae2lt.tianshu.closed_loop.refill_seeds.tooltip").withStyle(ChatFormatting.GRAY)));
+        root.addChildren(clearButton, cycleOutputButton, refillButton, scrollbar);
+        multipliers = new TianshuClosedLoopControls.Multipliers(menu, root,
+                "closedLoopExecMultiplier", new Rect2i(0, 0, 26, 12),
+                "closedLoopStoredMultiplier", new Rect2i(0, 0, 26, 12));
+        executionField = multipliers.execution;
+        storedField = multipliers.stored;
+        LdlibScreens.tooltip(executionField, () -> multiplierTooltip(executionField,
+                "ae2lt.tianshu.closed_loop.execution_multiplier",
+                "ae2lt.tianshu.terminal.closed_loop.execution_seed_multiplier.tooltip"));
+        LdlibScreens.tooltip(storedField, () -> multiplierTooltip(storedField,
+                "ae2lt.tianshu.closed_loop.stored_multiplier",
+                "ae2lt.tianshu.terminal.closed_loop.stored_task_multiplier.tooltip"));
     }
 
-    @Override
-    public void setPosition(Point position) {
+    void mount(UIElement parent, Rect2i bounds) {
+        var style = screen.getStyle();
+        var position = style.getWidget("closedLoopPanel").resolve(bounds);
         x = position.getX();
         y = position.getY();
+        LdlibScreens.at(artwork, x, y, PANEL_WIDTH, PANEL_HEIGHT);
+        UIElement[] controls = {detailButton, autoFillButton, clearButton, cycleOutputButton,
+                refillButton, executionField, storedField, scrollbar};
+        String[] ids = {"closedLoopDetail", "closedLoopAutoFill", "closedLoopClear", "closedLoopCycleOutput",
+                "closedLoopSeedRefill", "closedLoopExecMultiplier", "closedLoopStoredMultiplier", "closedLoopScrollbar"};
+        for (int i = 0; i < controls.length; i++) {
+            var widget = style.getWidget(ids[i]);
+            var at = widget.resolve(bounds);
+            controls[i].setId(ids[i]);
+            LdlibScreens.at(controls[i], at.getX(), at.getY(),
+                    i == controls.length - 1 ? scrollbar.thumbWidth() : widget.getWidth(), widget.getHeight());
+        }
+        parent.addChild(LdlibScreens.at(root, 0, 0, bounds.getWidth(), bounds.getHeight()));
+        setVisible(menu.tianshuMode == com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode.CLOSED_LOOP);
+        multipliers.sync();
     }
 
-    @Override
-    public void setSize(int width, int height) {
+    void unmount() {
+        multipliers.blur();
+        root.removeSelf();
     }
 
-    @Override
-    public Rect2i getBounds() {
-        return new Rect2i(x, y, PANEL_WIDTH, PANEL_HEIGHT);
-    }
-
-    @Override
-    public boolean isVisible() {
-        return visible;
+    boolean hasFocusedNumber() {
+        return visible && multipliers.hasFocusedNumber();
     }
 
     void setVisible(boolean visible) {
         this.visible = visible;
-        scrollbar.setVisible(visible);
-        detailButton.visible = visible;
-        autoFillButton.visible = visible;
-        clearButton.setVisibility(visible);
-        cycleOutputButton.setVisibility(visible && menu.canCycleClosedLoopOutputs());
-        refillButton.setVisibility(visible);
-        executionField.setVisible(visible);
-        storedField.setVisible(visible);
+        root.setVisible(visible);
+        if (!visible) {
+            multipliers.blur();
+        }
+        cycleOutputButton.setVisible(visible && menu.canCycleClosedLoopOutputs());
         screen.setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_CLOSED_LOOP_MEMBER, !visible);
         screen.setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_CLOSED_LOOP_OUTPUT_MARK, !visible);
     }
 
-    @Override
     public void updateBeforeRender() {
         if (!visible) return;
 
@@ -180,69 +186,49 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
             slot.y = y + SLOT_Y + effectiveRow * 18;
         }
 
-        autoFillButton.active = menu.closedLoopCandidateCount > 0
-                || menu.hasClosedLoopPrimaryOutputMark();
-        cycleOutputButton.setVisibility(menu.canCycleClosedLoopOutputs());
-        autoFillButton.setTooltip(Tooltip.create(Component.translatable(
-                "ae2lt.tianshu.closed_loop.auto_fill.tooltip",
-                menu.closedLoopCandidateCount == 0 ? 0 : menu.closedLoopCandidateIndex + 1,
-                menu.closedLoopCandidateCount)));
-        refillButton.active = menu.seedRefillAvailable;
-        syncFields();
-        updateMultiplierTooltips();
+        autoFillButton.setActive(menu.closedLoopCandidateCount > 0
+                || menu.hasClosedLoopPrimaryOutputMark());
+        cycleOutputButton.setVisible(menu.canCycleClosedLoopOutputs());
+        refillButton.setActive(menu.seedRefillAvailable);
+        multipliers.sync();
     }
 
-    private ModularUI buildPanel() {
-        var root = new UIElement();
-        var background = new UIElement().setAllowHitTest(false).style(s -> s.background(BG));
-        var arrowCover = new UIElement().setAllowHitTest(false).style(s -> s.background(ARROW_COVER));
-        root.addChildren(LdlibScreens.at(background, -1, 1, PANEL_WIDTH, PANEL_HEIGHT),
-                LdlibScreens.at(arrowCover, ARROW_X - 1, ARROW_Y + 1, 23, 16));
-        var ui = LdlibScreens.localLayer(root, PANEL_WIDTH, PANEL_HEIGHT);
-        ui.setDrawTooltips(false);
-        return ui;
+    private UIElement buildPanel() {
+        var panel = new UIElement().setOverflowVisible(true);
+        panel.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+            if (visible) scrollbar.scrollRows(event, 3);
+        });
+        panel.addChildren(
+                LdlibScreens.at(new UIElement().setAllowHitTest(false).style(s -> s.background(BG)),
+                        -1, 1, PANEL_WIDTH, PANEL_HEIGHT),
+                LdlibScreens.at(new UIElement().setAllowHitTest(false).style(s -> s.background(ARROW_COVER)),
+                        ARROW_X - 1, ARROW_Y + 1, 23, 16));
+        var labels = new UIElement().setAllowHitTest(false).style(s -> s.background(
+                (graphics, mouseX, mouseY, left, top, width, height, ticks) -> {
+                    int color = screen.getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
+                    drawScaledText(graphics, left, top, Component.translatable(
+                            "ae2lt.tianshu.closed_loop.execution_multiplier.short"), EXEC_LABEL_Y, color, false);
+                    drawScaledText(graphics, left, top, Component.translatable(
+                            "ae2lt.tianshu.closed_loop.stored_multiplier.short"), STORED_LABEL_Y, color, false);
+                    drawScaledText(graphics, left, top, statusText(), STATUS_Y, 0xFF000000 | statusColor(), true);
+                }));
+        panel.addChild(LdlibScreens.at(labels, 0, 0, PANEL_WIDTH, PANEL_HEIGHT));
+        return panel;
     }
 
-    @Override
-    public void drawBackgroundLayer(GuiGraphics graphics, Rect2i bounds, Point mouse) {
-        var pose = graphics.pose();
-        pose.pushPose();
-        try {
-            pose.translate(bounds.getX() + x, bounds.getY() + y, 0);
-            panelUi.getWidget().render(graphics, bounds.getX() + mouse.getX(), bounds.getY() + mouse.getY(), 0);
-        } finally {
-            pose.popPose();
-        }
-    }
-
-    @Override
-    public void drawForegroundLayer(GuiGraphics graphics, Rect2i bounds, Point mouse) {
-        int color = screen.getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-        drawScaledText(graphics, Component.translatable("ae2lt.tianshu.closed_loop.execution_multiplier.short"),
-                EXEC_LABEL_Y, color, false);
-        drawScaledText(graphics, Component.translatable("ae2lt.tianshu.closed_loop.stored_multiplier.short"),
-                STORED_LABEL_Y, color, false);
-        drawScaledText(graphics, statusText(), STATUS_Y, 0xFF000000 | statusColor(), true);
-    }
-
-    private void drawScaledText(GuiGraphics graphics, Component text, int top, int color, boolean centered) {
+    private void drawScaledText(GuiGraphics graphics, float left, float originY, Component text, int top, int color, boolean centered) {
         var font = Minecraft.getInstance().font;
         String clipped = font.plainSubstrByWidth(text.getString(), LABEL_WIDTH);
         float inset = centered ? (CONTROL_WIDTH - font.width(clipped) * LABEL_SCALE) / 2.0F : 0;
         var pose = graphics.pose();
         pose.pushPose();
         try {
-            pose.translate(x + CONTROL_X + inset, y + top, 0);
+            pose.translate(left + CONTROL_X + inset, originY + top, 0);
             pose.scale(LABEL_SCALE, LABEL_SCALE, 1.0F);
             LDLibFonts.drawText(graphics, font, Component.literal(clipped), 0, 0, color, false);
         } finally {
             pose.popPose();
         }
-    }
-
-    @Override
-    public boolean onMouseWheel(Point mousePosition, double delta) {
-        return scrollbar.onMouseWheel(mousePosition, delta);
     }
 
     List<Component> tooltipAt(int mouseX, int mouseY) {
@@ -252,10 +238,12 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
             return List.of();
         }
         if (localY >= EXEC_LABEL_Y && localY < EXEC_LABEL_Y + LABEL_HEIGHT) {
-            return executionField.getTooltipMessage();
+            return multiplierTooltip(executionField, "ae2lt.tianshu.closed_loop.execution_multiplier",
+                    "ae2lt.tianshu.terminal.closed_loop.execution_seed_multiplier.tooltip");
         }
         if (localY >= STORED_LABEL_Y && localY < STORED_LABEL_Y + LABEL_HEIGHT) {
-            return storedField.getTooltipMessage();
+            return multiplierTooltip(storedField, "ae2lt.tianshu.closed_loop.stored_multiplier",
+                    "ae2lt.tianshu.terminal.closed_loop.stored_task_multiplier.tooltip");
         }
         return localY >= STATUS_Y && localY < STATUS_Y + STATUS_HEIGHT ? buildStatusTooltip() : List.of();
     }
@@ -354,60 +342,14 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
                 || state == SeedRefillSync.STATE_RETURN_BLOCKED;
     }
 
-    private void syncFields() {
-        syncing = true;
-        try {
-            if (!executionField.isFocused()) {
-                var value = Integer.toString(menu.closedLoopExecutionSeedMultiplier);
-                if (!executionField.getValue().equals(value)) executionField.setValue(value);
-            }
-            if (!storedField.isFocused()) {
-                var value = Integer.toString(menu.closedLoopStoredTaskMultiplier);
-                if (!storedField.getValue().equals(value)) storedField.setValue(value);
-            }
-        } finally {
-            syncing = false;
-        }
-    }
-
-    private void submitMultipliers() {
-        if (syncing || executionField.getValue().isEmpty() || storedField.getValue().isEmpty()) return;
-        try {
-            int execution = Integer.parseInt(executionField.getValue());
-            int stored = Integer.parseInt(storedField.getValue());
-            if (execution >= 1 && stored >= 1) menu.setClosedLoopMultipliers(execution, stored);
-        } catch (NumberFormatException ignored) {
-        }
-    }
-
-    private void updateMultiplierTooltips() {
-        executionField.setTooltipMessage(multiplierTooltip(
-                executionField,
-                "ae2lt.tianshu.closed_loop.execution_multiplier",
-                "ae2lt.tianshu.terminal.closed_loop.execution_seed_multiplier.tooltip"));
-        storedField.setTooltipMessage(multiplierTooltip(
-                storedField,
-                "ae2lt.tianshu.closed_loop.stored_multiplier",
-                "ae2lt.tianshu.terminal.closed_loop.stored_task_multiplier.tooltip"));
-    }
-
     private static List<Component> multiplierTooltip(
-            LdlibAe2TextField field, String titleKey, String descriptionKey) {
+            TextField field, String titleKey, String descriptionKey) {
         return List.of(
                 Component.translatable(titleKey),
                 Component.translatable(
                         "ae2lt.tianshu.terminal.closed_loop.multiplier.current_value",
                         field.getValue()).withStyle(ChatFormatting.AQUA),
                 Component.translatable(descriptionKey).withStyle(ChatFormatting.GRAY));
-    }
-
-    private static boolean isPositiveIntDraft(String value) {
-        if (value.isEmpty()) return true;
-        try {
-            return Integer.parseInt(value) >= 1;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
     }
 
     /** Shared member tooltip lines used by the terminal and the detail sub-screen. */

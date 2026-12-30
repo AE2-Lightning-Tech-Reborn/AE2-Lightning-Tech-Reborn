@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.integration.jei.category;
 
 import com.moakiee.ae2lt.integration.jei.JeiRecipeDecor;
+import com.moakiee.ae2lt.integration.recipeviewer.MachineRecipeDecor;
 import com.moakiee.ae2lt.integration.recipeviewer.RecipeDecor;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -123,7 +124,7 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
                         Component.translatable(mode.translationKey())), TEXT_LINES[0], TEXT_COLOR)
                 .centeredText(() -> Component.translatable(
                         "jei.ae2lt.tesla_coil.energy",
-                        formatCompactEnergy(mode.totalEnergy())), TEXT_LINES[1], TEXT_COLOR)
+                        MachineRecipeDecor.compactEnergy(mode.totalEnergy())), TEXT_LINES[1], TEXT_COLOR)
                 .centeredText(() -> mode == TeslaCoilMode.HIGH_VOLTAGE
                                 ? Component.translatable("jei.ae2lt.tesla_coil.consume_dust", mode.requiredDust())
                                 : Component.translatable("jei.ae2lt.tesla_coil.consume_hv", mode.requiredHighVoltage()),
@@ -132,24 +133,6 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
                         mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE
                                 ? "jei.ae2lt.tesla_coil.output_ehv"
                                 : "jei.ae2lt.tesla_coil.output_hv"), TEXT_LINES[3], TEXT_COLOR);
-    }
-
-    private static String formatCompactEnergy(long energy) {
-        if (energy >= 1_000_000L) {
-            return formatCompactValue(energy / 1_000_000D, "m");
-        }
-        if (energy >= 1_000L) {
-            return formatCompactValue(energy / 1_000D, "k");
-        }
-        return Long.toString(energy);
-    }
-
-    private static String formatCompactValue(double value, String suffix) {
-        double rounded = Math.round(value * 10.0D) / 10.0D;
-        if (Math.abs(rounded - Math.rint(rounded)) < 0.0001D) {
-            return Long.toString(Math.round(rounded)) + suffix;
-        }
-        return rounded + suffix;
     }
 
     public enum Page {

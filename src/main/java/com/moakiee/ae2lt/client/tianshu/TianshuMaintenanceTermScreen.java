@@ -1,21 +1,17 @@
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
+import com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton;
 import com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
+import com.moakiee.ae2lt.client.ldlib.LdlibTerminalScrollbar;
 import com.moakiee.ae2lt.client.ldlib.LdlibToolbarHost;
-import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 
 import appeng.client.gui.Icon;
 import appeng.client.gui.me.common.MEStorageScreen;
 import appeng.client.gui.me.common.Repo;
 import appeng.client.gui.style.ScreenStyle;
-import appeng.client.gui.widgets.AE2Button;
-import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.SettingToggleButton;
-import appeng.client.gui.widgets.TabButton;
 import appeng.api.config.Settings;
 import appeng.api.config.ViewItems;
 import appeng.api.client.AEKeyRendering;
@@ -26,8 +22,6 @@ import appeng.menu.me.common.IClientRepo;
 import appeng.api.stacks.AEItemKey;
 import appeng.util.prioritylist.IPartitionList;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
-import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
-import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,6 +55,9 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
                 "ae2lt", "terminals/" + page + ".md"), fragment);
     }
 
+    private final TianshuTerminalToolbar terminalToolbar;
+    protected com.lowdragmc.lowdraglib2.gui.ui.ModularUI terminalUi;
+
     private boolean awaitingMaintenanceEditor;
     private int requestedMaintenanceRevision;
     private int observedTianshuSelectionRevision = Integer.MIN_VALUE;
@@ -93,8 +90,62 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
                 return repo.getByIngredient(ingredient);
             }
         });
+        terminalToolbar = new TianshuTerminalToolbar(this);
         replaceViewModeButton();
-        addToLeftToolbar(new MaintenanceOverviewButton());
+        terminalToolbar.add(() -> LdlibToolbarButton.sideButton(
+                () -> LdlibToolbarButton.glyph("inventory_maintenance"), () -> false,
+                backwards -> switchToScreen(new TianshuGlobalReserveScreen<>(this)),
+                () -> List.of(Component.translatable("ae2lt.tianshu.maintenance.overview_button")))
+                .setId("maintenance-overview"));
+    }
+
+    @Override
+    public void init() {
+        releaseTerminalUi();
+        super.init();
+        var root = new com.lowdragmc.lowdraglib2.gui.ui.UIElement()
+                .setAllowHitTest(false).setOverflowVisible(true);
+        root.layout(layout -> layout.width(imageWidth).height(imageHeight));
+        var bounds = new net.minecraft.client.renderer.Rect2i(0, 0, imageWidth, imageHeight);
+        terminalToolbar.mount(root);
+        buildTerminalControls(root, bounds);
+        LdlibTerminalScrollbar.get(this).mount(root);
+        terminalUi = LdlibScreens.embed(this, root, this::addWidget);
+        terminalUi.setDrawTooltips(false);
+    }
+
+    protected void buildTerminalControls(com.lowdragmc.lowdraglib2.gui.ui.UIElement root,
+            net.minecraft.client.renderer.Rect2i bounds) {}
+
+    protected void releaseTerminalControls() {}
+
+    private void releaseTerminalUi() {
+        if (terminalUi != null) {
+            releaseTerminalControls();
+            terminalToolbar.release();
+            LdlibTerminalScrollbar.get(this).removeSelf();
+            if (!terminalUi.isRemoved()) terminalUi.onRemoved();
+            terminalUi = null;
+        }
+    }
+
+    @Override
+    public void removed() {
+        releaseTerminalUi();
+        super.removed();
+    }
+
+    @Override
+    public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY, float ticks) {
+        super.drawBG(graphics, x, y, mouseX, mouseY, ticks);
+        if (terminalUi != null) terminalUi.getWidget().render(graphics, mouseX, mouseY, ticks);
+    }
+
+    @Override
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        // Container slot dragging bypasses child widgets; bridge the single tree once.
+        return terminalUi != null && terminalUi.getWidget().mouseDragged(x, y, button, dx, dy)
+                || super.mouseDragged(x, y, button, dx, dy);
     }
 
     @Override
@@ -148,6 +199,11 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        // AEBaseScreen translates right clicks on children into left clicks.
+        if (terminalUi != null && button == org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+            terminalUi.refreshHoveredElementAtScreen((float) x, (float) y);
+            if (terminalUi.getWidget().mouseClicked(x, y, button)) return true;
+        }
         return handleMaintenanceClick(button) || super.mouseClicked(x, y, button);
     }
 
@@ -164,18 +220,18 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
             case RED -> 0xFFDD3333;
             case GRAY -> 0xFF888888;
         };
-        LdlibScreens.fillRect(graphics, slot.x + 12, slot.y, slot.x + 16, slot.y + 4, color);
+        graphics.fill(slot.x + 12, slot.y, slot.x + 16, slot.y + 4, color);
     }
 
-    private TianshuViewModeButton replaceViewModeButton() {
-        var toolbar = ((AEBaseScreenAccessor) this).ae2lt$getVerticalToolbar();
-        var buttons = ((VerticalButtonBarAccessor) toolbar).ae2lt$getButtons();
-        for (int i = 0; i < buttons.size(); i++) {
-            if (buttons.get(i) instanceof SettingToggleButton<?> settingButton
+    private void replaceViewModeButton() {
+        for (var button : terminalToolbar.buttons) {
+            if (button instanceof SettingToggleButton<?> settingButton
                     && settingButton.getSetting() == Settings.VIEW_MODE) {
-                var replacement = new TianshuViewModeButton();
-                buttons.set(i, replacement);
-                return replacement;
+                terminalToolbar.replace(button, () -> LdlibToolbarButton.sideButton(
+                        () -> LdlibAe2Icons.texture(viewModeIcon()), () -> false,
+                        backwards -> cycleViewMode(backwards || hasShiftDown()), this::viewModeTooltip)
+                        .setId("maintenance-view-mode"));
+                return;
             }
         }
         throw new IllegalStateException("AE2 view-mode button is missing");
@@ -378,48 +434,27 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
         };
     }
 
-    private final class TianshuViewModeButton extends LdlibAe2Button {
-        private TianshuViewModeButton() {
-            super(16, Component.translatable(ButtonToolTips.View.getTranslationKey()),
-                    () -> cycleViewMode(hasShiftDown()));
-            setMessage(Component.empty());
-            toolbarFace(IGuiTexture.dynamic(() -> LdlibAe2Icons.texture(getIcon())), false);
-        }
-
-        private Icon getIcon() {
-            if (menu.isMaintainableView()) return Icon.VIEW_MODE_CRAFTING;
-            return switch (getSortDisplay()) {
-                case ALL -> Icon.VIEW_MODE_ALL;
-                case STORED -> Icon.VIEW_MODE_STORED;
-                case CRAFTABLE -> Icon.VIEW_MODE_CRAFTING;
-            };
-        }
-
-        @Override
-        public java.util.List<Component> getTooltipMessage() {
-            var value = menu.isMaintainableView()
-                    ? Component.translatable("ae2lt.tianshu.maintenance.view")
-                    : switch (getSortDisplay()) {
-                        case ALL -> Component.translatable(ButtonToolTips.StoredCraftable.getTranslationKey());
-                        case STORED -> Component.translatable(ButtonToolTips.StoredItems.getTranslationKey());
-                        case CRAFTABLE -> Component.translatable(ButtonToolTips.Craftable.getTranslationKey());
-                    };
-            return java.util.List.of(
-                    Component.translatable(ButtonToolTips.View.getTranslationKey()), value,
-                    Component.translatable("ae2lt.tianshu.maintenance.view.modes")
-                            .withStyle(ChatFormatting.GRAY));
-        }
+    private Icon viewModeIcon() {
+        if (menu.isMaintainableView()) return Icon.VIEW_MODE_CRAFTING;
+        return switch (getSortDisplay()) {
+            case ALL -> Icon.VIEW_MODE_ALL;
+            case STORED -> Icon.VIEW_MODE_STORED;
+            case CRAFTABLE -> Icon.VIEW_MODE_CRAFTING;
+        };
     }
 
-    private final class MaintenanceOverviewButton extends TextureToggleButton {
-        private MaintenanceOverviewButton() {
-            super(ButtonType.INVENTORY_MAINTENANCE,
-                    ignored -> switchToScreen(new TianshuGlobalReserveScreen<>(
-                            TianshuMaintenanceTermScreen.this)));
-            var label = Component.translatable("ae2lt.tianshu.maintenance.overview_button");
-            setMessage(label);
-            setTooltipAt(0, List.of(label));
-        }
+    private List<Component> viewModeTooltip() {
+        var value = menu.isMaintainableView()
+                ? Component.translatable("ae2lt.tianshu.maintenance.view")
+                : switch (getSortDisplay()) {
+                    case ALL -> Component.translatable(ButtonToolTips.StoredCraftable.getTranslationKey());
+                    case STORED -> Component.translatable(ButtonToolTips.StoredItems.getTranslationKey());
+                    case CRAFTABLE -> Component.translatable(ButtonToolTips.Craftable.getTranslationKey());
+                };
+        return List.of(
+                Component.translatable(ButtonToolTips.View.getTranslationKey()), value,
+                Component.translatable("ae2lt.tianshu.maintenance.view.modes")
+                        .withStyle(ChatFormatting.GRAY));
     }
 
     @Override

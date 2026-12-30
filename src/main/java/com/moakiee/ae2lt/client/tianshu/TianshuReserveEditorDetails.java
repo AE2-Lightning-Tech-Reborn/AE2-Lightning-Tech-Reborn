@@ -3,8 +3,11 @@ package com.moakiee.ae2lt.client.tianshu;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
 
 import com.lowdragmc.lowdraglib2.gui.LDLibFonts;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.moakiee.ae2lt.client.ldlib.LdlibText;
 
 import appeng.api.client.AEKeyRendering;
@@ -13,20 +16,19 @@ import appeng.api.stacks.AmountFormat;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.core.localization.ButtonToolTips;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.VirtualScrollerView;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 
 /** Shared display for the reserve editors, including the optional item variant list. */
-final class TianshuReserveEditorDetails {
+final class TianshuReserveEditorDetails extends UIElement {
     private static final int VARIANT_LEFT = 9;
     private static final int VARIANT_WIDTH = 178;
     private static final int VARIANT_TOP = 134;
@@ -34,32 +36,28 @@ final class TianshuReserveEditorDetails {
     private static final int VISIBLE_VARIANTS = 3;
     private static final int VARIANT_HEIGHT = VISIBLE_VARIANTS * VARIANT_ROW_HEIGHT;
 
-    private final ModularUI ui;
-    private final Label stock;
-    private final LdlibRowScroller scrollbar;
+    private final LdlibIntegerRows scrollbar;
     private final VirtualScrollerView<Variant> variantList;
     private final List<Variant> displayedVariants;
-    private final int maxScroll;
 
-    TianshuReserveEditorDetails(int width, int height, Font font, ScreenStyle style, AEKey key, boolean expanded,
-            List<Variant> variants, LdlibRowScroller scrollbar) {
-        this.scrollbar = scrollbar;
+    TianshuReserveEditorDetails(int width, Font font, ScreenStyle style, AEKey key, boolean expanded,
+            List<Variant> variants, Rect2i scrollbarBounds, Supplier<Component> stockText,
+            BooleanSupplier handlingRightClick) {
         int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-        var root = new UIElement();
-        addLabel(root, Component.translatable("ae2lt.tianshu.reserve.title"), textColor, 10, 9, 158);
+        addLabel(this, Component.translatable("ae2lt.tianshu.reserve.title"), textColor, 10, 9, 158);
         var icon = LdlibScreens.unadornedItemIcon(key.wrapForDisplayOrFilter());
-        root.addChild(LdlibScreens.at(icon, 16, 32, 16, 16));
-        addPlainText(root, font, () -> font.plainSubstrByWidth(key.getDisplayName().getString(), 147),
+        addChild(LdlibScreens.at(icon, 16, 32, 16, 16));
+        addPlainText(this, font, () -> font.plainSubstrByWidth(key.getDisplayName().getString(), 147),
                 textColor, 39, 35, 148);
-        stock = addLabel(root, Component.empty(), textColor, 10, 83, 187);
+        addLabel(this, stockText.get(), textColor, 10, 83, 187)
+                .bindDataSource(SupplierDataSource.of(stockText).frequency(1));
         var amountLabel = Component.translatable("ae2lt.tianshu.reserve.amount");
-        addPlainText(root, font, () -> font.plainSubstrByWidth(amountLabel.getString(), 64),
+        addPlainText(this, font, () -> font.plainSubstrByWidth(amountLabel.getString(), 64),
                 textColor, 10, 99, 65);
         boolean showVariants = expanded && !variants.isEmpty();
-        displayedVariants = showVariants ? List.copyOf(variants) : List.of();
-        scrollbar.setVisible(showVariants);
-        maxScroll = Math.max(0, variants.size() - VISIBLE_VARIANTS);
-        scrollbar.setRange(0, maxScroll, 1);
+        displayedVariants = showVariants ? variants : List.of();
+        scrollbar = showVariants ? new LdlibIntegerRows(scrollbarBounds.getHeight(), 1) : null;
+
         variantList = showVariants ? LdlibScreens.virtualRows(VARIANT_ROW_HEIGHT,
                 variant -> variantRow(font, variant, textColor)) : null;
         if (expanded) {
@@ -69,48 +67,41 @@ final class TianshuReserveEditorDetails {
                 variantList.verticalContainer.style(uiStyle -> uiStyle.overflowVisible(true));
                 variantList.viewPort(view -> view.style(uiStyle -> uiStyle.overflowVisible(true)));
                 variantList.viewContainer.style(uiStyle -> uiStyle.overflowVisible(true));
-                addLabel(root, Component.translatable("ae2lt.tianshu.reserve.variant_title"),
+                addLabel(this, Component.translatable("ae2lt.tianshu.reserve.variant_title"),
                         textColor, 10, 116, 187);
-                root.addChild(LdlibScreens.at(variantList, VARIANT_LEFT, VARIANT_TOP, VARIANT_WIDTH, VARIANT_HEIGHT));
+                addChild(LdlibScreens.at(variantList, VARIANT_LEFT, VARIANT_TOP, VARIANT_WIDTH, VARIANT_HEIGHT));
+                scrollbar.setGeometry(scrollbarBounds.getX(), scrollbarBounds.getY(), scrollbarBounds.getHeight());
+                scrollbar.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+                    if (handlingRightClick.getAsBoolean()) event.stopPropagation();
+                }, true);
+                addChild(scrollbar);
+                variantList.addEventListener(UIEvents.MOUSE_WHEEL, event -> scrollbar.scrollRows(event, 1), true);
             } else {
                 var empty = Component.translatable("ae2lt.tianshu.reserve.variant_empty");
                 var label = new UIElement().setAllowHitTest(false).style(uiStyle -> uiStyle.background(
                         (graphics, mouseX, mouseY, x, y, drawWidth, drawHeight, ticks) ->
                                 LDLibFonts.drawText(graphics, font, empty.getVisualOrderText(),
                                         x + 98 - font.width(empty) / 2, y, textColor, false)));
-                root.addChild(LdlibScreens.at(label, 0, 156, width, font.lineHeight));
+                addChild(LdlibScreens.at(label, 0, 156, width, font.lineHeight));
             }
         }
-        ui = LdlibScreens.localLayer(root, width, height);
         if (variantList != null) {
             variantList.setItems(displayedVariants);
+            scrollbar.setOnScrollChanged(this::updateVariants);
+            variantList.addEventListener(UIEvents.LAYOUT_CHANGED, event -> {
+                if (event.target == variantList) updateVariants();
+            });
+            scrollbar.setRange(0, Math.max(0, displayedVariants.size() - VISIBLE_VARIANTS), 1);
+            updateVariants();
         }
     }
 
-    void render(GuiGraphics graphics, int x, int y, Component stockText) {
-        stock.setText(stockText);
-        if (variantList != null) {
-            LdlibScreens.scrollVirtualRows(variantList, scrollbar.getCurrentScroll(), maxScroll);
-        }
-        ui.getWidget().render(graphics, x, y, 0);
-    }
-
-    void onRemoved() {
-        if (!ui.isRemoved()) {
-            ui.onRemoved();
-        }
-    }
-
-    boolean scrollVariantsAtY(double y, double scrollY) {
-        if (variantList == null || y < VARIANT_TOP || y >= VARIANT_TOP + VARIANT_HEIGHT) {
-            return false;
-        }
-        scrollbar.setCurrentScroll(scrollbar.getCurrentScroll() - (int) Math.signum(scrollY));
-        return true;
+    private void updateVariants() {
+        LdlibScreens.scrollVirtualRows(variantList, scrollbar.getCurrentScroll(), scrollbar.getMaximum());
     }
 
     List<Component> tooltipTextsAt(double x, double y) {
-        if (x < VARIANT_LEFT || x >= VARIANT_LEFT + VARIANT_WIDTH || y < VARIANT_TOP
+        if (variantList == null || x < VARIANT_LEFT || x >= VARIANT_LEFT + VARIANT_WIDTH || y < VARIANT_TOP
                 || y >= VARIANT_TOP + VARIANT_HEIGHT) {
             return List.of();
         }

@@ -1,0 +1,16 @@
+// ./gradlew -I scripts/native-interface-ui-test.init.gradle runClient
+// Opens the native Overloaded Interface UI in a generated world, clicks a ghost cell and takes screenshots.
+allprojects {
+    layout.buildDirectory.set(file('build/native-interface-validation'))
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/NativeInterfaceClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+        neoForge.runs.client {
+            logLevel = org.slf4j.event.Level.INFO
+            gameDirectory = project.layout.buildDirectory.dir('client').get().asFile
+            systemProperty 'ae2lt.nativeInterfaceProbe', 'true'
+        }
+    }
+}

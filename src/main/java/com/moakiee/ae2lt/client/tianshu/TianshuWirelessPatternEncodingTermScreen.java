@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.client.gui.style.ScreenStyle;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import net.minecraft.client.renderer.Rect2i;
 import com.moakiee.ae2lt.integration.ae2wtlib.client.WirelessUpgradesPanel;
 import de.mari_023.ae2wtlib.api.terminal.IUniversalTerminalCapable;
 import de.mari_023.ae2wtlib.api.terminal.WTMenuHost;
@@ -27,18 +29,26 @@ public final class TianshuWirelessPatternEncodingTermScreen
     }
 
     @Override
-    public void init() {
-        super.init();
-        upgradesPanel.setMaxRows(Math.max(2, getVisibleRows()));
+    protected void mountEncodingControls(UIElement root,
+            Rect2i bounds) {
+        upgradesPanel.mount(root, getStyle(), bounds, Math.max(2, getVisibleRows()));
     }
 
     @Override
-    public void removed() {
-        try {
-            upgradesPanel.onRemoved();
-        } finally {
-            super.removed();
-        }
+    protected void updateEncodingControls() {
+        upgradesPanel.updateBeforeRender();
+    }
+
+    @Override
+    public java.util.List<Rect2i> getExclusionZones() {
+        var zones = super.getExclusionZones();
+        upgradesPanel.addExclusionZones(zones, new Rect2i(leftPos, topPos, imageWidth, imageHeight));
+        return zones;
+    }
+
+    @Override
+    protected void unmountEncodingControls() {
+        upgradesPanel.onRemoved();
     }
 
     @Override

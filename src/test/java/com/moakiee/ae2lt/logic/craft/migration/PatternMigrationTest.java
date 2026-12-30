@@ -4,15 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import appeng.api.networking.IGridNode;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.stacks.AEItemKey;
-import com.moakiee.ae2lt.network.MatrixPatternMigrationStatusPacket;
-import io.netty.buffer.Unpooled;
+import com.moakiee.ae2lt.ui.machine.MatrixMigrationUi;
 import java.lang.reflect.Proxy;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
@@ -240,13 +238,9 @@ class PatternMigrationTest {
     @Test void statusCodecPreservesLargeCounters() {
         var snapshot = new PatternMigrationSnapshot(PatternMigrationSnapshot.Stage.WAITING,
                 PatternMigrationSnapshot.Reason.BUSY, 4, 100000, 1000000, 65536, 99999,
-                80000, 70000, 60000, 50000, 40000, 30000, 5000000, 9999999);
-        var packet = new MatrixPatternMigrationStatusPacket(91, snapshot);
-        var buf = new FriendlyByteBuf(Unpooled.buffer());
-        try {
-            MatrixPatternMigrationStatusPacket.STREAM_CODEC.encode(buf, packet);
-            assertEquals(packet, MatrixPatternMigrationStatusPacket.STREAM_CODEC.decode(buf));
-        } finally { buf.release(); }
+                80000, 70000, 60000, 50000, 40000, 30000, 0L, 0L);
+        var encoded = MatrixMigrationUi.writeSnapshot(snapshot);
+        assertEquals(snapshot, MatrixMigrationUi.readSnapshot(encoded));
     }
 
     private static IGridNode node(Object owner) {

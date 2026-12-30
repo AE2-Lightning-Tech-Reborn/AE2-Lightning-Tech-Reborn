@@ -5,11 +5,14 @@ import com.moakiee.ae2lt.logic.tianshu.TianshuFunctionProfile;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternValidator;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.moakiee.ae2lt.logic.terminal.InternalPatternContainerLink;
-import com.moakiee.ae2lt.menu.TianshuPatternStorageMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.NativeUi;
+import com.moakiee.ae2lt.ui.machine.TianshuPatternStorageUi;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.api.inventories.BaseInternalInventory;
@@ -17,8 +20,6 @@ import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEItemKey;
 import appeng.helpers.patternprovider.PatternContainer;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -32,7 +33,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** One 36-entry physical closed-loop-pattern warehouse. */
-public final class TianshuPatternStorageBlockEntity extends BlockEntity implements PatternContainer {
+public final class TianshuPatternStorageBlockEntity extends BlockEntity implements PatternContainer, MachineUiHost {
     private static final String TAG_PATTERNS = "ClosedLoopPatterns";
     private static final String TAG_PORT_POS = "PortPos";
     private final ClosedLoopPatternRepository patterns = new ClosedLoopPatternRepository(
@@ -51,8 +52,13 @@ public final class TianshuPatternStorageBlockEntity extends BlockEntity implemen
         return patterns.patterns();
     }
 
+    @Override
+    public ModularUI createUi(Player player) {
+        return TianshuPatternStorageUi.create(this, player);
+    }
+
     public void openMenu(Player player) {
-        MenuOpener.open(TianshuPatternStorageMenu.TYPE, player, MenuLocators.forBlockEntity(this));
+        NativeUi.open(player, this);
     }
 
     public void replacePatterns(List<ClosedLoopPatternPayload> payloads) {

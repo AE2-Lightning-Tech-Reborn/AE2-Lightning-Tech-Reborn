@@ -22,9 +22,8 @@ final class PixelGuiLayoutContractTest {
         assertSprite(texture, 320, 256);
 
         String screen = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/client/machine/OverloadDeviceWorkbenchScreen.java"));
-        String menu = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/menu/OverloadDeviceWorkbenchMenu.java"));
+                "src/main/java/com/moakiee/ae2lt/ui/machine/OverloadDeviceWorkbenchUi.java"));
+        String menu = screen;
 
         assertTrue(screen.contains("\"textures/gui/overload_workplace_gui.png\""));
         assertTrue(screen.contains("new LdlibStyleSprite(TEXTURE, 320, 256)"));
@@ -91,7 +90,7 @@ final class PixelGuiLayoutContractTest {
         assertSprite(texture, 256, 256);
 
         String screen = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/client/hub/DeviceHubScreen.java"));
+                "src/main/java/com/moakiee/ae2lt/ui/DeviceHubUi.java"));
 
         assertTrue(screen.contains("\"textures/gui/armor_settings_gui.png\""));
         assertTrue(screen.contains("GUI_WIDTH = 176"));
@@ -99,7 +98,8 @@ final class PixelGuiLayoutContractTest {
         assertTrue(screen.contains("AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR)"));
         assertTrue(screen.contains("TEXT_ON_DARK_BG = 0xFFFFFFFF"));
         assertTrue(screen.contains("BUTTON_TEXT = TEXT_ON_DARK_BG"));
-        assertTrue(screen.contains("renderSelectedTabTexture"));
+        assertTrue(screen.contains(
+                "ATLAS.fixedSlice(TAB_ACTIVE_SRC_X[tab], TAB_ACTIVE_SRC_Y, TAB_WIDTH, TAB_ACTIVE_H)"));
         assertTrue(screen.contains("unadornedItemIcon(() -> tabDisplayStack(tab))"));
         assertTrue(screen.contains("defaultTabStack"));
         assertTrue(screen.contains("selectedDeviceStack"));
@@ -140,6 +140,8 @@ final class PixelGuiLayoutContractTest {
 
         String screen = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuUploadTargetScreen.java"));
+        String page = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuUploadPage.java"));
         String style = Files.readString(Path.of(
                 "src/main/resources/assets/ae2/screens/tianshu_upload_targets.json"));
 
@@ -153,13 +155,13 @@ final class PixelGuiLayoutContractTest {
         assertTrue(screen.contains("ROW_TEXTURE_WIDTH = 158"));
         assertTrue(screen.contains("ROW_NORMAL_TEXTURE_Y = 222"));
         assertTrue(screen.contains("ROW_SELECTED_TEXTURE_Y = 239"));
-        assertTrue(screen.contains("LdlibRowScroller.add("));
+        assertTrue(screen.contains("addScrollBar(root, scrollbar,"));
         assertTrue(screen.contains("visibleRows * ROW_HEIGHT - 1"));
-        assertTrue(screen.contains("HIDDEN_SLOT_POS = -10_000"));
-        assertTrue(screen.contains("protected void updateBeforeRender()"));
-        assertTrue(screen.contains("hideAllMenuSlots();"));
-        assertTrue(screen.contains("slot.x = HIDDEN_SLOT_POS"));
-        assertTrue(screen.contains("slot.y = HIDDEN_SLOT_POS"));
+        assertTrue(page.contains("protected final void updateBeforeRender()"));
+        assertTrue(page.contains("hideSlots();"));
+        assertTrue(page.contains("slot.x = -10_000"));
+        assertTrue(page.contains("slot.y = -10_000"));
+        assertTrue(page.contains("mountWidgetUi(root)"));
         assertFalse(screen.contains("public void renderSlot(GuiGraphics graphics, Slot slot)"));
         assertFalse(screen.contains("hideParentSlots();"));
         assertFalse(screen.contains("graphics.fill(offsetX"));
@@ -186,7 +188,6 @@ final class PixelGuiLayoutContractTest {
                 "src/main/resources/assets/ae2/screens/tianshu_overload_pattern_config.json"));
 
         assertTrue(layout.contains("\"textures/gui/tianshu_pattern_config.png\""));
-        assertTrue(layout.contains("new LdlibStyleSprite(TEXTURE, 256, 256)"));
         assertTrue(layout.contains("GUI_WIDTH = 190"));
         assertTrue(layout.contains("HEADER_HEIGHT = 32"));
         assertTrue(layout.contains("ROW_HEIGHT = 25"));
@@ -198,9 +199,15 @@ final class PixelGuiLayoutContractTest {
         assertTrue(layout.contains("SCROLLBAR_HEIGHT = 129"));
 
         for (String screen : List.of(advanced, overload)) {
-            assertTrue(screen.contains("TianshuPatternConfigLayout.createBackground()"));
+            assertTrue(screen.contains("mountPreview(preview)"));
+            assertFalse(screen.contains("LdlibScreens.localLayer("));
             assertFalse(screen.contains("graphics.fill(offsetX"));
         }
+        String preview = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuPatternConfigPreview.java"));
+        assertTrue(preview.contains("new LdlibStyleSprite(TianshuPatternConfigLayout.TEXTURE, 256, 256)"));
+        assertTrue(preview.contains("atlas.slice(0, 0, GUI_WIDTH, GUI_HEIGHT)"));
+        assertTrue(preview.contains("atlas.slice(ROW_TEXTURE_X, TianshuPatternConfigLayout.ROW_TEXTURE_Y,"));
 
         for (String style : List.of(advancedStyle, overloadStyle)) {
             assertTrue(style.contains("\"scrollbar\": { \"left\": 175, \"top\": 30 }"));
@@ -210,7 +217,7 @@ final class PixelGuiLayoutContractTest {
     }
 
     @Test
-    void tianshuInventoryScreensUseAe2WidgetsAndProvidedOverviewAtlas() throws Exception {
+    void tianshuInventoryScreensUseLdlibControlsAndProvidedOverviewAtlas() throws Exception {
         Path texture = Path.of("src/main/resources/assets/ae2lt/textures/guis/tianshu_inventory.png");
         Path editorParts = Path.of(
                 "src/main/resources/assets/ae2lt/textures/guis/tianshu_maintenance_rule_parts.png");
@@ -237,27 +244,32 @@ final class PixelGuiLayoutContractTest {
         String rule = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuMaintenanceRuleScreen.java"));
 
-        assertTrue(terminal.contains("new MaintenanceOverviewButton()"));
+        assertTrue(terminal.contains("terminalToolbar.add(() -> LdlibToolbarButton.sideButton("));
+        assertTrue(terminal.contains("LdlibToolbarButton.glyph(\"inventory_maintenance\")"));
         assertTrue(terminal.contains("syncSyntheticMaintenanceEntries()"));
         assertFalse(terminal.contains("TianshuMaintenanceIntroScreen"));
         assertTrue(menu.contains("lastMaintenanceSummaryTick != Integer.MIN_VALUE"));
 
-        assertTrue(overview.contains("LdlibAe2TextField.add(widgets, style, \"search\")"));
-        assertTrue(overview.contains("LdlibRowScroller.add(widgets, \"scrollbar\")"));
-        assertTrue(overview.contains("LdlibAe2Button.addText(widgets, style, "));
-        assertTrue(overview.contains("LdlibAe2Button.back("));
-        assertTrue(rule.contains("LdlibAe2TextField.add(widgets, style, "));
-        assertTrue(rule.contains("LdlibAe2Checkbox.add(widgets, style, "));
-        assertTrue(rule.contains("LdlibRowScroller.add(widgets, \"scrollbar\")"));
-        assertTrue(rule.contains("LdlibAe2Button.addText(widgets, style, "));
-        assertTrue(overview.contains("LdlibAe2Button.addText(widgets, style, \"delete\""));
+        assertTrue(overview.contains("textField(\"search\")"));
+        assertTrue(overview.contains("new TianshuMaintenanceList<>(bounds, ROW_HEIGHT, widgetBounds(\"scrollbar\")"));
+        assertTrue(overview.contains("textButton("));
+        assertTrue(overview.contains("backButton("));
+        assertTrue(rule.contains("textField("));
+        assertTrue(rule.contains("checkbox("));
+        assertTrue(rule.contains("new TianshuMaintenanceList<>(bounds, ROW_HEIGHT, widgetBounds(\"scrollbar\")"));
+        assertTrue(rule.contains("textButton("));
+        assertTrue(overview.contains("textButton(\"delete\""));
         assertTrue(overview.contains(
                 "menu.sendGlobalReserve(entry.key(), 0L, entry.globalMode())"));
-        assertTrue(rule.contains("LdlibAe2Button.addText(widgets, style, \"delete\""));
-        assertTrue(rule.contains("if (global) globalAmount = 0L"));
-        assertTrue(rule.contains("else ruleAmount = 0L"));
+        assertTrue(rule.contains("textButton(\"delete\""));
+        assertTrue(rule.contains("if (draft.global) draft.globalAmount = 0L"));
+        assertTrue(rule.contains("else draft.ruleAmount = 0L"));
 
+        String host = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuMaintenanceSubScreen.java"));
+        assertTrue(host.contains("root.addChild(LdlibScreens.at(entry.getValue()"));
         for (String screen : List.of(overview, rule)) {
+            assertFalse(screen.contains("widgets.add("));
             assertFalse(screen.contains("Button.builder("));
             assertFalse(screen.contains("new EditBox("));
         }
@@ -279,7 +291,7 @@ final class PixelGuiLayoutContractTest {
         assertTrue(overview.contains("ROW_HEIGHT = 20"));
         assertTrue(overview.contains("VISIBLE_ROWS = 6"));
         assertTrue(overview.contains("EMPTY_TEXT_Y = 121"));
-        assertTrue(overview.contains("search.setPlaceholder(GuiText.SearchPlaceholder.text())"));
+        assertTrue(overview.contains("search.textFieldStyle(style -> style.placeholder(GuiText.SearchPlaceholder.text()))"));
 
         String ruleStyle = Files.readString(Path.of(
                 "src/main/resources/assets/ae2/screens/tianshu_maintenance_rule.json"));
@@ -309,18 +321,6 @@ final class PixelGuiLayoutContractTest {
 
         assertTrue(overview.contains("\"/screens/tianshu_reserve_edit_expanded.json\""));
         assertTrue(rule.contains("\"/screens/tianshu_reserve_edit_expanded.json\""));
-    }
-
-    @Test
-    void machineInputTransferKeepsItsToolbarPosition() throws Exception {
-        Path screens = Path.of("src/main/java/com/moakiee/ae2lt/client/machine");
-        for (String name : List.of("LightningAssemblyChamberScreen", "LightningSimulationChamberScreen",
-                "OverloadProcessingFactoryScreen", "MiningFactoryScreen")) {
-            String screen = Files.readString(screens.resolve(name + ".java"));
-            int transfer = screen.indexOf("addToLeftToolbar(new InputTransferButton(menu))");
-            int export = screen.indexOf("addToLeftToolbar(new MachineAutoExportButton(");
-            assertTrue(transfer >= 0 && export > transfer, name + " must put input transfer before auto-export");
-        }
     }
 
     private static void assertSprite(Path texture, int expectedWidth, int expectedHeight) throws Exception {

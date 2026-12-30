@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.energy;
 
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.api.upgrades.IUpgradeableItem;
@@ -244,7 +245,36 @@ public final class FrequencyCardClientProbe {
         require(result.consumesAction(), "native non-BE click was not consumed");
     }
     private static net.minecraft.server.level.ServerPlayer player() { var mc = Minecraft.getInstance(); return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()); }
-    private static void clickKey(String key) { click(Component.translatable(key).getString(), false); }
+    private static void clickKey(String key) {
+        var page = FrequencyPage.NAVIGATION.stream().filter(p -> p.navigationTranslationKey().equals(key)).findFirst();
+        if (page.isPresent()) {
+            clickNavigationTab(page.get());
+            return;
+        }
+        click(Component.translatable(key).getString(), false);
+    }
+    private static void clickNavigationTab(FrequencyPage page) {
+        require(Minecraft.getInstance().screen instanceof FrequencyScreen, "frequency screen for navigation");
+        var screen = (FrequencyScreen) Minecraft.getInstance().screen;
+        try {
+            var field = FrequencyScreen.class.getDeclaredField("inputUi"); field.setAccessible(true);
+            var tree = (ModularUI) field.get(screen);
+            var tabs = tree.getAllElements().stream().filter(e -> FrequencyPage.NAVIGATION.stream()
+                    .anyMatch(p -> p.widgetId().equals(e.getId()))).toList();
+            require(tabs.size() == 5 && tabs.stream().filter(e -> e.hasClass("frequency-navigation-selected")).count() == 1,
+                    "five real LDLib tabs with exactly one rendered selection");
+            var matches = tabs.stream().filter(e -> page.widgetId().equals(e.getId())).toList();
+            require(matches.size() == 1, "frequency card navigation tab " + page);
+            var button = matches.getFirst();
+            require(button.getModularUI() == tree && button.isVisible() && button.isDisplayed() && button.isActive(), "active card navigation tab");
+            float x = button.getPositionX() + button.getSizeWidth() / 2;
+            float y = button.getPositionY() + button.getSizeHeight() / 2;
+            tree.refreshHoveredElementAtScreen(x, y);
+            require(tree.getLastHoveredElement() == button, "card navigation hit target");
+            require(screen.mouseClicked(x, y, 0), "card navigation click");
+            screen.mouseReleased(x, y, 0);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
     private static void clickContaining(String name) { click(name, true); }
     private static Button button(String text, boolean contains) {
         var screen = Minecraft.getInstance().screen;
@@ -259,7 +289,7 @@ public final class FrequencyCardClientProbe {
     }
     private static void search(String query) throws Exception {
         var screen = Minecraft.getInstance().screen; var field = FrequencyScreen.class.getDeclaredField("selectionSearchField");
-        field.setAccessible(true); ((com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField) field.get(screen)).setValue(query);
+        field.setAccessible(true); ((com.lowdragmc.lowdraglib2.gui.ui.elements.TextField) field.get(screen)).setText(query, true);
     }
     private static void assertBoundRow(String name) throws Exception {
         int marked = 0;

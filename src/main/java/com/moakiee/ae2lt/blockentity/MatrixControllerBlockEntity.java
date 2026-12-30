@@ -36,10 +36,12 @@ import com.moakiee.ae2lt.logic.persistence.ControllerMachineIdentity;
 import com.moakiee.ae2lt.logic.persistence.ControllerMachineStateSavedData;
 import com.moakiee.ae2lt.logic.persistence.ControllerMachineStateSavedData.MachineType;
 import com.moakiee.ae2lt.logic.persistence.CompletePhysicalStorageSet;
-import com.moakiee.ae2lt.network.MatrixControllerActionPacket;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.machine.MatrixControllerUi;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreHost;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
@@ -71,7 +73,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class MatrixControllerBlockEntity extends BlockEntity
-        implements CraftingCoreHost, MatrixCraftingEnergy {
+        implements CraftingCoreHost, MatrixCraftingEnergy, MachineUiHost {
     private static final double POWER_EPSILON = 0.01D;
     private static final long NO_SCHEDULED_SCAN = Long.MIN_VALUE;
     private static final int AUTO_BUILD_INTERVAL_TICKS = 1;
@@ -271,14 +273,9 @@ public class MatrixControllerBlockEntity extends BlockEntity
         return patternMigration;
     }
 
-    public void performAction(MatrixControllerActionPacket.Action action, ServerPlayer player) {
-        if (level == null || level.isClientSide || !persistentStateOwner) {
-            return;
-        }
-        switch (action) {
-            case AUTO_BUILD -> autoBuild(player);
-            case UPGRADE_PATTERN_STORAGE -> upgradePatternStorage(player);
-        }
+    @Override
+    public ModularUI createUi(Player player) {
+        return MatrixControllerUi.create(this, player);
     }
 
     public void scheduleStructureCheck() {

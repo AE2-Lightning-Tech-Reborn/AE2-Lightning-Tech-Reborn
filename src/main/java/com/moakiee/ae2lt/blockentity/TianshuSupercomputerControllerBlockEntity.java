@@ -56,8 +56,10 @@ import appeng.api.stacks.KeyCounter;
 import appeng.me.service.CraftingService;
 import appeng.helpers.IPriorityHost;
 import appeng.menu.ISubMenu;
-import appeng.menu.MenuOpener;
-import com.moakiee.ae2lt.menu.TianshuSupercomputerControllerMenu;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.NativeUi;
+import com.moakiee.ae2lt.ui.machine.TianshuSupercomputerControllerUi;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -79,7 +81,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         implements TimeWheelCraftingCpuPoolHost, TianshuInventoryMaintenanceHost,
-        TianshuCraftingCpuHost, IPriorityHost {
+        TianshuCraftingCpuHost, IPriorityHost, MachineUiHost {
     private static final long NO_SCAN = Long.MIN_VALUE;
     private static final int AUTO_BUILD_INTERVAL_TICKS = 1;
     private static final int CHUNK_RECHECK_INTERVAL_TICKS = 20;
@@ -268,9 +270,13 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     }
 
     @Override
+    public ModularUI createUi(Player player) {
+        return TianshuSupercomputerControllerUi.create(this, player);
+    }
+
+    @Override
     public void returnToMainMenu(Player player, ISubMenu subMenu) {
-        MenuOpener.returnTo(
-                TianshuSupercomputerControllerMenu.TYPE, player, subMenu.getLocator());
+        NativeUi.open(player, this);
     }
 
     @Override

@@ -1,0 +1,26 @@
+// ./gradlew -I scripts/native-slots-ui-test.init.gradle runClient
+// Select a native machine with -PionizerSlotsProbe, -PcollectorSlotsProbe, -PteslaSlotsProbe -PassemblySlotsProbe or -PsimulationSlotsProbe.
+allprojects {
+    layout.buildDirectory.set(file('build/native-slots-validation'))
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/NativeSlotsClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+        neoForge.runs.client {
+            logLevel = org.slf4j.event.Level.INFO
+            gameDirectory = project.layout.buildDirectory.dir('client').get().asFile
+            systemProperty 'ae2lt.nativeSlotsProbe', 'true'
+            def ionizer = project.hasProperty('ionizerSlotsProbe')
+            def collector = project.hasProperty('collectorSlotsProbe')
+            def tesla = project.hasProperty('teslaSlotsProbe')
+            def assembly = project.hasProperty('assemblySlotsProbe')
+            def simulation = project.hasProperty('simulationSlotsProbe')
+            systemProperty 'ae2lt.ionizerSlotsProbe', ionizer.toString()
+            systemProperty 'ae2lt.collectorSlotsProbe', collector.toString()
+            systemProperty 'ae2lt.teslaSlotsProbe', tesla.toString()
+            systemProperty 'ae2lt.assemblySlotsProbe', assembly.toString()
+            systemProperty 'ae2lt.simulationSlotsProbe', simulation.toString()
+        }
+    }
+}

@@ -8,11 +8,13 @@ import net.minecraft.client.renderer.Rect2i;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Keep recipe-viewer overlays clear of the separate navigation button. */
+/** External AE2 screens expose their mounted LDLib return button through AE2's exclusion handler. */
 @Mixin(AEBaseScreen.class)
 public abstract class RemoteDeviceScreenExclusionMixin {
     @ModifyReturnValue(method = "getExclusionZones", at = @At("RETURN"))
     private List<Rect2i> ae2lt$includeRemoteReturn(List<Rect2i> zones) {
-        return RemoteDeviceMenuNavigation.includeReturnButton((AEBaseScreen<?>) (Object) this, zones);
+        var screen = (AEBaseScreen<?>) (Object) this;
+        return screen instanceof RemoteDeviceMenuNavigation.RootNavigation ? zones
+                : RemoteDeviceMenuNavigation.includeRootReturn(screen, zones);
     }
 }

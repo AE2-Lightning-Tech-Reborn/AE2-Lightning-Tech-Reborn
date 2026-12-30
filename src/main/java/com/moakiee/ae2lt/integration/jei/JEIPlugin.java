@@ -5,11 +5,13 @@ import java.util.List;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.compat.OptionalIntegrationGuard;
-import com.moakiee.ae2lt.client.machine.CrystalCatalyzerScreen;
-import com.moakiee.ae2lt.client.machine.LightningAssemblyChamberScreen;
-import com.moakiee.ae2lt.client.machine.LightningSimulationChamberScreen;
-import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
-import com.moakiee.ae2lt.client.machine.TeslaCoilScreen;
+import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
+import com.moakiee.ae2lt.blockentity.LightningAssemblyChamberBlockEntity;
+import com.moakiee.ae2lt.blockentity.LightningSimulationChamberBlockEntity;
+import com.moakiee.ae2lt.blockentity.OverloadProcessingFactoryBlockEntity;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
+import com.moakiee.ae2lt.blockentity.TeslaCoilBlockEntity;
 import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
 import com.moakiee.ae2lt.integration.jei.category.FirmamentConversionCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningAssemblyCategory;
@@ -42,7 +44,6 @@ import mezz.jei.api.registration.IRecipeTransferRegistration;
 import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
 import tamaized.ae2jeiintegration.integration.modules.jei.transfer.UseCraftingRecipeTransfer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -258,31 +259,38 @@ public class JEIPlugin implements IModPlugin {
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen.class,
                 new TianshuCraftingGhostHandler());
-        registration.addGuiContainerHandler(LightningAssemblyChamberScreen.class,
-                clickableAreaHandler(83, 22, 42, 46, LightningAssemblyCategory.TYPE));
-        registration.addGuiContainerHandler(LightningSimulationChamberScreen.class,
-                clickableAreaHandler(82, 25, 35, 46, LightningSimulationCategory.TYPE));
         RecipeType<?>[] factoryTypes = {OverloadProcessingCategory.TYPE};
         if (ModList.get().isLoaded("advanced_ae")) {
             factoryTypes = ADVANCED_AE_FACTORY.get(() -> new RecipeType<?>[] {
                     OverloadProcessingCategory.TYPE, AdvancedAeFactoryJeiCompat.recipeType()}, factoryTypes);
         }
-        registration.addGuiContainerHandler(OverloadProcessingFactoryScreen.class,
-                clickableAreaHandler(84, 46, 31, 10, factoryTypes));
-        registration.addGuiContainerHandler(TeslaCoilScreen.class,
-                clickableAreaHandler(43, 22, 36, 40, TeslaCoilCategory.TYPE));
-        registration.addGuiContainerHandler(CrystalCatalyzerScreen.class,
-                clickableAreaHandler(74, 33, 35, 10, CrystalCatalyzerCategory.TYPE));
-    }
-
-    private static <T extends AbstractContainerScreen<?>> IGuiContainerHandler<T> clickableAreaHandler(
-            int x, int y, int width, int height, RecipeType<?>... recipeTypes) {
-        return new IGuiContainerHandler<T>() {
-            @Override
-            public Collection<IGuiClickableArea> getGuiClickableAreas(T screen, double mouseX, double mouseY) {
-                return List.of(IGuiClickableArea.createBasic(x, y, width, height, recipeTypes));
-            }
-        };
+        var nativeFactoryTypes = factoryTypes;
+        registration.addGuiContainerHandler(ModularUIContainerScreen.class,
+                new IGuiContainerHandler<ModularUIContainerScreen>() {
+                    @Override
+                    public Collection<IGuiClickableArea> getGuiClickableAreas(
+                            ModularUIContainerScreen screen, double mouseX, double mouseY) {
+                        if (screen.getMenu().uiHolder instanceof BlockUIMenuType.BlockUIHolder holder) {
+                            var host = holder.player.level().getBlockEntity(holder.pos);
+                            if (host instanceof CrystalCatalyzerBlockEntity) {
+                                return List.of(IGuiClickableArea.createBasic(74, 33, 35, 10, CrystalCatalyzerCategory.TYPE));
+                            }
+                            if (host instanceof OverloadProcessingFactoryBlockEntity) {
+                                return List.of(IGuiClickableArea.createBasic(84, 46, 31, 10, nativeFactoryTypes));
+                            }
+                            if (host instanceof TeslaCoilBlockEntity) {
+                                return List.of(IGuiClickableArea.createBasic(43, 22, 36, 40, TeslaCoilCategory.TYPE));
+                            }
+                            if (host instanceof LightningSimulationChamberBlockEntity) {
+                                return List.of(IGuiClickableArea.createBasic(82, 25, 35, 46, LightningSimulationCategory.TYPE));
+                            }
+                            if (host instanceof LightningAssemblyChamberBlockEntity) {
+                                return List.of(IGuiClickableArea.createBasic(83, 22, 42, 46, LightningAssemblyCategory.TYPE));
+                            }
+                        }
+                        return List.of();
+                    }
+                });
     }
 
     private static boolean isEmiLoaded() {

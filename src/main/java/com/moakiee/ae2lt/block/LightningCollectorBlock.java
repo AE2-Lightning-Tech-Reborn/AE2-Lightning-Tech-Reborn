@@ -18,7 +18,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public class LightningCollectorBlock extends AEBaseEntityBlock<LightningCollectorBlockEntity> {
+public class LightningCollectorBlock extends AEBaseEntityBlock<LightningCollectorBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
     private static final VoxelShape SHAPE = BlockShapeHelper.or(
             Block.box(1, 0, 1, 15, 12, 15),

@@ -3,14 +3,13 @@ package com.moakiee.ae2lt.block;
 import com.moakiee.ae2lt.blockentity.MatrixControllerBlockEntity;
 import com.moakiee.ae2lt.logic.persistence.ControllerMachineIdentity;
 import com.moakiee.ae2lt.logic.craft.MatrixMultiblockComponent;
+import com.moakiee.ae2lt.ui.MachineUiBlock;
+import com.moakiee.ae2lt.ui.NativeUi;
 import java.util.ArrayList;
 import java.util.List;
-import com.moakiee.ae2lt.menu.MatrixControllerMenu;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +27,7 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import org.jetbrains.annotations.Nullable;
 
-public class MatrixControllerBlock extends MatrixMultiblockDirectionalBlock implements EntityBlock {
+public class MatrixControllerBlock extends MatrixMultiblockDirectionalBlock implements EntityBlock, MachineUiBlock {
     public static final BooleanProperty FORMED = BooleanProperty.create("formed");
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
 
@@ -95,10 +94,8 @@ public class MatrixControllerBlock extends MatrixMultiblockDirectionalBlock impl
             return InteractionResult.PASS;
         }
 
-        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.openMenu(new SimpleMenuProvider(
-                    (id, inv, p) -> new MatrixControllerMenu(id, inv, be),
-                    state.getBlock().getName()), buf -> MatrixControllerMenu.writeExtraData(buf, be));
+        if (!level.isClientSide) {
+            NativeUi.open(player, be);
         }
 
         return InteractionResult.sidedSuccess(level.isClientSide);

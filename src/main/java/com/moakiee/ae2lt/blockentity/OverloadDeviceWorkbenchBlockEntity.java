@@ -19,20 +19,21 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.util.DimensionalBlockPos;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuHostLocator;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapter;
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters;
 import com.moakiee.ae2lt.blockentity.workbench.StructuralSlotSpec;
-import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.NativeUi;
+import com.moakiee.ae2lt.ui.machine.OverloadDeviceWorkbenchUi;
 
 public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
-        implements InternalInventoryHost, IWirelessAccessPoint {
+        implements InternalInventoryHost, IWirelessAccessPoint, MachineUiHost {
     private static final String TAG_DEVICE_INV = "DeviceInv";
 
     private final AppEngInternalInventory deviceInventory = new AppEngInternalInventory(this, 1, 1) {
@@ -200,8 +201,13 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
         return adapter == null ? 0 : adapter.maxInstallAmount(stack);
     }
 
-    public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(OverloadDeviceWorkbenchMenu.TYPE, player, locator);
+    @Override
+    public ModularUI createUi(Player player) {
+        return OverloadDeviceWorkbenchUi.create(this, player);
+    }
+
+    public void openMenu(Player player) {
+        NativeUi.open(player, this);
     }
 
     @Override

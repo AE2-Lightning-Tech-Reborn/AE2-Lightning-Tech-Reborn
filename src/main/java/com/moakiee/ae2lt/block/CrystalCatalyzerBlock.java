@@ -25,7 +25,8 @@ import appeng.menu.locator.MenuLocators;
 
 import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
 
-public class CrystalCatalyzerBlock extends AEBaseEntityBlock<CrystalCatalyzerBlockEntity> {
+public class CrystalCatalyzerBlock extends AEBaseEntityBlock<CrystalCatalyzerBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
     // Horizontal-only: the model is axially symmetric around the vertical axis,
     // and the block's output side config UI (RelativeSide.TOP) should always map

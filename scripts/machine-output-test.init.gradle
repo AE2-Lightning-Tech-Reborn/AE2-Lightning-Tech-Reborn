@@ -1,4 +1,4 @@
-// Real menu packets and all four machine output screens in a generated test world.
+// Client checks for native fluid slots and output configuration.
 allprojects {
     layout.buildDirectory.set(file('build/machine-output-validation'))
     afterEvaluate {

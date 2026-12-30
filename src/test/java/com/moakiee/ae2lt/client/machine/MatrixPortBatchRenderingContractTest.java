@@ -9,29 +9,42 @@ import org.junit.jupiter.api.Test;
 
 class MatrixPortBatchRenderingContractTest {
     @Test
-    void renderTraversalIsLimitedToTheVisiblePatternWindow() throws Exception {
-        String screen = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/client/machine/MatrixPortScreen.java"));
+    void portControlsRunInNativeLdlibUiWithSharedMigrationSync() throws Exception {
+        String portUi = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/ui/machine/MatrixPortUi.java"));
+        String migrationUi = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/ui/machine/MatrixMigrationUi.java"));
 
-        assertTrue(screen.contains("visiblePatternSlots ="));
-        assertTrue(screen.contains("menu.slots.addAll(visibleMenuSlots)"));
-        assertTrue(screen.contains("menu.slots.addAll(allMenuSlots)"));
-        assertTrue(screen.contains("finally {"));
-        assertFalse(screen.contains("renderBackground(graphics, mouseX, mouseY, partialTick);"));
+        assertTrue(portUi.contains("new MachineUiBuilder(player, GUI_WIDTH, GUI_HEIGHT)"));
+        assertTrue(portUi.contains("UIEvents.MOUSE_WHEEL"));
+        assertTrue(portUi.contains("LdlibScreens.thumbScroller("));
+        assertTrue(portUi.contains("if (event.button == 1) field.setText(\"\")"));
+        assertTrue(portUi.contains("MatrixMigrationUi.install("));
+        assertTrue(migrationUi.contains("MultiblockControllerUi.sideButton(ui, \"migration\""));
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/client/machine/MatrixPortScreen.java")));
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/menu/MatrixPortMenu.java")));
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/network/MatrixPatternMigrationActionPacket.java")));
+    }
+
+    @Test
+    void clientDisplayIsLimitedToTheVisiblePatternWindow() throws Exception {
+        String portUi = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/ui/machine/MatrixPortUi.java"));
+
+        assertTrue(portUi.contains("visiblePatternIndices ="));
+        assertTrue(portUi.contains("element.setDisplay(false)"));
+        assertTrue(portUi.contains("element.setDisplay(true)"));
+        assertTrue(portUi.contains("slot.setClientActive(false)"));
+        assertTrue(portUi.contains("slot.setClientActive(true)"));
     }
 
     @Test
     void scrollingAndSearchChangeDetectionDoNotScanEveryPatternEachTick() throws Exception {
-        String screen = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/client/machine/MatrixPortScreen.java"));
-        String menu = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/menu/MatrixPortMenu.java"));
+        String portUi = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/ui/machine/MatrixPortUi.java"));
 
-        assertTrue(screen.contains("for (var slot : visiblePatternSlots)"));
-        assertTrue(screen.contains("menu.getPatternContentRevision()"));
-        assertFalse(screen.contains("contentFingerprint()"));
-        assertTrue(menu.contains("patternContentRevision++"));
-        assertTrue(menu.contains("public void setItem(int slotId, int stateId, ItemStack stack)"));
-        assertTrue(menu.contains("public void initializeContents("));
+        assertTrue(portUi.contains("contentRevision.incrementAndGet()"));
+        assertTrue(portUi.contains("contentRevision.get()"));
+        assertFalse(portUi.contains("contentFingerprint()"));
     }
 }

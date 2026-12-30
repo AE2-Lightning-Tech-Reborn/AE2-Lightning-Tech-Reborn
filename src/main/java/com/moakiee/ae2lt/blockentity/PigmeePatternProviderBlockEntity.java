@@ -27,15 +27,17 @@ import appeng.helpers.patternprovider.PatternContainer;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.me.helpers.MachineSource;
-import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.moakiee.ae2lt.block.PigmeePatternProviderBlock;
 import com.moakiee.ae2lt.logic.provider.PigmeePatternProviderReturnInventory;
-import com.moakiee.ae2lt.menu.PigmeePatternProviderMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.ui.MachineUiHost;
+import com.moakiee.ae2lt.ui.NativeUi;
+import com.moakiee.ae2lt.ui.machine.PigmeePatternProviderUi;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -52,7 +54,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 public final class PigmeePatternProviderBlockEntity extends AENetworkedBlockEntity
-        implements InternalInventoryHost, ICraftingProvider, PatternContainer {
+        implements InternalInventoryHost, ICraftingProvider, PatternContainer, MachineUiHost {
     public static final int PATTERN_SLOT_COUNT = 3;
 
     private static final String TAG_PATTERNS = "Patterns";
@@ -402,8 +404,13 @@ public final class PigmeePatternProviderBlockEntity extends AENetworkedBlockEnti
         return Component.translatable("block.ae2lt.pigmee_pattern_provider");
     }
 
+    @Override
+    public ModularUI createUi(Player player) {
+        return PigmeePatternProviderUi.create(this, player);
+    }
+
     public void openMenu(Player player, MenuHostLocator locator) {
-        MenuOpener.open(PigmeePatternProviderMenu.TYPE, player, locator);
+        NativeUi.open(player, this);
     }
 
     @Override

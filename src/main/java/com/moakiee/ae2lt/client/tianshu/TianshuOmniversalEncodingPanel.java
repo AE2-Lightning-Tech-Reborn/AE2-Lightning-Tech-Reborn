@@ -5,34 +5,27 @@
  */
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
+import com.moakiee.ae2lt.client.ldlib.LdlibIntegerRows;
+
 import appeng.client.gui.Icon;
 import appeng.api.config.ActionItems;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
-import appeng.client.Point;
-import appeng.client.gui.ICompositeWidget;
-import appeng.client.gui.WidgetContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
 import com.moakiee.ae2lt.integration.useless.UselessModCompat;
 import com.moakiee.ae2lt.logic.tianshu.terminal.OmniversalPatternDraft;
-import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 
 /** Editable inputs, outputs and mold filters, validated together when encoding. */
-final class TianshuOmniversalEncodingPanel implements ICompositeWidget {
+final class TianshuOmniversalEncodingPanel extends TianshuEncodingModePanel {
     private static final int ROWS = 3;
     private static final int WIDTH = 124;
     private static final int HEIGHT = 66;
@@ -42,44 +35,36 @@ final class TianshuOmniversalEncodingPanel implements ICompositeWidget {
             TianshuEncodingModePanel.PATTERN_MODES_ATLAS.slice(73, 77, 23, 16);
     private static final SpriteTexture MOLD_SLOT =
             TianshuEncodingModePanel.PATTERN_MODES_ATLAS.slice(15, 76, 18, 18);
-    private final TianshuPatternEncodingTermMenu menu;
-    private final TianshuPatternEncodingTermScreen<?> screen;
-    private final LdlibRowScroller scrollbar;
-    private final ModularUI panelUi;
-    private final LdlibAe2Button clearButton;
-    private final LdlibAe2Button cycleOutputButton;
+    private final LdlibIntegerRows scrollbar;
+    private final UIElement cycleOutputButton;
     private OmniversalPatternDraft observedDraft;
     private long observedGeneration = Long.MIN_VALUE;
     private UselessModCompat.Preview preview = UselessModCompat.Preview.EMPTY;
-    private boolean visible;
-    private int x;
-    private int y;
 
-    TianshuOmniversalEncodingPanel(TianshuPatternEncodingTermScreen<?> screen,
-                                  WidgetContainer widgets) {
-        this.screen = screen;
-        menu = screen.getMenu();
-        scrollbar = LdlibRowScroller.add(widgets, "omniversalScrollbar");
-        scrollbar.setCaptureMouseWheel(false);
+    TianshuOmniversalEncodingPanel(TianshuPatternEncodingTermScreen<?> screen) {
+        super(screen, BG);
+        scrollbar = addControl("omniversalScrollbar", new LdlibIntegerRows(52));
         scrollbar.setRange(0, menu.getOmniversalInputSlots().length / 3 - ROWS, 1);
-        clearButton = LdlibAe2Button.small(Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clearOmniversalDraft);
-        widgets.add("omniversalClear", clearButton);
-        cycleOutputButton = LdlibAe2Button.small(Icon.S_CYCLE,
+        scrollWith(scrollbar, 1);
+        actionButton("omniversalClear", Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clearOmniversalDraft);
+        cycleOutputButton = actionButton("omniversalCycleOutput", Icon.S_CYCLE,
                 ActionItems.S_CYCLE_PROCESSING_OUTPUT, menu::cycleOmniversalOutput);
-        widgets.add("omniversalCycleOutput", cycleOutputButton);
-        panelUi = buildPanel();
+        panelRoot.addChild(sprite(ARROW_COVER, 72, 26, 23, 16));
+        for (int row = 0; row < ROWS; row++) {
+            panelRoot.addChild(sprite(MOLD_SLOT, columnX(3) - 1, 7 + row * 18, 18, 18));
+        }
     }
 
-    @Override public void setPosition(Point position) { x = position.getX(); y = position.getY(); }
-    @Override public void setSize(int width, int height) { }
-    @Override public Rect2i getBounds() { return new Rect2i(x, y, WIDTH, HEIGHT); }
-    @Override public boolean isVisible() { return visible; }
+    @Override
+    Icon getIcon() { return Icon.TAB_PROCESSING; }
 
-    void setVisible(boolean visible) {
-        this.visible = visible;
-        scrollbar.setVisible(visible);
-        clearButton.setVisibility(visible);
-        cycleOutputButton.setVisibility(visible && menu.canCycleOmniversalOutputs());
+    @Override
+    Component getTabTooltip() { return Component.translatable("ae2lt.tianshu.terminal.mode.omniversal"); }
+
+    @Override
+    public void setVisible(boolean visible) {
+        super.setVisible(visible);
+        cycleOutputButton.setVisible(visible && menu.canCycleOmniversalOutputs());
         screen.setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_OMNIVERSAL_INPUTS, !visible);
         screen.setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_OMNIVERSAL_OUTPUTS, !visible);
         screen.setSlotsHidden(Ae2ltSlotSemantics.TIANSHU_OMNIVERSAL_MOLDS, !visible);
@@ -118,32 +103,9 @@ final class TianshuOmniversalEncodingPanel implements ICompositeWidget {
         }
     }
 
-    private ModularUI buildPanel() {
-        var root = new UIElement();
-        root.addChildren(sprite(BG, -1, 1, WIDTH, HEIGHT), sprite(ARROW_COVER, 72, 26, 23, 16));
-        for (int row = 0; row < ROWS; row++) {
-            root.addChild(sprite(MOLD_SLOT, columnX(3) - 1, 7 + row * 18, 18, 18));
-        }
-        var ui = LdlibScreens.localLayer(root, WIDTH, HEIGHT);
-        ui.setDrawTooltips(false);
-        return ui;
-    }
-
     private static UIElement sprite(SpriteTexture texture, int x, int y, int width, int height) {
         var element = new UIElement().setAllowHitTest(false).style(style -> style.background(texture));
         return LdlibScreens.at(element, x, y, width, height);
-    }
-
-    @Override
-    public void drawBackgroundLayer(GuiGraphics graphics, Rect2i bounds, Point mouse) {
-        var pose = graphics.pose();
-        pose.pushPose();
-        try {
-            pose.translate(bounds.getX() + x, bounds.getY() + y, 0);
-            panelUi.getWidget().render(graphics, bounds.getX() + mouse.getX(), bounds.getY() + mouse.getY(), 0);
-        } finally {
-            pose.popPose();
-        }
     }
 
     List<Component> tooltipAt(int mouseX, int mouseY) {
@@ -193,8 +155,4 @@ final class TianshuOmniversalEncodingPanel implements ICompositeWidget {
 
     private static int columnX(int column) { return column < 3 ? 15 + column * 18 : column == 3 ? 77 : 100; }
 
-    @Override
-    public boolean onMouseWheel(Point mousePosition, double delta) {
-        return scrollbar.onMouseWheel(mousePosition, delta);
-    }
 }

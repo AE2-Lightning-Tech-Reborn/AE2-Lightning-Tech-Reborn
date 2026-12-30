@@ -1,11 +1,15 @@
 package com.moakiee.ae2lt.logic.energy;
 
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.moakiee.ae2lt.client.gui.FrequencyNavigation;
+import com.moakiee.ae2lt.menu.FrequencyPage;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.blockentity.misc.InterfaceBlockEntity;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.client.gui.widgets.AETextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
@@ -130,7 +134,7 @@ public final class WirelessEnergyMenuClientProbe {
                     frameLeft = integerField("leftPos"); frameTop = integerField("topPos");
                     assertFrame(); capture("frequency-home.png");
                     if (Boolean.getBoolean("ae2lt.cardManagementOnly")) { phase = 51; return; }
-                    click(tr("network"));
+                    clickNavigationTab(FrequencyPage.TAB_DEVICES);
                 }
                 case 4 -> {
                     require(snapshot().devices() >= 5 && snapshot().rows().stream().allMatch(r -> r.group()), "ME type aggregation");
@@ -237,11 +241,12 @@ public final class WirelessEnergyMenuClientProbe {
                         require((int)frequencyField("selectionScroll") > 0, "native scrollbar drag updates rows");
                         return;
                     }
-                    var input = (LdlibAe2TextField)frequencyField("selectionSearchField");
+                    var input = (TextField)frequencyField("selectionSearchField");
                     if (input.getValue().isEmpty()) {
-                        var bounds = input.getTooltipArea();
-                        mc.screen.mouseClicked(bounds.getX() + 10, bounds.getY() + 6, 0);
-                        mc.screen.mouseReleased(bounds.getX() + 10, bounds.getY() + 6, 0);
+                        float x = input.getPositionX() + 10, y = input.getPositionY() + 6;
+                        input.getModularUI().refreshHoveredElementAtScreen(x, y);
+                        mc.screen.mouseClicked(x, y, 0);
+                        mc.screen.mouseReleased(x, y, 0);
                         for (char c : "Locked".toCharArray()) require(mc.screen.charTyped(c, 0), "frequency search character accepted");
                         return;
                     }
@@ -263,11 +268,11 @@ public final class WirelessEnergyMenuClientProbe {
                 case 32 -> nav(com.moakiee.ae2lt.menu.FrequencyPage.TAB_CREATE);
                 case 33 -> {
                     assertFrame();
-                    if (((LdlibAe2TextField)frequencyField("nameField")).getValue().isEmpty()) {
-                        ((LdlibAe2TextField)frequencyField("nameField")).setValue("Created QA");
+                    if (((TextField)frequencyField("nameField")).getValue().isEmpty()) {
+                        ((TextField)frequencyField("nameField")).setText("Created QA");
                         for (int i = 0; frequencyField("editSecurity") != FrequencySecurityLevel.ENCRYPTED && i < 3; i++)
                             clickKey("ae2lt.gui.security." + ((FrequencySecurityLevel)frequencyField("editSecurity")).name().toLowerCase(java.util.Locale.ROOT));
-                        ((LdlibAe2TextField)frequencyField("passwordField")).setValue("created-password"); return;
+                        ((TextField)frequencyField("passwordField")).setText("created-password"); return;
                     }
                     capture("frequency-create.png"); clickKey("ae2lt.gui.button.create");
                 }
@@ -277,7 +282,7 @@ public final class WirelessEnergyMenuClientProbe {
                 }
                 case 35 -> {
                     assertFrame(); capture("frequency-settings.png");
-                    ((LdlibAe2TextField)frequencyField("nameField")).setValue("Renamed QA");
+                    ((TextField)frequencyField("nameField")).setText("Renamed QA");
                     int blueSwatchX = frameLeft + com.moakiee.ae2lt.client.gui.FrequencyNavigation.WIDTH - 122 + 2 * 16 + 7;
                     require(mc.screen.mouseClicked(blueSwatchX, frameTop + 115, 0), "edit color swatch click");
                     mc.screen.mouseReleased(blueSwatchX, frameTop + 115, 0); clickKey("ae2lt.gui.button.apply");
@@ -286,12 +291,12 @@ public final class WirelessEnergyMenuClientProbe {
                     require(com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.getFrequency(frequency).name().equals("Renamed QA")
                             && com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.getFrequency(frequency).color() == 0x0033FF,
                             "settings name/color apply round-trip");
-                    ((LdlibAe2TextField)frequencyField("nameField")).setValue("Unapplied draft");
+                    ((TextField)frequencyField("nameField")).setText("Unapplied draft");
                     clickKey("ae2lt.gui.button.delete");
                 }
                 case 37 -> { require((boolean)frequencyField("deleteConfirmOpen"), "delete confirmation"); capture("frequency-delete-confirm.png"); clickKey("ae2lt.gui.button.cancel"); }
                 case 38 -> { require(!(boolean)frequencyField("deleteConfirmOpen")
-                        && ((LdlibAe2TextField)frequencyField("nameField")).getValue().equals("Unapplied draft"), "delete cancel preserves form draft"); nav(com.moakiee.ae2lt.menu.FrequencyPage.TAB_ENERGY); }
+                        && ((TextField)frequencyField("nameField")).getValue().equals("Unapplied draft"), "delete cancel preserves form draft"); nav(com.moakiee.ae2lt.menu.FrequencyPage.TAB_ENERGY); }
                 case 39 -> {
                     assertFrame(); require((int)field("window") == 4 && (int)field("sort") == 0, "frequency-to-power restores time window and sort");
                     search("barrel");
@@ -320,7 +325,7 @@ public final class WirelessEnergyMenuClientProbe {
                     nav(com.moakiee.ae2lt.menu.FrequencyPage.TAB_SELECTION);
                 }
                 case 46 -> {
-                    ((LdlibAe2TextField)frequencyField("selectionSearchField")).setValue("Renamed");
+                    ((TextField)frequencyField("selectionSearchField")).setText("Renamed");
                     nav(com.moakiee.ae2lt.menu.FrequencyPage.TAB_SETTING);
                 }
                 case 47 -> {
@@ -328,7 +333,7 @@ public final class WirelessEnergyMenuClientProbe {
                 }
                 case 48 -> {
                     require(frequencyField("currentTab") == com.moakiee.ae2lt.menu.FrequencyPage.TAB_SELECTION
-                            && ((LdlibAe2TextField)frequencyField("selectionSearchField")).getValue().equals("Renamed"), "settings returns to frequency list with search retained");
+                            && ((TextField)frequencyField("selectionSearchField")).getValue().equals("Renamed"), "settings returns to frequency list with search retained");
                     capture("frequency-merged-return.png"); clickKey("ae2lt.gui.button.disconnect");
                 }
                 case 49 -> {
@@ -346,7 +351,7 @@ public final class WirelessEnergyMenuClientProbe {
                             "connection actions restored after reconnect");
                     server(() -> require(((AdvancedWirelessOverloadedControllerBlockEntity)mc.getSingleplayerServer().overworld()
                             .getBlockEntity(CONTROLLER)).getFrequencyId() == frequency, "server controller reconnected"));
-                    ((LdlibAe2TextField)frequencyField("selectionSearchField")).setValue("");
+                    ((TextField)frequencyField("selectionSearchField")).setText("");
                 }
                 case 51 -> {
                     assertFrame(); capture("frequency-merged-list.png");
@@ -422,7 +427,7 @@ public final class WirelessEnergyMenuClientProbe {
                     var manager = ((NetworkManagementScreen)mc.screen).getMenu();
                     require(manager.fromCard() && manager.hasParentMenu(), "terminal card management retains parent");
                     assertFrame(); capture("frequency-terminal-card-management.png");
-                    clickKey("ae2lt.gui.button.return_to_terminal");
+                    clickNavigationElement(navigationElement("return_to_terminal"));
                 }
                 case 67 -> {
                     require(mc.screen instanceof appeng.client.gui.AEBaseScreen<?> terminalScreen
@@ -450,15 +455,23 @@ public final class WirelessEnergyMenuClientProbe {
         field.setAccessible(true); return field.getInt(Minecraft.getInstance().screen);
     }
     private static void assertFrame() throws Exception {
-        if (Minecraft.getInstance().screen instanceof NetworkManagementScreen) {
-            var tabs = (java.util.Map<?, Button>) field("modeButtons");
-            require(tabs.size() == 3, "all three network views directly selectable");
-            for (var button : tabs.values()) require(Minecraft.getInstance().font.width(button.getMessage()) <= button.getWidth() - 8,
-                    "network view label fits without scrolling or clipping");
-        }
-        int expectedWidth = com.moakiee.ae2lt.client.gui.FrequencyNavigation.WIDTH;
-        int expectedHeight = com.moakiee.ae2lt.client.gui.FrequencyNavigation.HEIGHT;
         var screen = Minecraft.getInstance().screen;
+        var tree = navigationUi();
+        if (screen instanceof NetworkManagementScreen) {
+            require(tree.getAllElements().stream().filter(e -> java.util.Arrays.stream(
+                    com.moakiee.ae2lt.logic.management.ManagementMode.values()).anyMatch(mode ->
+                    ("mode_" + mode.name().toLowerCase(java.util.Locale.ROOT)).equals(e.getId()))).count() == 3,
+                    "all three network views directly selectable");
+            for (var mode : com.moakiee.ae2lt.logic.management.ManagementMode.values()) {
+                var button = navigationElement("mode_" + mode.name().toLowerCase(java.util.Locale.ROOT));
+                var label = Component.translatable("ae2lt.management.view." + mode.name().toLowerCase(java.util.Locale.ROOT));
+                if (field("mode") == mode) label.withStyle(net.minecraft.ChatFormatting.BOLD);
+                require(Minecraft.getInstance().font.width(label) <= button.getSizeWidth() - 8,
+                        "network view label fits without scrolling or clipping");
+            }
+        }
+        int expectedWidth = FrequencyNavigation.WIDTH;
+        int expectedHeight = FrequencyNavigation.HEIGHT;
         frameLeft = integerField("leftPos"); frameTop = integerField("topPos");
         require(integerField("imageWidth") == expectedWidth && integerField("imageHeight") == expectedHeight
                 && frameLeft == (screen.width - expectedWidth) / 2 && frameTop == (screen.height - expectedHeight) / 2,
@@ -468,9 +481,56 @@ public final class WirelessEnergyMenuClientProbe {
                     && widget.getY() >= frameTop - 24 && widget.getY() + widget.getHeight() <= frameTop + expectedHeight,
                     "widget fits compact frame: " + widget.getMessage().getString());
         }
-        var buttons = Minecraft.getInstance().screen.children().stream().filter(e -> e instanceof com.moakiee.ae2lt.client.gui.FrequencyNavigation.PageButton).toList();
+        var buttons = tree.getAllElements().stream().filter(e -> FrequencyPage.NAVIGATION.stream()
+                .anyMatch(page -> page.widgetId().equals(e.getId()))).toList();
         require(buttons.size() == 5, "five navigation buttons including frequency settings");
-        require(buttons.stream().filter(e -> ((com.moakiee.ae2lt.client.gui.FrequencyNavigation.PageButton)e).isSelected()).count() == 1, "exactly one selected navigation page");
+        require(buttons.stream().filter(e -> e.hasClass("frequency-navigation-selected")).count() == 1,
+                "exactly one selected navigation page");
+        var selected = screen instanceof FrequencyScreen ? ((FrequencyPage) frequencyField("currentTab")).navigationPage()
+                : FrequencyPage.TAB_DEVICES;
+        int tabSize = screen instanceof NetworkManagementScreen ? 22 : 20;
+        int index = 0;
+        for (var page : FrequencyPage.NAVIGATION) {
+            var button = navigationElement(page.widgetId());
+            require(button.getModularUI() == tree && button.isVisible() && button.isDisplayed(), "live navigation tab " + page);
+            require(Math.round(button.getPositionX()) == frameLeft + 8 + index++ * 24
+                    && Math.round(button.getPositionY()) == frameTop + FrequencyNavigation.TAB_TOP
+                    && Math.round(button.getSizeWidth()) == tabSize && Math.round(button.getSizeHeight()) == tabSize,
+                    "navigation tab moved " + page);
+            require(button.hasClass("frequency-navigation-selected") == (page == selected), "rendered selected page " + page);
+        }
+        boolean hasParent = screen instanceof FrequencyScreen frequency ? frequency.getMenu().hasParentMenu()
+                : ((NetworkManagementScreen) screen).getMenu().hasParentMenu();
+        if (hasParent) {
+            var back = navigationElement(screen instanceof FrequencyScreen ? "return_to_parent" : "return_to_terminal");
+            require(Math.round(back.getPositionX()) == frameLeft - 18
+                    && Math.round(back.getPositionY()) == frameTop + FrequencyNavigation.TAB_TOP
+                    && Math.round(back.getSizeWidth()) == tabSize && Math.round(back.getSizeHeight()) == tabSize,
+                    "parent button moved");
+        }
+    }
+    private static ModularUI navigationUi() throws Exception {
+        return (ModularUI) (Minecraft.getInstance().screen instanceof FrequencyScreen ? frequencyField("inputUi") : field("ui"));
+    }
+    private static UIElement navigationElement(String id) throws Exception {
+        var elements = navigationUi().getAllElements().stream().filter(e -> id.equals(e.getId())).toList();
+        require(elements.size() == 1, "exactly one real LDLib control " + id);
+        return elements.getFirst();
+    }
+    private static void clickNavigationTab(FrequencyPage page) throws Exception {
+        clickNavigationElement(navigationElement(page.navigationPage().widgetId()));
+    }
+    private static void clickNavigationElement(UIElement element) throws Exception {
+        var screen = Minecraft.getInstance().screen;
+        var tree = navigationUi();
+        require(element.getModularUI() == tree && element.isActive() && element.isVisible() && element.isDisplayed(),
+                "live active LDLib navigation control " + element.getId());
+        float x = element.getPositionX() + element.getSizeWidth() / 2;
+        float y = element.getPositionY() + element.getSizeHeight() / 2;
+        tree.refreshHoveredElementAtScreen(x, y);
+        require(tree.getLastHoveredElement() == element, "LDLib navigation hit target " + element.getId());
+        require(screen.mouseClicked(x, y, 0), "LDLib navigation click " + element.getId());
+        screen.mouseReleased(x, y, 0);
     }
     private static void nav(com.moakiee.ae2lt.menu.FrequencyPage page) throws Exception {
         pendingPage = page; if (advanceNavigation()) pendingPage = null;
@@ -478,18 +538,23 @@ public final class WirelessEnergyMenuClientProbe {
     private static boolean advanceNavigation() throws Exception {
         var target = pendingPage; var screen = Minecraft.getInstance().screen;
         if (target.isManagement()) {
-            if (screen instanceof FrequencyScreen) { click(tr("network")); return false; }
+            if (screen instanceof FrequencyScreen) { clickNavigationTab(FrequencyPage.TAB_DEVICES); return false; }
             if (field("mode") != target.managementMode()) {
-                clickButton(((java.util.Map<com.moakiee.ae2lt.logic.management.ManagementMode, Button>)field("modeButtons")).get(target.managementMode()));
+                clickNavigationElement(navigationElement("mode_" + target.managementMode().name().toLowerCase(java.util.Locale.ROOT)));
                 return false;
             }
+            require(navigationElement(FrequencyPage.TAB_DEVICES.widgetId()).hasClass("frequency-navigation-selected"),
+                    "management navigation remains selected");
             return true;
         }
-        if (screen instanceof FrequencyScreen && frequencyField("currentTab") == target) return true;
-        if (target == com.moakiee.ae2lt.menu.FrequencyPage.TAB_CREATE) {
-            if (screen instanceof FrequencyScreen && frequencyField("currentTab") == target.navigationPage()) clickKey(target.getTranslationKey());
-            else clickKey(target.navigationPage().navigationTranslationKey());
-        } else clickKey(target.navigationTranslationKey());
+        if (screen instanceof FrequencyScreen && frequencyField("currentTab") == target) {
+            require(navigationElement(target.navigationPage().widgetId()).hasClass("frequency-navigation-selected"),
+                    "frequency navigation remains selected");
+            return true;
+        }
+        if (target == FrequencyPage.TAB_CREATE && screen instanceof FrequencyScreen
+                && frequencyField("currentTab") == target.navigationPage()) clickKey(target.getTranslationKey());
+        else clickNavigationTab(target.navigationPage());
         return false;
     }
     private static Button buttonByKey(String key) {
@@ -525,11 +590,12 @@ public final class WirelessEnergyMenuClientProbe {
         require(screen.mouseClicked(x, y, 0), "native search focus click"); screen.mouseReleased(x, y, 0);
     }
     private static void assertSelectedTab(boolean power) throws Exception {
-        var tab = (appeng.client.gui.widgets.TabButton)field("managementTab");
-        require(!tab.isFocused() && tab.isSelected(), "network tab remains selected after focus change");
+        var tab = navigationElement(FrequencyPage.TAB_DEVICES.widgetId());
+        require(!tab.isFocused() && tab.hasClass("frequency-navigation-selected"), "network tab remains selected after focus change");
         require(field("mode") == (power ? com.moakiee.ae2lt.logic.management.ManagementMode.ENERGY
                 : com.moakiee.ae2lt.logic.management.ManagementMode.DEVICES), "mode remains selected");
-        require(tab.getStyle() == appeng.client.gui.widgets.TabButton.Style.BOX, "shared navigation style");
+        require(tab.getClass() == UIElement.class && Math.round(tab.getSizeWidth()) == 22
+                && Math.round(tab.getSizeHeight()) == 22, "shared LDLib navigation box style");
     }
 
     private static void locate(int index) throws Exception {

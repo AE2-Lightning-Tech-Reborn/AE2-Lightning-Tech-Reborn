@@ -8,7 +8,6 @@ import net.neoforged.fml.ModList;
 import appeng.client.gui.AEBaseScreen;
 
 import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
-import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
 import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
 import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
@@ -17,15 +16,9 @@ import de.mari_023.ae2wtlib.api.terminal.IUniversalTerminalCapable;
 import de.mari_023.ae2wtlib.api.terminal.WTMenuHost;
 
 /**
- * Adds a "configure frequency card" button to ae2wtlib wireless terminal
- * screens. Called from an {@link AEBaseScreen} init mixin before AE2 populates
- * the screen widgets, so the button is registered through the native toolbar
- * path instead of being appended after init events.
- *
- * <p>The button uses AE2's native left vertical toolbar, styled like the
- * toolbar frequency button on the mod's machines instead of floating over the
- * GUI. AE2WTLib's screen capability marks both native and externally registered
- * wireless terminals, including universal-terminal variants.</p>
+ * Reserves the frequency-card control's position in AE2WTLib's native left toolbar.
+ * LDLib owns the control; the screen capability includes native, externally registered
+ * and universal wireless terminals.
  */
 public final class FrequencyTerminalButton {
 
@@ -57,7 +50,7 @@ public final class FrequencyTerminalButton {
 
     public static ToolbarButtons addToToolbar(AEBaseScreen<?> screen) {
         var toolbar = ((AEBaseScreenAccessor) screen).ae2lt$getVerticalToolbar();
-        var buttons = new ToolbarButtons(FrequencyBindingClient.createCardToolbarButton());
+        var buttons = new ToolbarButtons(new FrequencyBindingClient.ToolbarSlot(screen));
         var toolbarButtons = ((VerticalButtonBarAccessor) toolbar).ae2lt$getButtons();
         int insertionIndex = toolbarButtons.size();
         for (int i = 0; i < toolbarButtons.size(); i++) {
@@ -95,7 +88,7 @@ public final class FrequencyTerminalButton {
         return ItemStack.EMPTY;
     }
 
-    public record ToolbarButtons(TextureToggleButton configureButton) {
+    public record ToolbarButtons(FrequencyBindingClient.ToolbarSlot configureButton) {
         public void update(AEBaseScreen<?> screen) {
             var card = findInstalledFrequencyCard(screen);
             configureButton.setVisibility(!card.isEmpty());

@@ -1,0 +1,46 @@
+// Offline search regression: ./gradlew.bat --offline --no-daemon -I scripts/native-terminal-search-test.init.gradle -PterminalSearchViewer=jei runClient
+// Repeat with -PterminalSearchViewer=emi. Each variant gets a disposable world and build directory.
+allprojects {
+    def viewer = providers.gradleProperty('terminalSearchViewer').getOrElse('jei')
+    if (!(viewer in ['jei', 'emi'])) throw new GradleException('terminalSearchViewer must be jei or emi')
+    layout.buildDirectory.set(file("build/native-terminal-search-${viewer}"))
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/NativeTerminalSearchClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'de.mari_023', 'top.theillusivec4.curios']
+                    || (viewer == 'jei' && (dep.group == 'mezz.jei' || dep.name == 'ae2-jei-integration-1074338'))
+                    || (viewer == 'emi' && dep.group == 'dev.emi'))
+        }
+        // Exclude transitive viewer jars too, so the actual adapter is unambiguous.
+        configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
+            if (viewer == 'jei') exclude group: 'dev.emi', module: 'emi-neoforge'
+            else exclude group: 'mezz.jei'
+        }
+        def directory = layout.buildDirectory.dir('client').get().asFile
+        neoForge.runs.client {
+            logLevel = org.slf4j.event.Level.INFO
+            gameDirectory = directory
+            systemProperty 'ae2lt.nativeTerminalSearchProbe', 'true'
+            systemProperty 'ae2lt.nativeTerminalSearchViewer', viewer
+            systemProperty 'ae2lt.nativeTerminalSearchStart', providers.gradleProperty('terminalSearchStart').getOrElse('0')
+        }
+        tasks.named('runClient').configure {
+            doFirst {
+                new File(directory, 'search-result.txt').delete()
+                // The headless early splash path can fail before Minecraft starts on this test host.
+                def fml = new File(directory, 'config/fml.toml')
+                fml.parentFile.mkdirs()
+                if (!fml.isFile()) fml.text = 'earlyWindowProvider = ""\n'
+                else fml.text = fml.text.replace('earlyWindowProvider = "fmlearlywindow"', 'earlyWindowProvider = ""')
+            }
+            doLast {
+                def report = new File(directory, 'search-result.txt')
+                if (!report.isFile() || !report.readLines().contains('PASS: native terminal search regression complete')
+                        || report.readLines().any { it.startsWith('FAIL:') }) {
+                    throw new GradleException("Native terminal search failed; inspect ${report}")
+                }
+            }
+        }
+    }
+}

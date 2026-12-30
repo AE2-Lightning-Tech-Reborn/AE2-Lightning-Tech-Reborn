@@ -39,7 +39,8 @@ import appeng.menu.locator.MenuLocators;
 
 import com.moakiee.ae2lt.blockentity.TeslaCoilBlockEntity;
 
-public class TeslaCoilBlock extends AEBaseEntityBlock<TeslaCoilBlockEntity> {
+public class TeslaCoilBlock extends AEBaseEntityBlock<TeslaCoilBlockEntity>
+        implements com.moakiee.ae2lt.ui.MachineUiBlock {
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;

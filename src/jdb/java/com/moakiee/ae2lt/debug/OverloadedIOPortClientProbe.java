@@ -7,12 +7,11 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.storage.StorageCells;
 import appeng.api.networking.security.IActionSource;
 import appeng.core.definitions.*;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.moakiee.ae2lt.ui.NativeUi;
 import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
-import com.moakiee.ae2lt.client.machine.OverloadedIOPortScreen;
 import com.moakiee.ae2lt.integration.jei.category.LightningAssemblyCategory;
-import com.moakiee.ae2lt.menu.OverloadedIOPortMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
@@ -73,30 +72,33 @@ public final class OverloadedIOPortClientProbe implements IModPlugin {
                     require(be.getMainNode().isActive(),"AE2 grid not active");
                     for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
                     be.getUpgrades().setItemDirect(4,AEItems.REDSTONE_CARD.stack());
-                    var player=server.getPlayerList().getPlayer(mc.player.getUUID());MenuOpener.open(OverloadedIOPortMenu.TYPE,player,MenuLocators.forBlockEntity(be));
+                    var player=server.getPlayerList().getPlayer(mc.player.getUUID());require(NativeUi.open(player, be), "native menu open failed");
+                    require(be.getTransferCap() == 8_388_608L && be.getBatchLimit() == 4, "base throughput");
                 });
                 case 2->{
-                    require(mc.screen instanceof OverloadedIOPortScreen,"screen binding failed: "+mc.screen);
-                    var menu=(OverloadedIOPortMenu)mc.player.containerMenu;require(menu.transferInterval==1,"server rate not synchronized");
+                    require(mc.screen instanceof ModularUIContainerScreen,"screen binding failed: "+mc.screen);
+                    var menu = mc.player.containerMenu;
                     require(menu.slots.size()==55,"six inputs, six outputs, filter, matrix, five upgrades and inventory");
-                    require(menu.batchLimit==4 && menu.transferCap==8_388_608L,"base throughput not synchronized");
                     capture("overloaded-io-empty.png");
                     var playerFilter=menu.slots.stream().filter(s->s.getItem().is(ModItems.OVERLOADED_FILTER_COMPONENT.get())).findFirst().orElseThrow();
                     mc.gameMode.handleInventoryMouseClick(menu.containerId,playerFilter.index,0,ClickType.QUICK_MOVE,mc.player);
                     var playerMatrices=menu.slots.stream().filter(s->s.getItem().is(ModItems.LIGHTNING_COLLAPSE_MATRIX.get())).findFirst().orElseThrow();
                     mc.gameMode.handleInventoryMouseClick(menu.containerId,playerMatrices.index,0,ClickType.QUICK_MOVE,mc.player);
-                    var screen=(OverloadedIOPortScreen)mc.screen;
-                    screen.mouseClicked(screen.getGuiLeft()+88,screen.getGuiTop()+25,0);
+                    var screen=(ModularUIContainerScreen)mc.screen;
+                    int x = screen.getGuiLeft() + 88, y = screen.getGuiTop() + 25;
+                    ModularUI.of(screen).refreshHoveredElement(x, y);
+                    screen.mouseClicked(x, y, 0);
+                    screen.mouseReleased(x, y, 0);
                 }
                 case 3->{
-                    require(((OverloadedIOPortMenu)mc.player.containerMenu).operation==OperationMode.FILL,"operation button packet failed");
-                    var menu=(OverloadedIOPortMenu)mc.player.containerMenu;
-                    require(menu.batchLimit==16 && menu.transferCap==Long.MAX_VALUE,"matrix throughput not synchronized");
                     capture("overloaded-io-filter-matrix.png");
                     server(()->{
                         var be=(OverloadedIOPortBlockEntity)mc.getSingleplayerServer().overworld().getBlockEntity(POS);
                         require(be.getFilterInventory().getStackInSlot(0).is(ModItems.OVERLOADED_FILTER_COMPONENT.get()),"shift-click did not route component to filter slot");
-                        require(be.getMatrixCount()==8,"matrix shift-click must fill exactly eight");
+                        require(be.getMatrixCount()==8 && be.getBatchLimit()==16 && be.getTransferCap()==Long.MAX_VALUE,
+                                "matrix shift-click and throughput limits");
+                        require(be.getConfigManager().getSetting(Settings.OPERATION_MODE) == OperationMode.FILL,
+                                "operation button event failed");
                         be.getConfigManager().putSetting(Settings.OPERATION_MODE,OperationMode.EMPTY);
                         var stack=AEItems.ITEM_CELL_256K.stack();var storage=StorageCells.getCellInventory(stack,null);
                         storage.insert(AEItemKey.of(Items.STONE),1_000_000,Actionable.MODULATE,IActionSource.empty());storage.persist();
@@ -104,7 +106,10 @@ public final class OverloadedIOPortClientProbe implements IModPlugin {
                     });
                 }
                 case 4->{
-                    require(((OverloadedIOPortMenu)mc.player.containerMenu).status==OverloadedIOPortBlockEntity.Status.BLOCKED,"blocked status missing");
+                    server(() -> {
+                        var be = (OverloadedIOPortBlockEntity) mc.getSingleplayerServer().overworld().getBlockEntity(POS);
+                        require(be.getStatus() == OverloadedIOPortBlockEntity.Status.BLOCKED, "blocked status missing");
+                    });
                     capture("overloaded-io-blocked.png");
                     var menu=mc.player.containerMenu;
                     var installed=menu.slots.stream().filter(s->s.getItem().is(ModItems.OVERLOADED_FILTER_COMPONENT.get())).findFirst().orElseThrow();

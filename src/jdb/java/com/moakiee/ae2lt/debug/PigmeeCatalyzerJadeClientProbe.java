@@ -2,11 +2,7 @@ package com.moakiee.ae2lt.debug;
 
 import appeng.core.definitions.AEBlocks;
 import appeng.integration.modules.igtooltip.TooltipIds;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
-import com.moakiee.ae2lt.client.machine.CrystalCatalyzerScreen;
-import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import java.nio.file.Files;
 import net.minecraft.client.Minecraft;
@@ -83,17 +79,15 @@ public final class PigmeeCatalyzerJadeClientProbe {
                     open(POS);
                 }
                 case 3 -> {
-                    require(mc.screen instanceof CrystalCatalyzerScreen
-                                    && mc.player.containerMenu instanceof CrystalCatalyzerMenu menu
-                                    && menu.isPigmeeVariant() && menu.getStoredEnergy() == 0,
+                    require(mc.screen instanceof com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen
+                                    && mc.player.containerMenu.slots.size() == 38,
                             "standalone Pigmee menu failed");
                     capture("pigmee-standalone-menu.png");
                     open(POS.east(2));
                 }
                 case 4 -> {
-                    require(mc.screen instanceof CrystalCatalyzerScreen
-                                    && mc.player.containerMenu instanceof CrystalCatalyzerMenu menu
-                                    && !menu.isPigmeeVariant(),
+                    require(mc.screen instanceof com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen
+                                    && mc.player.containerMenu.slots.size() == 40,
                             "normal subtype menu failed");
                     capture("normal-catalyzer-menu.png");
                     record("PASS: live Jade omits Pigmee grid status, retains normal grid status; both menus open.");
@@ -125,8 +119,7 @@ public final class PigmeeCatalyzerJadeClientProbe {
         onServer(() -> {
             var mc = Minecraft.getInstance();
             var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
-            MenuOpener.open(CrystalCatalyzerMenu.TYPE, player, MenuLocators.forBlockEntity(
-                    player.serverLevel().getBlockEntity(pos)));
+            com.moakiee.ae2lt.ui.NativeUi.open(player, player.serverLevel().getBlockEntity(pos));
         });
     }
 

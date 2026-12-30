@@ -2,13 +2,11 @@ package com.moakiee.ae2lt.integration.jei.category;
 
 import com.moakiee.ae2lt.integration.jei.JeiRecipeDecor;
 import com.moakiee.ae2lt.integration.recipeviewer.RecipeDecor;
-import java.util.Arrays;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
@@ -109,15 +107,11 @@ public class FirmamentConversionCategory implements IRecipeCategory<FirmamentCon
         int inputOffsetY = (SLOT_AREA_HEIGHT - inputCount * SLOT) / 2;
         for (int index = 0; index < inputCount; index++) {
             var input = recipe.inputs().get(index);
-            builder.addSlot(
-                            RecipeIngredientRole.INPUT,
-                            INPUT_X + 1,
-                            SLOT_AREA_Y + inputOffsetY + index * SLOT + 1)
-                    .setStandardSlotBackground()
-                    .setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.INSTANCE)
-                    .addItemStacks(expandIngredient(input.ingredient(), input.count()))
-                    .addRichTooltipCallback((recipeSlotView, tooltip) ->
-                            LargeStackCountRenderer.appendCountTooltip(tooltip, input.count()));
+            LargeStackJeiItemRenderer.configureSlot(
+                    builder.addSlot(RecipeIngredientRole.INPUT, INPUT_X + 1,
+                                    SLOT_AREA_Y + inputOffsetY + index * SLOT + 1)
+                            .setStandardSlotBackground(),
+                    input.count(), input.ingredient().getItems());
         }
 
         // --- Outputs (max 4, 2×2 grid, vertically centred within the 3-row area) ---
@@ -166,12 +160,6 @@ public class FirmamentConversionCategory implements IRecipeCategory<FirmamentCon
                         formatProcessTime(recipe.processTime())), TIME_TEXT_Y, TEXT_COLOR);
     }
 
-
-    private static List<ItemStack> expandIngredient(Ingredient ingredient, int count) {
-        return Arrays.stream(ingredient.getItems())
-                .map(stack -> stack.copyWithCount(count))
-                .toList();
-    }
 
     private static String formatProcessTime(int ticks) {
         double seconds = ticks / 20.0;

@@ -1,8 +1,10 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.client.gui.AEBaseScreen;
-import com.moakiee.ae2lt.client.ldlib.LdlibResizableTextButton;
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import appeng.menu.me.common.MEStorageMenu;
 import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
@@ -15,8 +17,8 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 public final class TianshuUploadAliasEditScreen<M extends MEStorageMenu> extends TianshuUploadTargetScreen<M> {
-    private final LdlibAe2TextField source, alias;
-    private final LdlibResizableTextButton save, cancel;
+    private final TextField source, alias;
+    private final Button save, cancel;
     private final Component heading;
     private final String original, initialSource, initialAlias;
     private final Consumer<String> onSaved;
@@ -33,19 +35,14 @@ public final class TianshuUploadAliasEditScreen<M extends MEStorageMenu> extends
         this.onSaved = onSaved;
         source = sourceField;
         alias = aliasField;
-        source.setPlaceholder(text("source"));
-        alias.setPlaceholder(text("alias"));
-        // Accept overlong drafts so validation can explain the limit instead of silently truncating input.
-        source.setMaxLength(1024);
-        alias.setMaxLength(1024);
-        source.setValue(initialSource);
-        alias.setValue(aliasValue);
-        save = new LdlibResizableTextButton(text("save"), this::save);
-        cancel = new LdlibResizableTextButton(text("cancel"), this::returnToParent);
-        widgets.add("save", save);
-        widgets.add("cancel", cancel);
-        source.setResponder(v -> validate());
-        alias.setResponder(v -> { refreshAliasQuery(); validate(); });
+        source.setText(initialSource);
+        alias.setText(aliasValue);
+        save = button("save", text("save"), this::save);
+        cancel = button("cancel", text("cancel"), this::returnToParent);
+        source.setTextResponder(v -> validate());
+        alias.setTextResponder(v -> { refreshAliasQuery(); validate(); });
+        LdlibScreens.tooltip(source, this::sourceHelp);
+        LdlibScreens.tooltip(alias, this::aliasHelp);
         validate();
     }
 
@@ -53,17 +50,23 @@ public final class TianshuUploadAliasEditScreen<M extends MEStorageMenu> extends
 
     /** Copies recipe identity into this draft without transferring ingredients or saving it. */
     public void setRecipeSource(Object recipe, String fallbackSourceKey) {
-        source.setValue(TianshuRecipeTransferContext.sourceKeyFor(recipe, fallbackSourceKey));
+        source.setText(TianshuRecipeTransferContext.sourceKeyFor(recipe, fallbackSourceKey));
     }
 
     @Override
-    protected void init() {
-        super.init();
+    protected void buildPage(UIElement root) {
+        super.buildPage(root);
         int half = (imageWidth - 24) / 2;
-        save.setPosition(leftPos + 16 + half, topPos + imageHeight - 26);
-        save.setWidth(half);
-        cancel.setPosition(leftPos + 8, topPos + imageHeight - 26);
-        cancel.setWidth(half);
+        root.addChild(LdlibScreens.at(cancel, 8, imageHeight - 26, half, 20));
+        root.addChild(LdlibScreens.at(save, 16 + half, imageHeight - 26, half, 20));
+        var hint = new UIElement();
+        LdlibScreens.tooltip(hint, () -> List.of(footerMessage(), text("editor_save_hint"), text("editor_hint")));
+        root.addChild(LdlibScreens.at(hint, 8, imageHeight - 42, imageWidth - 16, 14));
+    }
+
+    @Override
+    protected List<UIElement> focusOrder() {
+        return save.isActive() ? List.of(source, alias, cancel, save) : List.of(source, alias, cancel);
     }
 
     private static Component text(String key, Object... args) {
@@ -87,22 +90,28 @@ public final class TianshuUploadAliasEditScreen<M extends MEStorageMenu> extends
     }
 
     private void validate() {
-        save.active = UploadAliasRecords.valid(source.getValue(), alias.getValue());
+        save.setActive(UploadAliasRecords.valid(source.getValue(), alias.getValue()));
         status = Component.empty();
-        var sourceTooltip = new java.util.ArrayList<Component>();
-        sourceTooltip.add(text("source"));
-        if (!sourceError().isEmpty()) sourceTooltip.add(text(sourceError()));
-        sourceTooltip.addAll(List.of(text("source_help"), text("editor_hint"), text("clear_field")));
-        source.setTooltipMessage(sourceTooltip);
-        var aliasTooltip = new java.util.ArrayList<Component>();
-        aliasTooltip.add(text("alias"));
-        if (!aliasError().isEmpty()) aliasTooltip.add(text(aliasError()));
-        aliasTooltip.addAll(List.of(text("alias_help"), text("alias_match_help"), text("clear_field")));
-        alias.setTooltipMessage(aliasTooltip);
+    }
+
+    private List<Component> sourceHelp() {
+        var lines = new java.util.ArrayList<Component>();
+        lines.add(text("source"));
+        if (!sourceError().isEmpty()) lines.add(text(sourceError()));
+        lines.addAll(List.of(text("source_help"), text("editor_hint"), text("clear_field")));
+        return lines;
+    }
+
+    private List<Component> aliasHelp() {
+        var lines = new java.util.ArrayList<Component>();
+        lines.add(text("alias"));
+        if (!aliasError().isEmpty()) lines.add(text(aliasError()));
+        lines.addAll(List.of(text("alias_help"), text("alias_match_help"), text("clear_field")));
+        return lines;
     }
 
     private void save() {
-        if (!save.active) return;
+        if (!save.isActive()) return;
         String key = UploadAliasRecords.normalize(source.getValue());
         String value = alias.getValue().strip();
         var existing = AE2LTClientConfig.uploadAliases().stream().filter(e -> e.source().equals(key)).findFirst();
@@ -128,12 +137,14 @@ public final class TianshuUploadAliasEditScreen<M extends MEStorageMenu> extends
     }
 
     @Override
-    public void drawFG(GuiGraphics g, int x, int y, int mx, int my) {
-        super.drawFG(g, x, y, mx, my);
-        g.drawString(font, heading, 7, 6, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
+    protected void drawPage(GuiGraphics g, int mx, int my) {
+        super.drawPage(g, mx, my);
+        com.lowdragmc.lowdraglib2.gui.LDLibFonts.drawText(g, font, heading.getVisualOrderText(),
+                7, 6, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         Component message = footerMessage();
-        g.drawString(font, font.plainSubstrByWidth(message.getString(), imageWidth - 16),
-                8, imageHeight - 39, save.active ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : style.getColor(PaletteColor.ERROR).toARGB(), false);
+        com.moakiee.ae2lt.client.ldlib.LdlibText.drawString(g, font,
+                font.plainSubstrByWidth(message.getString(), imageWidth - 16),
+                8, imageHeight - 39, save.isActive() ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : style.getColor(PaletteColor.ERROR).toARGB(), false);
     }
 
     private Component footerMessage() {
@@ -141,15 +152,6 @@ public final class TianshuUploadAliasEditScreen<M extends MEStorageMenu> extends
         if (!sourceError().isEmpty()) return text("field_error", text("source"), text(sourceError()));
         if (!aliasError().isEmpty()) return text("field_error", text("alias"), text(aliasError()));
         return text("select_provider_hint");
-    }
-
-    @Override
-    protected void renderTooltip(GuiGraphics g, int mx, int my) {
-        super.renderTooltip(g, mx, my);
-        if (mx >= leftPos + 8 && mx < leftPos + imageWidth - 8
-                && my >= topPos + imageHeight - 42 && my < topPos + imageHeight - 28) {
-            drawTooltip(g, mx, my, List.of(footerMessage(), text("editor_save_hint"), text("editor_hint")));
-        }
     }
 
     @Override

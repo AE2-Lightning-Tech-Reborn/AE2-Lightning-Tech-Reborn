@@ -6,10 +6,9 @@
 
 package com.moakiee.ae2lt.client.tianshu;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2Button;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import appeng.client.gui.Icon;
 import appeng.api.config.ActionItems;
-import appeng.client.gui.WidgetContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import appeng.core.localization.GuiText;
 import appeng.menu.SlotSemantics;
@@ -25,17 +24,14 @@ final class TianshuSmithingTableEncodingPanel extends TianshuEncodingModePanel {
     private static final SpriteTexture BG =
             PATTERN_MODES_ATLAS.slice(128, 70, 124, 66);
 
-    private final LdlibAe2Button clearButton;
-    private final LdlibAe2Button substitutionsButton;
+    private final UIElement clearButton;
+    private final UIElement substitutionsButton;
     private final Slot resultSlot;
 
-    TianshuSmithingTableEncodingPanel(
-            TianshuPatternEncodingTermScreen<?> screen,
-            WidgetContainer widgets) {
-        super(screen, widgets, BG);
+    TianshuSmithingTableEncodingPanel(TianshuPatternEncodingTermScreen<?> screen) {
+        super(screen, BG);
 
-        clearButton = LdlibAe2Button.small(Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clear);
-        widgets.add("smithingTableClearPattern", clearButton);
+        clearButton = actionButton("smithingTableClearPattern", Icon.S_CLEAR, ActionItems.S_CLOSE, menu::clear);
 
         substitutionsButton = createItemSubstitutionButton("smithingTableSubstitutions");
         resultSlot = new Slot(new SimpleContainer(1), 0, 0, 0);
@@ -70,8 +66,8 @@ final class TianshuSmithingTableEncodingPanel extends TianshuEncodingModePanel {
     @Override
     public void setVisible(boolean visible) {
         super.setVisible(visible);
-        clearButton.setVisibility(visible);
-        substitutionsButton.setVisibility(visible);
+        clearButton.setVisible(visible);
+        substitutionsButton.setVisible(visible);
         screen.setSlotsHidden(SlotSemantics.SMITHING_TABLE_TEMPLATE, !visible);
         screen.setSlotsHidden(SlotSemantics.SMITHING_TABLE_BASE, !visible);
         screen.setSlotsHidden(SlotSemantics.SMITHING_TABLE_ADDITION, !visible);

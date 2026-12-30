@@ -6,8 +6,6 @@ import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 
-import appeng.menu.SlotSemantic;
-
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.device.energy.DeviceEnergyBuffer;
@@ -26,8 +24,7 @@ public final class RailgunWorkbenchAdapter implements DeviceWorkbenchAdapter {
     public static final RailgunWorkbenchAdapter INSTANCE = new RailgunWorkbenchAdapter();
 
     private static final List<StructuralSlotSpec> STRUCTURAL_SLOTS = List.of(
-            slot(0, com.moakiee.ae2lt.device.DeviceSlotType.CORE,
-                    com.moakiee.ae2lt.menu.Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_CORE));
+            new StructuralSlotSpec(0, DeviceSlotType.CORE));
 
     private RailgunWorkbenchAdapter() {}
 
@@ -153,9 +150,5 @@ public final class RailgunWorkbenchAdapter implements DeviceWorkbenchAdapter {
                     && RailgunStructuralCore.canInstallCore(device, stack);
             default -> false;
         };
-    }
-
-    private static StructuralSlotSpec slot(int index, DeviceSlotType type, SlotSemantic semantic) {
-        return new StructuralSlotSpec(index, type, semantic);
     }
 }

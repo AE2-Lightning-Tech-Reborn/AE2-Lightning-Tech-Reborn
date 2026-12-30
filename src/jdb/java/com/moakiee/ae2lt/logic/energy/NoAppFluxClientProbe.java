@@ -129,10 +129,8 @@ public final class NoAppFluxClientProbe {
                             "AE2WTLib-compatible wireless terminal missing");
                     var toolbar = ((com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor) mc.screen).ae2lt$getVerticalToolbar();
                     var buttons = ((com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor) toolbar).ae2lt$getButtons();
-                    String cardLabel = Component.translatable("ae2lt.gui.button.open_frequency_card").getString();
                     var cardButtons = buttons.stream().filter(b -> b.visible
-                            && b instanceof com.moakiee.ae2lt.client.widgets.TextureToggleButton texture
-                            && texture.getTooltipMessage().stream().anyMatch(t -> t.getString().equals(cardLabel))).toList();
+                            && b instanceof com.moakiee.ae2lt.client.frequency.FrequencyBindingClient.ToolbarSlot).toList();
                     require(cardButtons.size() == 1, "expected one frequency-card toolbar entry, got " + cardButtons.size());
                     require(buttons.stream().noneMatch(b -> b.visible && java.util.List.of(
                             "ae2lt.gui.button.auto_connect_on", "ae2lt.gui.button.auto_connect_off",

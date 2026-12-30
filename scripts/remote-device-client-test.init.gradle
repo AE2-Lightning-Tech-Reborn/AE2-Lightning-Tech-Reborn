@@ -5,8 +5,9 @@ allprojects {
         neoForge.runs.create('remoteDeviceClient') {
             client()
             gameDirectory = project.layout.buildDirectory.dir(providers.gradleProperty('remoteDeviceClientDirectory').getOrElse('remote-device-client')).get().asFile
-            programArguments.addAll '--username', 'RemoteDeviceQA', '--quickPlaySingleplayer', 'RemoteDeviceQA'
+            programArguments.addAll '--username', 'RemoteDeviceQA'
             systemProperty 'ae2lt.remoteDeviceClientProbe', 'true'
+            systemProperty 'ae2lt.remoteMachineProbeOnly', providers.gradleProperty('remoteMachineProbeOnly').getOrElse('false')
             jvmArguments.add '-Xmx1536m'
         }
     }

@@ -12,7 +12,6 @@ import java.util.function.Supplier;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.FillDirection;
-import net.minecraft.client.gui.GuiGraphics;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -23,8 +22,8 @@ import appeng.menu.interfaces.IProgressProvider;
 
 /**
  * LDLib2-rendered machine gauges for AE2 machine screens: energy bars, progress
- * overlays and the lightning status icon. Each gauge is an {@link LdlibAe2Widget},
- * so the AE2 style JSON keeps positioning it under the same widget id.
+ * overlays and the lightning status icon. Each gauge is a plain LDLib element that the screen
+ * places at its AE2 style position.
  */
 public final class MachineGauges {
     public static final ResourceLocation STATUS_ICON = ResourceLocation.fromNamespaceAndPath(
@@ -35,12 +34,12 @@ public final class MachineGauges {
     }
 
     /** Vertical energy bar: faded full sprite plus the stored fraction filled bottom-up. */
-    public static LdlibAe2Widget energyBar(Blitter fill, LongSupplier stored, LongSupplier capacity,
+    public static Gauge energyBar(Blitter fill, LongSupplier stored, LongSupplier capacity,
             String tooltipKey) {
         return energyBar(fill, stored, capacity, tooltipKey, () -> true);
     }
 
-    public static LdlibAe2Widget energyBar(Blitter fill, LongSupplier stored, LongSupplier capacity,
+    public static Gauge energyBar(Blitter fill, LongSupplier stored, LongSupplier capacity,
             String tooltipKey, BooleanSupplier visible) {
         var sprite = LdlibStyleSprite.from(fill);
         int width = sprite.width();
@@ -59,7 +58,7 @@ public final class MachineGauges {
     }
 
     /** Horizontal overlay revealed left-to-right. */
-    public static LdlibAe2Widget horizontalProgress(Blitter overlay, DoubleSupplier progress, boolean roundUp) {
+    public static Gauge horizontalProgress(Blitter overlay, DoubleSupplier progress, boolean roundUp) {
         var sprite = LdlibStyleSprite.from(overlay);
         int width = sprite.width();
         int height = sprite.height();
@@ -70,7 +69,7 @@ public final class MachineGauges {
         }, null, 0, () -> true);
     }
 
-    public static LdlibAe2Widget verticalProgress(Blitter overlay, DoubleSupplier progress) {
+    public static Gauge verticalProgress(Blitter overlay, DoubleSupplier progress) {
         var sprite = LdlibStyleSprite.from(overlay);
         int height = sprite.height();
         var bar = spriteProgress(FillDirection.UP_TO_DOWN, sprite.verticalSlices(false));
@@ -79,7 +78,7 @@ public final class MachineGauges {
                 null, 0, () -> true);
     }
 
-    public static LdlibAe2Widget verticalFilledProgress(Blitter overlay, IProgressProvider progress,
+    public static Gauge verticalFilledProgress(Blitter overlay, IProgressProvider progress,
             Supplier<List<Component>> tooltip) {
         var sprite = LdlibStyleSprite.from(overlay);
         int height = sprite.height();
@@ -94,7 +93,7 @@ public final class MachineGauges {
     }
 
     /** Staged overlay that grows from the top and bottom edges toward the middle. */
-    public static LdlibAe2Widget stagedConvergingProgress(Blitter overlay, DoubleSupplier progress, int stages) {
+    public static Gauge stagedConvergingProgress(Blitter overlay, DoubleSupplier progress, int stages) {
         var sprite = LdlibStyleSprite.from(overlay);
         int width = sprite.width();
         int height = sprite.height();
@@ -111,21 +110,54 @@ public final class MachineGauges {
         }, null, 0, () -> true);
     }
 
-    private static LdlibAe2Widget gauge(int width, int height, UIElement root, Runnable update,
+    /**
+     * A drawn gauge plus the per-frame {@code update} the owning screen runs before rendering, its visibility
+     * and, when {@code tooltip} is set, a hover area enlarged by {@code margin} on every side.
+     */
+    public record Gauge(UIElement element, int width, int height, Runnable update, BooleanSupplier visible) {
+    }
+
+    private static Gauge gauge(int width, int height, UIElement content, Runnable update,
             Supplier<List<Component>> tooltip, int margin, BooleanSupplier visible) {
-        return new LdlibAe2Widget(width, height, root, tooltip, margin, visible) {
-            @Override
-            protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float ticks) {
-                update.run();
-                super.renderWidget(graphics, mouseX, mouseY, ticks);
-            }
-        };
+        var host = new MarginElement(margin);
+        host.setAllowHitTest(tooltip != null);
+        host.layout(l -> l.width(width).height(height));
+        host.addChild(at(content, 0, 0, width, height));
+        withoutHitTest(content);
+        if (tooltip != null) {
+            LdlibScreens.tooltip(host, tooltip);
+        }
+        return new Gauge(host, width, height, update, visible);
+    }
+
+    private static void withoutHitTest(UIElement element) {
+        element.setAllowHitTest(false);
+        for (var child : element.getChildren()) {
+            withoutHitTest(child);
+        }
+    }
+
+    /** An element whose hit area extends past its bounds, like AE2's tooltip areas. */
+    private static final class MarginElement extends UIElement {
+        private final int margin;
+
+        private MarginElement(int margin) {
+            this.margin = margin;
+        }
+
+        @Override
+        public boolean isIntersectWithPoint(double x, double y) {
+            float left = getPositionX();
+            float top = getPositionY();
+            return x >= left - margin && x < left + getSizeWidth() + margin
+                    && y >= top - margin && y < top + getSizeHeight() + margin;
+        }
     }
 
     /** 16x16 lightning icon whose tooltip carries the machine status lines. */
-    public static LdlibAe2Widget statusIcon(Supplier<List<Component>> tooltip) {
+    public static Gauge statusIcon(Supplier<List<Component>> tooltip) {
         var icon = new LdlibStyleSprite(STATUS_ICON, STATUS_ICON_SIZE, STATUS_ICON_SIZE).full();
-        return new LdlibAe2Widget(STATUS_ICON_SIZE, STATUS_ICON_SIZE, element(icon), tooltip, 0, () -> true);
+        return gauge(STATUS_ICON_SIZE, STATUS_ICON_SIZE, element(icon), () -> { }, tooltip, 0, () -> true);
     }
 
     private static UIElement element(IGuiTexture background) {

@@ -11,18 +11,27 @@ import appeng.items.tools.powered.WirelessTerminalItem;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.SlotSemantics;
 import appeng.menu.locator.MenuLocators;
-import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient.ToolbarSlot;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
 import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
 import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.datafixers.util.Unit;
+import de.mari_023.ae2wtlib.AE2wtlibAdditionalComponents;
+import de.mari_023.ae2wtlib.AE2wtlibItems;
 import de.mari_023.ae2wtlib.api.AE2wtlibAPI;
+import de.mari_023.ae2wtlib.api.AE2wtlibComponents;
+import de.mari_023.ae2wtlib.api.TextConstants;
+import de.mari_023.ae2wtlib.api.gui.AE2wtlibSlotSemantics;
 import de.mari_023.ae2wtlib.api.registration.WTDefinition;
 import de.mari_023.ae2wtlib.api.terminal.IUniversalTerminalCapable;
 import de.mari_023.ae2wtlib.api.terminal.ItemWT;
 import de.mari_023.ae2wtlib.api.terminal.WTMenuHost;
 import de.mari_023.ae2wtlib.api.terminal.WUTHandler;
+import de.mari_023.ae2wtlib.wct.magnet_card.MagnetMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -38,6 +47,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -98,6 +108,12 @@ public final class FrequencyToolbarClientProbe {
                     mc.options.guiScale().set(2);
                     mc.resizeDisplay();
                     setAlwaysVisible(false);
+                    if (Boolean.getBoolean("ae2lt.wirelessToolsProbe")) {
+                        var tianshu = modes.stream().filter(mode -> mode.item() == ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get())
+                                .findFirst().orElseThrow();
+                        scenario = modes.size() + modes.indexOf(tianshu);
+                        phase = 20;
+                    }
                     server(FrequencyToolbarClientProbe::openTerminal);
                 }
                 case 3 -> {
@@ -185,7 +201,7 @@ public final class FrequencyToolbarClientProbe {
                         mc.stop();
                     }
                 }
-                default -> throw new AssertionError("unexpected phase");
+                default -> wirelessTools(mc, phase - 1);
             }
         } catch (Throwable failure) {
             failure.printStackTrace();
@@ -193,6 +209,112 @@ public final class FrequencyToolbarClientProbe {
             done = true;
             mc.stop();
         }
+    }
+
+    private static void wirelessTools(Minecraft mc, int step) {
+        switch (step) {
+            case 20 -> clickLabel(TextConstants.TERMINAL_SETTINGS);
+            case 21 -> {
+                var screen = (AEBaseScreen<?>) mc.screen;
+                var pickBlock = toggle("pickBlock");
+                require(pickBlock.getPositionX() == screen.getGuiLeft() + 10
+                        && pickBlock.getPositionY() == screen.getGuiTop() + 25
+                        && pickBlock.getSizeWidth() == 180 && pickBlock.getSizeHeight() == 14,
+                        "pick block is outside the WT layout");
+                require(!toggle("craftIfMissing").isActive(), "automatic crafting enabled without pick block");
+                for (String id : List.of("magnet", "pickupToME", "craftIfMissing")) {
+                    var element = toggle(id);
+                    require(!element.isActive(), id + " should be disabled");
+                    mc.screen.mouseClicked(element.getPositionX() + 5, element.getPositionY() + 5, 0);
+                    require(!element.isOn(), "disabled toggle flipped: " + id);
+                }
+                clickControl(pickBlock);
+                require(pickBlock.isOn() && toggle("craftIfMissing").isActive(), "pick block did not enable automatic crafting");
+                clickControl(toggle("craftIfMissing"));
+                clickControl(toggle("restock"));
+            }
+            case 22 -> {
+                server(p -> {
+                    var stack = p.getInventory().getItem(0);
+                    require(stack.getOrDefault(AE2wtlibComponents.PICK_BLOCK, false), "pick block packet missing");
+                    require(stack.getOrDefault(AE2wtlibComponents.CRAFT_IF_MISSING, false), "automatic crafting packet missing");
+                    require(stack.getOrDefault(AE2wtlibComponents.RESTOCK, false), "restock packet missing");
+                    p.getInventory().setItem(1, new ItemStack(Items.COBBLESTONE, 3));
+                    p.containerMenu.broadcastChanges();
+                });
+                screenshot("wireless-tools-settings");
+                clickControl(control("back"));
+            }
+            case 23 -> clickLabel(TextConstants.TRASH);
+            case 24 -> {
+                var screen = (AEBaseScreen<?>) mc.screen;
+                var menu = screen.getMenu();
+                var hotbarSlot = menu.getSlots(SlotSemantics.PLAYER_HOTBAR).get(1);
+                var trashSlot = menu.getSlots(AE2wtlibSlotSemantics.TRASH).getFirst();
+                require(hotbarSlot.isActive() && trashSlot.isActive(), "trash or hotbar slot is inactive");
+                require(trashSlot.x == 8 && trashSlot.y == 18, "trash slot is outside the WT layout");
+                clickAt(screen.getGuiLeft() + hotbarSlot.x + 8, screen.getGuiTop() + hotbarSlot.y + 8);
+                clickAt(screen.getGuiLeft() + trashSlot.x + 8, screen.getGuiTop() + trashSlot.y + 8);
+            }
+            case 25 -> {
+                screenshot("wireless-tools-trash");
+                server(p -> {
+                    var menu = (AEBaseMenu) p.containerMenu;
+                    require(menu.getSlots(AE2wtlibSlotSemantics.TRASH).getFirst().getItem().getCount() == 3,
+                            "items were not placed in the trash slot");
+                });
+            }
+            case 26 -> clickControl(control("back"));
+            case 27 -> {
+                assertTerminal(mode().terminalName());
+                server(p -> {
+                    var menu = (AEBaseMenu) p.containerMenu;
+                    require(menu.getSlots(AE2wtlibSlotSemantics.TRASH).getFirst().getItem().isEmpty(), "trash did not clear on return");
+                    p.closeContainer();
+                    var stack = p.getInventory().getItem(0);
+                    var upgrades = ((IUpgradeableItem) stack.getItem()).getUpgrades(stack);
+                    require(upgrades.addItems(new ItemStack(AE2wtlibItems.MAGNET_CARD)).isEmpty(), "cannot install magnet card");
+                    p.inventoryMenu.broadcastChanges();
+                    require(((ItemWT) stack.getItem()).open(p, MenuLocators.forInventorySlot(0), false), "terminal did not reopen");
+                });
+            }
+            case 28 -> clickLabel(TextConstants.TERMINAL_SETTINGS);
+            case 29 -> {
+                for (String id : List.of("pickBlock", "craftIfMissing", "restock")) {
+                    require(toggle(id).isOn(), "setting did not survive reopening: " + id);
+                }
+                for (String id : List.of("magnet", "pickupToME")) {
+                    require(toggle(id).isActive(), id + " should be active with a magnet card");
+                    clickControl(toggle(id));
+                    require(toggle(id).isOn(), id + " did not toggle");
+                }
+            }
+            case 30 -> {
+                server(p -> {
+                    var mode = p.getInventory().getItem(0)
+                            .getOrDefault(AE2wtlibAdditionalComponents.MAGNET_SETTINGS, MagnetMode.OFF);
+                    require(mode.magnet() && mode.pickupToME(), "magnet settings did not reach the server");
+                });
+                require(mc.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0), "Escape did not return to terminal");
+            }
+            case 31 -> {
+                assertTerminal(mode().terminalName());
+                record("PASS: wireless tools regression complete");
+                done = true;
+                mc.stop();
+            }
+            default -> throw new AssertionError("unexpected phase");
+        }
+    }
+
+    private static UIElement control(String id) {
+        return ModularUI.of(Minecraft.getInstance().screen).ui.selectId(id).findFirst().orElseThrow();
+    }
+
+    private static Toggle toggle(String id) { return (Toggle) control(id); }
+
+    private static void clickControl(UIElement element) {
+        clickAt(element.getPositionX() + 5, element.getPositionY() + 5);
     }
 
     private static void openTerminal(ServerPlayer p) {
@@ -233,16 +355,16 @@ public final class FrequencyToolbarClientProbe {
         return toolbarButtons().stream().filter(b -> b instanceof de.mari_023.ae2wtlib.api.gui.IconButton).findFirst()
                 .orElseThrow(() -> new AssertionError("legacy selector missing"));
     }
-    private static TextureToggleButton cardButton() {
-        String label = Component.translatable("ae2lt.gui.button.open_frequency_card").getString();
-        var entries = toolbarButtons().stream().filter(b -> b instanceof TextureToggleButton texture
-                && texture.getTooltipMessage().stream().anyMatch(t -> t.getString().equals(label))).toList();
+    private static ToolbarSlot cardButton() {
+        var entries = toolbarButtons().stream().filter(b -> b instanceof ToolbarSlot).toList();
         require(entries.size() == 1, "missing or duplicate configuration button: " + entries.size());
-        return (TextureToggleButton) entries.getFirst();
+        return (ToolbarSlot) entries.getFirst();
     }
     private static void assertLayout(boolean installed) throws ReflectiveOperationException {
         var card = cardButton();
-        require(card.visible == installed && card.active == installed, "card button visibility did not synchronize");
+        require(card.visible == installed && !card.active, "toolbar hook visibility or input ownership did not synchronize");
+        var control = card.control();
+        require(control != null && control.isVisible() == installed, "LDLib card control visibility did not synchronize");
         require(Minecraft.getInstance().screen.children().stream().filter(b -> b == card).count() == 1,
                 "configuration button not registered exactly once after init/resize");
         if (installed && selector() != null) assertPanelClear(selector(), card);
@@ -300,10 +422,13 @@ public final class FrequencyToolbarClientProbe {
         } catch (ClassNotFoundException oldVersion) { return false; }
     }
     private static void clickLabel(String key) {
-        String label = Component.translatable(key).getString();
+        clickLabel(Component.translatable(key));
+    }
+    private static void clickLabel(Component message) {
+        String label = message.getString();
         var button = Minecraft.getInstance().screen.children().stream()
                 .filter(b -> b instanceof Button widget && widget.visible && widget.active && widget.getMessage().getString().equals(label))
-                .map(b -> (Button) b).findFirst().orElseThrow(() -> new AssertionError("missing button " + key));
+                .map(b -> (Button) b).findFirst().orElseThrow(() -> new AssertionError("missing button " + label));
         click(button);
     }
     private static void click(Button button) { clickAt(button.getX() + button.getWidth() / 2., button.getY() + button.getHeight() / 2.); }
@@ -330,8 +455,11 @@ public final class FrequencyToolbarClientProbe {
     }
     private static void capture(String suffix) {
         if (!universal()) return;
+        screenshot("frequency-toolbar-" + scenario + "-" + suffix);
+    }
+    private static void screenshot(String name) {
         var mc = Minecraft.getInstance();
-        Screenshot.grab(mc.gameDirectory, "frequency-toolbar-" + scenario + "-" + suffix + ".png", mc.getMainRenderTarget(), ignored -> {});
+        Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), ignored -> {});
     }
     private static void require(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
     private static void record(String message) {

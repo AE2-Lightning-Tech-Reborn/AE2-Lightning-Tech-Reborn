@@ -7,7 +7,7 @@ import net.minecraft.client.gui.screens.inventory.AnvilScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-/** Embeds the native anvil cost renderer, including modifications to AnvilScreen. */
+/** Native renderLabels bridge for the terminal's LDLib cost node, preserving third-party screen mixins. */
 public final class TianshuAnvilCostView extends AnvilScreen {
     private final TianshuCraftingTermMenu terminalMenu;
 
@@ -30,12 +30,14 @@ public final class TianshuAnvilCostView extends AnvilScreen {
                 font.width(Component.translatable("container.repair.expensive")));
         float scale = Math.min(1.0f, (availableWidth - 4.0f) / Math.max(1, labelWidth));
         imageWidth = (int) Math.floor(availableWidth / scale) + 8;
+        graphics.flush();
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0);
         graphics.pose().scale(scale, scale, 1);
         graphics.pose().translate(0, -69, 0);
         try {
             super.renderLabels(graphics, mouseX, mouseY);
+            graphics.flush();
         } finally {
             graphics.pose().popPose();
         }

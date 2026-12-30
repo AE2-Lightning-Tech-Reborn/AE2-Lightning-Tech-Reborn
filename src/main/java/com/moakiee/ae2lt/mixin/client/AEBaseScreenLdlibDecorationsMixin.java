@@ -1,11 +1,9 @@
 package com.moakiee.ae2lt.mixin.client;
 
 import appeng.client.gui.AEBaseScreen;
-import appeng.client.gui.style.Blitter;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.lowdraglib2.gui.LDLibFonts;
-import com.moakiee.ae2lt.client.ldlib.LdlibControlSprite;
 import com.moakiee.ae2lt.client.ldlib.LdlibToolbarHost;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,15 +20,6 @@ public abstract class AEBaseScreenLdlibDecorationsMixin {
                                     int color, boolean shadow, Operation<Integer> original) {
         return ae2lt$usesLdlib() ? LDLibFonts.drawText(graphics, font, text, x, y, color, shadow)
                 : original.call(graphics, font, text, x, y, color, shadow);
-    }
-
-    @WrapOperation(method = {"drawBG", "drawOptionalSlotBackground", "renderAppEngSlot"},
-            at = @At(value = "INVOKE",
-                    target = "Lappeng/client/gui/style/Blitter;blit(Lnet/minecraft/client/gui/GuiGraphics;)V"))
-    private void ae2lt$drawStyleSprite(Blitter image, GuiGraphics graphics, Operation<Void> original) {
-        if (!ae2lt$usesLdlib() || !LdlibControlSprite.draw(image, graphics)) {
-            original.call(image, graphics);
-        }
     }
 
     @Unique

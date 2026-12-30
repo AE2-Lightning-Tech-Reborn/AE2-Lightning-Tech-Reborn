@@ -1,7 +1,21 @@
 package com.moakiee.ae2lt.client.gui;
 
-import com.moakiee.ae2lt.client.ldlib.LdlibAe2TextField;
-import com.moakiee.ae2lt.client.ldlib.LdlibRowScroller;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import java.util.function.Supplier;
+import java.util.function.IntSupplier;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.UISoundUtils;
+import appeng.client.gui.widgets.Scrollbar;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.moakiee.ae2lt.client.ldlib.LdlibForm;
 import com.moakiee.ae2lt.client.ldlib.LdlibScreens;
 import com.moakiee.ae2lt.client.ldlib.LdlibStyleSprite;
 
@@ -9,16 +23,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import appeng.client.Point;
 import appeng.client.gui.Icon;
-import appeng.client.gui.style.BackgroundGenerator;
-import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
-import appeng.client.gui.widgets.AE2Button;
-import appeng.client.gui.widgets.TabButton;
-import appeng.client.gui.widgets.ToggleButton;
 import appeng.core.network.serverbound.SwitchGuisPacket;
 
 import com.moakiee.ae2lt.AE2LightningTech;
@@ -40,9 +48,6 @@ import com.moakiee.ae2lt.network.SelectFrequencyPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
@@ -55,8 +60,8 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * Compact frequency subpages sharing AE2 navigation with device and power management.
- * Polls {@link ClientFrequencyCache#revision()} each frame and rebuilds
- * widgets when the server-pushed state changes.
+ * Server-pushed state updates retained page elements and virtual-list data.
+ * Only a changed form identity or permission changes its input structure.
  */
 public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
@@ -89,8 +94,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final int SCROLLBAR_Y = LIST_ROW_FIRST_Y;
     private static final int SCROLLBAR_WIDTH = 7;
 
-    private static final int COL_GREEN = 0x1C6B34;
-    private static final int COL_RED = 0x8F2B23;
+    private static final int COL_GREEN = 0xFF1C6B34;
+    private static final int COL_RED = 0xFF8F2B23;
 
     /**
      * AETextField's native {@code guis/text_field.png} frame is a fixed 12
@@ -104,7 +109,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final int FOOTER_BUTTON_WIDTH = (GUI_WIDTH - 24) / 3;
 
     private final ScreenStyle ae2Style = StyleManager.loadStyleDoc("/screens/common/common.json");
-    private ToggleButton channelAutoButton, energyAutoButton;
+    private Button channelAutoButton, energyAutoButton;
 
     private FrequencyPage currentTab = FrequencyPage.TAB_HOME;
     /**
@@ -114,22 +119,31 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private int memberScroll = 0;
     private int connectionScroll = 0;
 
-    /**
-     * Currently active list-tab scrollbar widget. {@code null} on Home /
-     * Create / Settings tabs (no scrollable content).
-     */
-    private ScrollbarWidget currentScrollbar;
+    private final List<Runnable> commonUpdates = new ArrayList<>();
+    private List<Runnable> visualUpdates = commonUpdates;
+    private List<Runnable> dataUpdates = List.of();
+    private final java.util.Map<FrequencyPage, PageView> pages = new java.util.EnumMap<>(FrequencyPage.class);
+    private PageView visiblePage;
+    private FrequencyPage visibleTab;
+    private FrequencyAccessLevel formAccess;
+    private boolean formHasFrequency;
 
-    /**
-     * Row buttons currently rendered for the active list tab.
-     */
-    private final java.util.List<AbstractWidget> currentRowButtons = new java.util.ArrayList<>();
+    private static final class PageView {
+        final UIElement root = new UIElement().setAllowHitTest(false).setOverflowVisible(true);
+        final List<Runnable> visuals = new ArrayList<>();
+        final List<Runnable> data = new ArrayList<>();
+        Runnable scrollSync = () -> {};
+        FieldFocus focus;
+    }
 
-    private LdlibAe2TextField nameField;
-    private LdlibAe2TextField selectionSearchField;
+    private record FieldFocus(String id, int cursor, int start, int end) {}
+    private final java.util.Map<FrequencyPage, UIElement> navigationButtons = new java.util.EnumMap<>(FrequencyPage.class);
+
+    private FrequencyTextField nameField;
+    private FrequencyTextField selectionSearchField;
     private FrequencyPage formPage;
     private int formFrequency;
-    private LdlibAe2TextField passwordField;
+    private FrequencyTextField passwordField;
     private FrequencySecurityLevel editSecurity = FrequencySecurityLevel.PRIVATE;
     private int editColor = 0x1E90FF;
 
@@ -138,6 +152,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     // popup state for Members tab
     private UUID popupMemberUUID;
+    private int popupFrequency;
     private String popupMemberName = "";
     private FrequencyAccessLevel popupMemberAccess = FrequencyAccessLevel.USER;
     private boolean popupIsStranger = false;
@@ -145,7 +160,6 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private Component inlineError = null;
     private long inlineErrorExpiresAt = 0L;
     private static final long INLINE_ERROR_DURATION_MS = 4000L;
-    private final List<FittedTextTooltip> fittedTextTooltips = new ArrayList<>();
 
     public void showInlineError(Component message) {
         this.inlineError = message;
@@ -172,41 +186,114 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     @Override
     protected void init() {
+        FieldFocus focus = captureFocus();
+        releaseInputs();
         super.init();
+        pages.clear();
+        visiblePage = null;
+        visibleTab = null;
+        commonUpdates.clear();
+        visualUpdates = commonUpdates;
+        navigationButtons.clear();
+        channelAutoButton = energyAutoButton = null;
+        uiRoot = new UIElement().setAllowHitTest(false).setOverflowVisible(true);
+        uiRoot.layout(layout -> layout.width(GUI_WIDTH).height(GUI_HEIGHT));
+        inputRoot = uiRoot;
+        buildBackground();
+        text(() -> Component.translatable(currentTab.getTranslationKey()), 8, 6, GUI_WIDTH - 16);
+        buildTopTabs();
+        modalRoot = new UIElement().setAllowHitTest(false).setOverflowVisible(true);
+        modalRoot.style(style -> style.zIndex(100));
+        uiRoot.addChild(LdlibScreens.at(modalRoot, 0, 0, GUI_WIDTH, GUI_HEIGHT));
+        modalState = null;
+        buildErrorNotice();
         lastCacheRevision = ClientFrequencyCache.revision();
         lastFreqId = freqMenu().getCurrentFrequencyId();
-        initTabWidgets();
+        refreshPage();
+        inputUi = LdlibScreens.embed(this, uiRoot, this::addRenderableWidget);
+        visiblePage.scrollSync.run();
+        if (passwordPromptFreqId > 0) focusField(passwordPromptField);
+        else restoreFocus(focus);
     }
 
     @Override
     public void containerTick() {
         super.containerTick();
-        int rev = ClientFrequencyCache.revision();
-        int fid = freqMenu().getCurrentFrequencyId();
-        if (currentScrollbar != null) currentScrollbar.tick();
         if (channelAutoButton != null) updateAutoButtons();
-        for (var child : children()) {
-            if (child instanceof FrequencyNavigation.PageButton button && button.page().isManagement())
-                button.active = managementAvailable();
-        }
-        if (rev != lastCacheRevision || fid != lastFreqId) {
-            lastCacheRevision = rev;
-            lastFreqId = fid;
-            initTabWidgets();
+        navigationButtons.forEach((page, button) -> {
+            button.setActive(page == FrequencyPage.TAB_SETTING ? currentFrequency() != null
+                    : !page.isManagement() || managementAvailable());
+        });
+        int revision = ClientFrequencyCache.revision(), frequency = freqMenu().getCurrentFrequencyId();
+        if (revision != lastCacheRevision || frequency != lastFreqId) {
+            lastCacheRevision = revision;
+            lastFreqId = frequency;
+            refreshPage();
         }
     }
 
-    private final List<LdlibAe2TextField> ownedTextFields = new ArrayList<>();
+    private UIElement uiRoot, inputRoot, modalRoot;
+    private UIElement homeBackground, pageBackground;
+    private ModularUI inputUi;
 
-    private void releaseTextFields() {
-        ownedTextFields.forEach(LdlibAe2TextField::dispose);
-        ownedTextFields.clear();
+    private void releaseInputs() {
+        if (inputUi != null) {
+            inputUi.onRemoved();
+            inputUi = null;
+        }
     }
 
-    private LdlibAe2TextField makeAe2Field(int x, int y, int width, int height) {
-        var field = LdlibAe2TextField.create(width, height, ae2Style);
-        field.setPosition(x, y);
-        ownedTextFields.add(field);
+    private FieldFocus captureFocus() {
+        if (inputUi != null && inputUi.getFocusedElement() instanceof FrequencyTextField field) {
+            return new FieldFocus(field.getId(), field.getCursorPos(), field.getSelectionStart(), field.getSelectionEnd());
+        }
+        return null;
+    }
+
+    private void focusField(FrequencyTextField field) {
+        if (inputUi == null || field == null) return;
+        setFocused(inputUi.getWidget());
+        field.focus();
+    }
+
+    private void restoreFocus(FieldFocus focus) {
+        if (focus == null || inputUi == null) return;
+        UIElement root = passwordPromptFreqId > 0 ? modalRoot : visiblePage.root;
+        root.selfAndAllChildren().filter(element -> element instanceof FrequencyTextField && focus.id().equals(element.getId()))
+                .findFirst().ifPresent(element -> {
+                    var field = (FrequencyTextField) element;
+                    focusField(field);
+                    int length = field.getRawText().length();
+                    field.setCursor(Math.min(length, focus.cursor()));
+                    field.setSelection(Math.min(length, focus.start()), Math.min(length, focus.end()));
+                });
+    }
+
+    private Button addButton(int x, int y, int width, int height, Component label,
+            java.util.function.Consumer<Button> action) {
+        return addButton(x, y, width, height, () -> label, action);
+    }
+
+    private Button addButton(int x, int y, int width, int height,
+            java.util.function.Supplier<Component> label, java.util.function.Consumer<Button> action) {
+        var button = new Button();
+        LdlibForm.styleButton(button, label, () -> action.accept(button));
+        inputRoot.addChild(LdlibScreens.at(button, x - leftPos, y - topPos, width, height));
+        return button;
+    }
+
+    @Override
+    public void removed() {
+        releaseInputs();
+        super.removed();
+    }
+
+    private FrequencyTextField makeField(String id, int x, int y, int width, int maxLength, boolean writable) {
+        var field = new FrequencyTextField(maxLength, writable);
+        field.setId(id);
+        LdlibForm.styleField(field, INPUT_HEIGHT, () -> writable);
+        field.textFieldStyle(style -> style.textColor(ae2Style.getColor(PaletteColor.TEXTFIELD_TEXT).toARGB()));
+        inputRoot.addChild(LdlibScreens.at(field, x - leftPos, y - topPos, width, INPUT_HEIGHT));
         return field;
     }
 
@@ -217,100 +304,165 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private int passwordPromptFreqId = 0;
     private String passwordPromptFreqName = "";
     private boolean passwordPromptLocksScreen = false;
-    private LdlibAe2TextField passwordPromptField;
+    private FrequencyTextField passwordPromptField;
+    private int passwordDraftFrequency;
+    private String passwordDraft = "";
+    private final List<Runnable> modalUpdates = new ArrayList<>();
+    private ModalState modalState;
+
+    private record ModalState(UUID member, int password, boolean delete) {
+        boolean open() { return member != null || password > 0 || delete; }
+    }
 
     private String selectionSearchQuery = "";
 
-    private final class PristinePasswordField extends LdlibAe2TextField {
-        PristinePasswordField(int x, int y, int width, int height) {
-            super(width, height, true);
-            ownedTextFields.add(this);
-            setPosition(x, y);
-            useFramedEditor(ae2Style.getColor(PaletteColor.TEXTFIELD_TEXT).toARGB(),
-                    ae2Style.getColor(PaletteColor.TEXTFIELD_PLACEHOLDER).toARGB());
-            setSelectionColor(ae2Style.getColor(PaletteColor.TEXTFIELD_SELECTION).toARGB());
+    /** Only the frequency protocol's limits, read-only selection and pristine password differ from LDLib. */
+    private final class FrequencyTextField extends TextField {
+        private final int maxLength;
+        private final boolean writable;
+        private boolean clearOnRightClick;
+
+        private FrequencyTextField(int maxLength, boolean writable) {
+            this.maxLength = maxLength;
+            this.writable = writable;
         }
 
         @Override
-        public boolean keyPressed(int key, int scan, int mods) {
-            if (settingsPasswordPristine) {
-                settingsPasswordPristine = false;
-                setValue("");
-            }
-            return super.keyPressed(key, scan, mods);
+        public boolean isEditable() {
+            return writable && super.isEditable();
         }
 
         @Override
-        public boolean charTyped(char c, int mods) {
-            if (settingsPasswordPristine) {
+        protected void onValidateCommand(UIEvent event) {
+            if (!writable && ("select-all".equals(event.command) || "copy".equals(event.command))) {
+                event.stopPropagation();
+            } else super.onValidateCommand(event);
+        }
+
+        @Override
+        protected void onExecuteCommand(UIEvent event) {
+            // LDLib gates select-all on isEditable; a read-only name must still be selectable.
+            if (!writable && "select-all".equals(event.command)) {
+                setCursor(getRawText().length());
+                setSelection(0, getRawText().length());
+                event.stopPropagation();
+            } else super.onExecuteCommand(event);
+        }
+
+        @Override
+        protected void onMouseDown(UIEvent event) {
+            if (clearOnRightClick && event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && isEditable()) {
+                setText("");
+                event.stopPropagation();
+            } else super.onMouseDown(event);
+        }
+
+        private void beginPasswordEdit() {
+            if (this == passwordField && settingsPasswordPristine) {
                 settingsPasswordPristine = false;
-                setValue("");
+                setText("");
             }
-            return super.charTyped(c, mods);
+        }
+
+        @Override
+        protected void onKeyDown(UIEvent event) {
+            if (isEditable() && (event.keyCode == GLFW.GLFW_KEY_BACKSPACE || event.keyCode == GLFW.GLFW_KEY_DELETE)) {
+                beginPasswordEdit();
+            }
+            super.onKeyDown(event);
+        }
+
+        @Override
+        public void insertText(String text) {
+            if (!isEditable()) return;
+            beginPasswordEdit();
+            String filtered = net.minecraft.util.StringUtil.filterText(text);
+            int available = Math.max(0, maxLength - getRawText().length()
+                    + Math.abs(getSelectionEnd() - getSelectionStart()));
+            int end = Math.min(available, filtered.length());
+            if (end > 0 && end < filtered.length() && Character.isHighSurrogate(filtered.charAt(end - 1))) end--;
+            super.insertText(filtered.substring(0, end));
         }
     }
 
-    private void initTabWidgets() {
-        boolean restoreSearchFocus = currentTab == FrequencyPage.TAB_SELECTION
-                && selectionSearchField != null && selectionSearchField.isFocused();
-        int searchCursor = restoreSearchFocus ? selectionSearchField.getCursorPosition() : 0;
-        releaseTextFields();
-        clearWidgets();
-        currentRowButtons.clear();
-        currentScrollbar = null;
-        channelAutoButton = energyAutoButton = null;
-        closePopup();
-
-        if (passwordPromptFreqId > 0) {
-            var freq = ClientFrequencyCache.getFrequency(passwordPromptFreqId);
-            if (freq == null || !needsPasswordUnlock(freq)) {
-                passwordPromptFreqId = 0;
-                passwordPromptLocksScreen = false;
+    private void refreshPage() {
+        FieldFocus focus = captureFocus();
+        boolean wasModal = modalState != null && modalState.open();
+        if (popupMemberUUID != null && popupFrequency != freqMenu().getCurrentFrequencyId()) closePopup();
+        if (popupMemberUUID != null && !popupIsStranger) {
+            var target = ClientFrequencyCache.getMembers(freqMenu().getCurrentFrequencyId()).stream()
+                    .filter(member -> member.uuid().equals(popupMemberUUID)).findFirst();
+            if (target.isEmpty()) closePopup();
+            else {
+                popupMemberName = target.get().name();
+                popupMemberAccess = target.get().access();
             }
         }
-        if (passwordPromptFreqId == 0) {
-            checkAutoPasswordPrompt();
-        }
-
-        imageWidth = GUI_WIDTH;
-        imageHeight = GUI_HEIGHT;
-        leftPos = (width - imageWidth) / 2;
-        topPos = (height - imageHeight) / 2;
-        int x0 = leftPos, y0 = topPos;
-        buildTopTabs(x0, y0);
-
         if (passwordPromptFreqId > 0) {
-            buildPasswordPromptWidgets(x0, y0);
-            return;
+            var frequency = ClientFrequencyCache.getFrequency(passwordPromptFreqId);
+            if (frequency == null || !needsPasswordUnlock(frequency)) {
+                passwordPromptFreqId = 0;
+                passwordPromptLocksScreen = false;
+            } else passwordPromptFreqName = frequency.name();
         }
-
-        if (deleteConfirmOpen) {
-            buildDeleteConfirmWidgets(x0, y0);
-            return;
+        if (passwordPromptFreqId == 0) checkAutoPasswordPrompt();
+        if (formPage == null) {
+            for (var tab : List.of(FrequencyPage.TAB_CREATE, FrequencyPage.TAB_SETTING)) {
+                var old = pages.remove(tab);
+                if (old != null) old.root.removeSelf();
+            }
         }
-
-        switch (currentTab) {
-            case TAB_HOME -> initHomeTab(x0, y0);
-            case TAB_SELECTION -> initSelectionTab(x0, y0);
-            case TAB_MEMBER -> initMembersTab(x0, y0);
-            case TAB_CREATE -> initFrequencyForm(x0, y0, true);
-            case TAB_SETTING -> initFrequencyForm(x0, y0, false);
-            case TAB_CONNECTION -> initLocalConnections(x0, y0);
-            case TAB_DEVICES, TAB_ENERGY -> throw new IllegalStateException("Management pages use their native menu");
+        if (currentTab == FrequencyPage.TAB_SETTING && pages.containsKey(currentTab)
+                && (formFrequency != freqMenu().getCurrentFrequencyId() || formAccess != selfAccess()
+                        || formHasFrequency != (currentFrequency() != null))) {
+            pages.remove(currentTab).root.removeSelf();
         }
-        if (restoreSearchFocus && selectionSearchField != null) {
-            setFocused(selectionSearchField); selectionSearchField.setFocused(true);
-            selectionSearchField.moveCursorTo(searchCursor);
+        var page = pages.get(currentTab);
+        if (page == null) {
+            page = new PageView();
+            uiRoot.addChild(LdlibScreens.at(page.root, 0, 0, GUI_WIDTH, GUI_HEIGHT));
+            inputRoot = page.root;
+            visualUpdates = page.visuals;
+            dataUpdates = page.data;
+            pages.put(currentTab, page);
+            switch (currentTab) {
+                case TAB_HOME -> initHomeTab(leftPos, topPos);
+                case TAB_SELECTION -> initSelectionTab(leftPos, topPos);
+                case TAB_MEMBER -> initMembersTab(leftPos, topPos);
+                case TAB_CREATE, TAB_SETTING -> initFrequencyForm(leftPos, topPos, currentTab == FrequencyPage.TAB_CREATE);
+                case TAB_CONNECTION -> initLocalConnections(leftPos, topPos);
+                case TAB_DEVICES, TAB_ENERGY -> {}
+            }
+            inputRoot = uiRoot;
+            visualUpdates = commonUpdates;
+            dataUpdates = List.of();
         }
+        boolean changed = visiblePage != page;
+        if (changed && visiblePage != null && focus != null) visiblePage.focus = focus;
+        if (changed && visibleTab == currentTab && !wasModal) page.focus = focus;
+        if (changed && inputUi != null) inputUi.clearFocus();
+        visiblePage = page;
+        visibleTab = currentTab;
+        if (changed && currentTab == FrequencyPage.TAB_SELECTION) selectionSearchField.setText(selectionSearchQuery, false);
+        page.data.forEach(Runnable::run);
+        refreshModal();
+        pages.forEach((tab, view) -> view.root.setVisible(tab == currentTab && !hasModal()));
+        navigationButtons.forEach((tab, button) -> {
+            if (tab == currentTab.navigationPage()) button.addClass("frequency-navigation-selected");
+            else button.removeClass("frequency-navigation-selected");
+        });
+        updateBackground();
+        page.scrollSync.run();
+        if (!hasModal()) restoreFocus(changed || wasModal ? page.focus : focus);
     }
 
     private void buildDeleteConfirmWidgets(int x0, int y0) {
-        addRenderableWidget(new AE2Button(
+        addButton(
                 x0 + GUI_WIDTH / 2 - 84, y0 + 108, 80, 18,
                 Component.translatable("ae2lt.gui.button.cancel"),
-                btn -> { deleteConfirmOpen = false; scheduleRebuild(); }));
+                btn -> { deleteConfirmOpen = false; scheduleRefresh(); });
 
-        addRenderableWidget(new AE2Button(
+        addButton(
                 x0 + GUI_WIDTH / 2 + 4, y0 + 108, 80, 18,
                 Component.translatable("ae2lt.gui.button.confirm"),
                 btn -> {
@@ -320,7 +472,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                     }
                     deleteConfirmOpen = false;
                     switchTab(FrequencyPage.TAB_SELECTION);
-                }));
+                });
     }
 
     private boolean needsPasswordUnlock(ClientFrequencyCache.CachedFrequency freq) {
@@ -347,22 +499,25 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private void buildPasswordPromptWidgets(int x0, int y0) {
-        passwordPromptField = makeAe2Field(x0 + 24, y0 + 80, GUI_WIDTH - 48, INPUT_HEIGHT);
-        passwordPromptField.setMaxLength(WirelessFrequency.MAX_PASSWORD_LENGTH);
-        passwordPromptField.setPlaceholder(Component.translatable("ae2lt.gui.frequency.password"));
-        addRenderableWidget(passwordPromptField);
-        setFocused(passwordPromptField);
-        passwordPromptField.setFocused(true);
+        passwordPromptField = makeField("password-prompt", x0 + 24, y0 + 80, GUI_WIDTH - 48,
+                WirelessFrequency.MAX_PASSWORD_LENGTH, true);
+        passwordPromptField.textFieldStyle(style -> style.placeholder(Component.translatable("ae2lt.gui.frequency.password")));
+        if (passwordDraftFrequency != passwordPromptFreqId) {
+            passwordDraftFrequency = passwordPromptFreqId;
+            passwordDraft = "";
+        }
+        passwordPromptField.setText(passwordDraft, false);
+        passwordPromptField.setTextResponder(value -> passwordDraft = value);
 
-        addRenderableWidget(new AE2Button(
+        addButton(
                 x0 + GUI_WIDTH / 2 - 84, y0 + 108, 80, 18,
                 Component.translatable("ae2lt.gui.button.cancel"),
-                btn -> cancelPasswordPrompt()));
+                btn -> cancelPasswordPrompt());
 
-        addRenderableWidget(new AE2Button(
+        addButton(
                 x0 + GUI_WIDTH / 2 + 4, y0 + 108, 80, 18,
                 Component.translatable("ae2lt.gui.button.submit"),
-                btn -> submitPasswordPrompt()));
+                btn -> submitPasswordPrompt());
     }
 
     private void submitPasswordPrompt() {
@@ -377,29 +532,87 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         boolean closeAll = passwordPromptLocksScreen;
         passwordPromptFreqId = 0;
         passwordPromptLocksScreen = false;
+        passwordDraft = "";
+        passwordDraftFrequency = 0;
         if (closeAll) {
             Minecraft.getInstance().execute(this::onClose);
         } else {
-            scheduleRebuild();
+            scheduleRefresh();
         }
     }
 
-    private void buildTopTabs(int x0, int y0) {
+    private void buildTopTabs() {
         boolean showManagement = freqMenu().supportsManagement();
-        for (var button : FrequencyNavigation.create(x0, y0, currentTab, showManagement,
-                managementAvailable(), tab -> { closePopup(); switchTab(tab); })) {
-            if (button.page() == FrequencyPage.TAB_SETTING)
-                button.active = ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId()) != null;
-            addRenderableWidget(button);
+        var selected = currentTab.isManagement() && !showManagement ? FrequencyPage.TAB_HOME : currentTab;
+        int left = 8;
+        for (var page : FrequencyPage.NAVIGATION) {
+            if (page.isManagement() && !showManagement) continue;
+            var button = navigationTab(() -> { closePopup(); switchTab(page); }, Component.translatable(page.navigationTranslationKey()))
+                    .setId(page.widgetId());
+            String name = switch (page) {
+                case TAB_HOME -> "menu";
+                case TAB_SELECTION -> "frequency_select";
+                case TAB_MEMBER -> "frequency_member";
+                default -> null;
+            };
+            var customIcon = name == null ? null
+                    : com.moakiee.ae2lt.client.ldlib.LdlibToolbarButton.glyph(name);
+            var itemIcon = page == FrequencyPage.TAB_DEVICES
+                    ? new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(new net.minecraft.world.item.ItemStack(appeng.core.definitions.AEBlocks.DRIVE.block()))
+                    : page == FrequencyPage.TAB_ENERGY
+                    ? new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(new net.minecraft.world.item.ItemStack(appeng.core.definitions.AEBlocks.ENERGY_CELL.block())) : null;
+            var tabNormal = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND);
+            var tabFocus = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND_FOCUS);
+            var cogIcon = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.COG);
+            if (page == selected.navigationPage()) button.addClass("frequency-navigation-selected");
+            button.style(style -> style.background((g, mx, my, x, y, w, h, ticks) -> {
+                var background = button.hasClass("frequency-navigation-selected") || button.isActive() && (button.isHover() || button.isFocused())
+                        ? tabFocus : tabNormal;
+                background.draw(g, mx, my, (int) x, (int) y, 20, 20, ticks);
+                if (customIcon != null) customIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+                else if (page == FrequencyPage.TAB_SETTING) cogIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+                else if (itemIcon != null) itemIcon.draw(g, mx, my, (int) x + 2, (int) y + 2, 16, 16, ticks);
+            }));
+            button.setActive(page == FrequencyPage.TAB_SETTING
+                    ? ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId()) != null
+                    : !page.isManagement() || managementAvailable());
+            navigationButtons.put(page, button);
+            inputRoot.addChild(LdlibScreens.at(button, left, FrequencyNavigation.TAB_TOP, 20, 20));
+            left += 24;
         }
         if (freqMenu().hasParentMenu()) {
-            var back = new TabButton(Icon.BACK, Component.translatable(freqMenu().isCardMode()
-                    ? "ae2lt.gui.button.return_to_terminal" : "ae2lt.gui.button.back"),
-                    button -> PacketDistributor.sendToServer(SwitchGuisPacket.returnToParentMenu()));
-            back.setStyle(TabButton.Style.BOX);
-            back.setPosition(x0 - 18, y0 + FrequencyNavigation.TAB_TOP);
-            addRenderableWidget(back);
+            var back = navigationTab(() -> PacketDistributor.sendToServer(SwitchGuisPacket.returnToParentMenu()),
+                    Component.translatable(freqMenu().isCardMode() ? "ae2lt.gui.button.return_to_terminal" : "ae2lt.gui.button.back"))
+                    .setId("return_to_parent");
+            var tabNormal = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND);
+            var tabFocus = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.TAB_BUTTON_BACKGROUND_FOCUS);
+            var backIcon = com.moakiee.ae2lt.client.ldlib.LdlibAe2Icons.texture(Icon.BACK);
+            back.style(style -> style.background((g, mx, my, x, y, w, h, ticks) -> {
+                (back.isHover() || back.isFocused() ? tabFocus : tabNormal)
+                        .draw(g, mx, my, (int) x, (int) y, 20, 20, ticks);
+                backIcon.draw(g, mx, my, (int) x + 2, (int) y + 1, 16, 16, ticks);
+            }));
+            inputRoot.addChild(LdlibScreens.at(back, -18, FrequencyNavigation.TAB_TOP, 20, 20));
         }
+    }
+
+    private UIElement navigationTab(Runnable action, Component tooltip) {
+        var button = new UIElement();
+        button.setFocusable(true);
+        java.util.function.Consumer<UIEvent> activate = event -> {
+            event.stopPropagation();
+            UISoundUtils.playButtonClickSound();
+            action.run();
+        };
+        button.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button == GLFW.GLFW_MOUSE_BUTTON_LEFT || event.button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) activate.accept(event);
+        });
+        button.addEventListener(UIEvents.KEY_DOWN, event -> {
+            if (button.isActive() && (event.keyCode == GLFW.GLFW_KEY_ENTER || event.keyCode == GLFW.GLFW_KEY_KP_ENTER
+                    || event.keyCode == GLFW.GLFW_KEY_SPACE)) activate.accept(event);
+        });
+        LdlibScreens.tooltip(button, () -> List.of(tooltip));
+        return button;
     }
 
     private boolean managementAvailable() {
@@ -416,7 +629,10 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         }
         boolean withinFrequency = (currentTab.navigationPage() == FrequencyPage.TAB_SELECTION || currentTab == FrequencyPage.TAB_SETTING)
                 && (tab.navigationPage() == FrequencyPage.TAB_SELECTION || tab == FrequencyPage.TAB_SETTING);
-        if (tab != currentTab) formPage = null;
+        if (tab != currentTab) {
+            formPage = null;
+            if (visiblePage != null) visiblePage.focus = captureFocus();
+        }
         currentTab = tab;
         if (!withinFrequency) {
             selectionScroll = 0;
@@ -425,16 +641,18 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         memberScroll = 0;
         connectionScroll = 0;
         deleteConfirmOpen = false;
-        scheduleRebuild();
+        scheduleRefresh();
     }
 
-    private void scheduleRebuild() {
-        Minecraft.getInstance().execute(this::initTabWidgets);
+    private void scheduleRefresh() {
+        // Vanilla assigns child focus after mouseClicked returns; do not replace that child inside its event.
+        Minecraft.getInstance().tell(this::refreshPage);
     }
 
     // Tab: Home
 
     private void initHomeTab(int x0, int y0) {
+        buildHomeContent();
         boolean card = freqMenu().isCardMode();
         if (card) {
             channelAutoButton = addAutoButton(x0 + 91, y0 + 148, false);
@@ -442,149 +660,94 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             updateAutoButtons();
         }
         if (freqMenu().usesLocalConnectionList()) {
-            var links = addRenderableWidget(new AE2Button(x0 + (GUI_WIDTH - 104) / 2, y0 + FOOTER_Y, 104, 16,
-                    Component.translatable("ae2lt.management.connections"), btn -> switchTab(FrequencyPage.TAB_CONNECTION)));
-            links.active = freqMenu().getCurrentFrequencyId() > 0;
+            var links = addButton(x0 + (GUI_WIDTH - 104) / 2, y0 + FOOTER_Y, 104, 16,
+                    Component.translatable("ae2lt.management.connections"), btn -> switchTab(FrequencyPage.TAB_CONNECTION));
+            bindVisual(() -> links.setActive(freqMenu().getCurrentFrequencyId() > 0));
         }
     }
 
-    private ToggleButton addAutoButton(int x, int y, boolean energy) {
-        var button = new Ae2SwitchButton(state -> {
+    private Button addAutoButton(int x, int y, boolean energy) {
+        var button = new Button().noText();
+        var atlas = new LdlibStyleSprite(ResourceLocation.parse("ae2:textures/guis/checkbox.png"), 64, 64);
+        java.util.function.BooleanSupplier checked = () -> energy
+                ? OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable() && freqMenu().isAutoConnectEnergy()
+                : freqMenu().isAutoConnect();
+        var normal = LdlibScreens.either(checked, atlas.slice(0, 40, 22, 12), atlas.slice(0, 28, 22, 12));
+        var hover = LdlibScreens.either(checked, atlas.slice(22, 40, 22, 12), atlas.slice(22, 28, 22, 12));
+        var face = LdlibScreens.either(() -> button.isActive() && (button.isHover() || button.isFocused()), hover, normal);
+        button.buttonStyle(style -> style.baseTexture(face).hoverTexture(face).pressedTexture(face));
+        var disabled = block(button, 0, 0, 22, 12, 0x66000000);
+        bindVisual(() -> disabled.setVisible(!button.isActive()));
+        button.setOnClick(event -> {
             if (energy) freqMenu().clientToggleAutoConnectEnergy();
             else freqMenu().clientToggleAutoConnect();
         });
-        button.setPosition(x, y);
-        return addRenderableWidget(button);
-    }
-
-    private static final class Ae2SwitchButton extends ToggleButton {
-        private static final Blitter SWITCH_BLITTER = Blitter.texture("guis/checkbox.png", 64, 64);
-        private boolean selected;
-
-        Ae2SwitchButton(Listener listener) {
-            super(Icon.AUTO_EXPORT_ON, Icon.AUTO_EXPORT_OFF, listener);
-            this.width = 22;
-            this.height = 12;
-        }
-
-        @Override
-        public void setState(boolean isOn) {
-            this.selected = isOn;
-            super.setState(isOn);
-        }
-
-        @Override
-        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            if (!this.visible) return;
-            int srcX = this.active && isHoveredOrFocused() ? 22 : 0;
-            int srcY = this.selected ? 40 : 28;
-            SWITCH_BLITTER.copy().src(srcX, srcY, 22, 12).dest(getX(), getY()).blit(g);
-            if (!this.active) LdlibScreens.fillRect(g, getX(), getY(), getX() + this.width, getY() + this.height, 0x66000000);
-        }
-
-        @Override
-        public Rect2i getTooltipArea() {
-            return new Rect2i(getX(), getY(), this.width, this.height);
-        }
+        LdlibScreens.tooltip(button, () -> {
+            boolean available = !energy || OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable();
+            boolean enabled = available && (energy ? freqMenu().isAutoConnectEnergy() : freqMenu().isAutoConnect());
+            var label = Component.translatable(!available ? "ae2lt.gui.button.auto_connect_energy_unavailable"
+                    : "ae2lt.gui.button.auto_connect_" + (energy ? "energy_" : "") + (enabled ? "on" : "off"));
+            return List.of(label.append("\n").append(Component.translatable(!available
+                    ? "ae2lt.frequency_card.auto_energy_requires_appflux"
+                    : energy ? "ae2lt.gui.home.auto_energy_hint" : "ae2lt.gui.home.auto_channel_hint")));
+        });
+        inputRoot.addChild(LdlibScreens.at(button, x - leftPos, y - topPos, 22, 12));
+        return button;
     }
 
     private void updateAutoButtons() {
-        updateAutoButton(channelAutoButton, false, freqMenu().isAutoConnect());
-        updateAutoButton(energyAutoButton, true, freqMenu().isAutoConnectEnergy());
-    }
-
-    private void updateAutoButton(ToggleButton button, boolean energy, boolean enabled) {
-        boolean available = !energy || OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable();
-        button.active = available;
-        enabled &= available;
-        button.setState(enabled);
-        var label = Component.translatable(!available ? "ae2lt.gui.button.auto_connect_energy_unavailable"
-                : "ae2lt.gui.button.auto_connect_" + (energy ? "energy_" : "") + (enabled ? "on" : "off"));
-        button.setMessage(label);
-        button.setTooltip(Tooltip.create(label.copy().append("\n").append(Component.translatable(
-                !available ? "ae2lt.frequency_card.auto_energy_requires_appflux"
-                        : energy ? "ae2lt.gui.home.auto_energy_hint" : "ae2lt.gui.home.auto_channel_hint"))));
+        energyAutoButton.setActive(OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable());
     }
 
     /** Receivers and remote device submenus retain their read-only connection view. */
     private void initLocalConnections(int x0, int y0) {
-        int total = ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId()).size();
-        connectionScroll = clampScroll(connectionScroll, total, ITEMS_PER_PAGE_LIST);
-        currentScrollbar = new ScrollbarWidget(x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
-                ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT, total, ITEMS_PER_PAGE_LIST, connectionScroll,
-                offset -> connectionScroll = offset);
-        addRenderableWidget(currentScrollbar);
-        addRenderableWidget(new AE2Button(x0 + (GUI_WIDTH - 104) / 2, y0 + FOOTER_Y, 104, 16,
-                Component.translatable("ae2lt.gui.button.back"), btn -> switchTab(FrequencyPage.TAB_HOME)));
-    }
-
-    private void renderLocalConnections(GuiGraphics g) {
-        var rows = ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId());
-        var current = ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId());
-        Component left = Component.translatable("ae2lt.gui.frequency.current")
-                .append(": ")
-                .append(current != null
-                        ? Component.literal(current.name())
-                        : Component.translatable("ae2lt.gui.frequency.none"));
-        Component right = Component.translatable("ae2lt.gui.frequency.total").append(": " + rows.size());
-        int rightX = LIST_ROW_X + LIST_ROW_WIDTH - 5 - font.width(right);
-        drawFlatFitted(g, left, 12, 31, Math.max(20, rightX - 24), textColor());
-        drawFlat(g, right, rightX, 31, textColor());
-
-        if (rows.isEmpty()) {
-            drawFlatCentered(g, Component.translatable("ae2lt.gui.connection.none"),
-                    LIST_ROW_X + LIST_ROW_WIDTH / 2, LIST_ROW_FIRST_Y + 56, textColor());
-            return;
-        }
-        for (int i = connectionScroll; i < Math.min(rows.size(), connectionScroll + ITEMS_PER_PAGE_LIST); i++) {
-            var row = rows.get(i);
-            int y = LIST_ROW_FIRST_Y + (i - connectionScroll) * LIST_ROW_HEIGHT;
+        buildListSummary(() -> Component.translatable("ae2lt.gui.frequency.current").append(": ")
+                        .append(currentFrequency() == null ? Component.translatable("ae2lt.gui.frequency.none") : Component.literal(currentFrequency().name())),
+                () -> ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId()).size(), 31);
+        var empty = centered(() -> Component.translatable("ae2lt.gui.connection.none"), LIST_ROW_X,
+                LIST_ROW_FIRST_Y + 56, LIST_ROW_WIDTH);
+        bindVisual(() -> empty.setVisible(ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId()).isEmpty()));
+        addList(() -> ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId()), () -> connectionScroll,
+                offset -> connectionScroll = offset, row -> {
+            var element = new UIElement().setAllowHitTest(false);
+            element.layout(layout -> layout.width(LIST_ROW_WIDTH).height(LIST_ROW_HEIGHT));
+            element.style(style -> style.background(ATLAS_LIST.slice(0, 208, LIST_ROW_WIDTH, LIST_ROW_BUTTON_HEIGHT)));
             var state = Component.translatable("ae2lt.management.state." + (row.loaded() ? "loaded" : "unloaded"));
-            int stateColor = row.loaded() ? COL_GREEN : COL_RED;
-            drawFlatFitted(g, Component.translatable(row.deviceName()), 13, y + 3,
-                    LIST_ROW_WIDTH - 18 - font.width(state), textColor());
-            drawFlat(g, state, LIST_ROW_X + LIST_ROW_WIDTH - 5 - font.width(state), y + 3, stateColor);
-            drawFlatFitted(g, row.dimension() + " · " + row.pos().getX() + " " + row.pos().getY() + " " + row.pos().getZ(),
-                    13, y + 13, LIST_ROW_WIDTH - 10, textColor());
-        }
+            int stateWidth = font.width(state);
+            rowText(element, Component.translatable(row.deviceName()), 5, 3, LIST_ROW_WIDTH - 18 - stateWidth, textColor());
+            rowText(element, state, LIST_ROW_WIDTH - 5 - stateWidth, 3, stateWidth, row.loaded() ? COL_GREEN : COL_RED);
+            rowText(element, Component.literal(row.dimension() + " · " + row.pos().getX() + " " + row.pos().getY() + " " + row.pos().getZ()),
+                    5, 13, LIST_ROW_WIDTH - 10, textColor());
+            return element;
+        });
+        addButton(x0 + (GUI_WIDTH - 104) / 2, y0 + FOOTER_Y, 104, 16,
+                Component.translatable("ae2lt.gui.button.back"), btn -> switchTab(FrequencyPage.TAB_HOME));
     }
 
     // Tab: Selection
 
     private void initSelectionTab(int x0, int y0) {
         int searchX = x0 + 8;
-        LdlibAe2TextField searchField = selectionSearchField = makeAe2Field(searchX, y0 + 22, GUI_WIDTH - 16, INPUT_HEIGHT);
-        searchField.setMaxLength(32);
-        searchField.setValue(selectionSearchQuery);
-        searchField.setResponder(value -> {
+        var searchField = selectionSearchField = makeField("search", searchX, y0 + 22, GUI_WIDTH - 16, 32, true);
+        searchField.clearOnRightClick = true;
+        searchField.setText(selectionSearchQuery, false);
+        searchField.setTextResponder(value -> {
             if (!value.equals(selectionSearchQuery)) {
                 selectionSearchQuery = value;
                 selectionScroll = 0;
-                scheduleRebuild();
+                refreshListData();
             }
         });
-        searchField.setPlaceholder(Component.translatable("ae2lt.gui.frequency.search"));
-        addRenderableWidget(searchField);
+        searchField.textFieldStyle(style -> style.placeholder(Component.translatable("ae2lt.gui.frequency.search")));
 
-        int total = filteredFrequencies().size();
-        selectionScroll = clampScroll(selectionScroll, total, ITEMS_PER_PAGE_LIST);
-
-        currentScrollbar = new ScrollbarWidget(
-                x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
-                ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT,
-                total, ITEMS_PER_PAGE_LIST,
-                selectionScroll,
-                offset -> { selectionScroll = offset; rebuildSelectionRows(); });
-        addRenderableWidget(currentScrollbar);
-
-        rebuildSelectionRows();
-        boolean connected = freqMenu().getCurrentFrequencyId() > 0;
-        var disconnect = addRenderableWidget(new AE2Button(x0 + 8, y0 + FOOTER_Y, 106, 16,
+        buildSelectionSummary();
+        addList(this::filteredFrequencies, () -> selectionScroll, offset -> selectionScroll = offset, this::selectionRow);
+        var disconnect = addButton(x0 + 8, y0 + FOOTER_Y, 106, 16,
                 Component.translatable("ae2lt.gui.button.disconnect"),
-                btn -> PacketDistributor.sendToServer(new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), -1, ""))));
-        disconnect.active = connected;
-        addRenderableWidget(new AE2Button(x0 + GUI_WIDTH - 114, y0 + FOOTER_Y, 106, 16,
-                Component.translatable("ae2lt.gui.tab.create"), btn -> switchTab(FrequencyPage.TAB_CREATE)));
+                btn -> PacketDistributor.sendToServer(new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), -1, "")));
+        bindVisual(() -> disconnect.setActive(freqMenu().getCurrentFrequencyId() > 0));
+        addButton(x0 + GUI_WIDTH - 114, y0 + FOOTER_Y, 106, 16,
+                Component.translatable("ae2lt.gui.tab.create"), btn -> switchTab(FrequencyPage.TAB_CREATE));
     }
 
     private java.util.List<com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.CachedFrequency> filteredFrequencies() {
@@ -600,72 +763,41 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         return Math.max(0, Math.min(v, Math.max(0, total - visible)));
     }
 
-    private void rebuildSelectionRows() {
-        clearRowButtons();
-        var freqs = filteredFrequencies();
-        int x0 = leftPos;
-        int y0 = topPos;
-        int start = selectionScroll;
-        int end = Math.min(start + ITEMS_PER_PAGE_LIST, freqs.size());
-
-        for (int i = start; i < end; i++) {
-            var f = freqs.get(i);
-            int row = i - start;
-            int by = y0 + LIST_ROW_FIRST_Y + row * LIST_ROW_HEIGHT;
-
-            String label = switch (f.security()) {
-                case ENCRYPTED -> f.name() + " ["
-                        + Component.translatable("ae2lt.gui.security.encrypted").getString() + "]";
-                case PRIVATE -> f.name() + " ["
-                        + Component.translatable("ae2lt.gui.security.private").getString() + "]";
-                default -> f.name();
-            };
-            Component display = Component.literal(label)
-                    .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(f.color() & 0xFFFFFF)));
-            RowSpriteButton btn = new RowSpriteButton(
-                    x0 + LIST_ROW_X, by, LIST_ROW_WIDTH, LIST_ROW_BUTTON_HEIGHT,
-                    display, f.id() == freqMenu().getCurrentFrequencyId(),
-                    b -> {
-                        if (needsPasswordUnlock(f)) {
-                            passwordPromptFreqId = f.id();
-                            passwordPromptFreqName = f.name();
-                            passwordPromptLocksScreen = false;
-                            scheduleRebuild();
-                        } else {
-                            PacketDistributor.sendToServer(
-                                    new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), f.id(), ""));
-                        }
-                    });
-            currentRowButtons.add(btn);
-            addRenderableWidget(btn);
-        }
-    }
-
-    private void clearRowButtons() {
-        for (var b : currentRowButtons) {
-            removeWidget(b);
-        }
-        currentRowButtons.clear();
+    private UIElement selectionRow(ClientFrequencyCache.CachedFrequency f) {
+        String label = switch (f.security()) {
+            case ENCRYPTED -> f.name() + " ["
+                    + Component.translatable("ae2lt.gui.security.encrypted").getString() + "]";
+            case PRIVATE -> f.name() + " ["
+                    + Component.translatable("ae2lt.gui.security.private").getString() + "]";
+            default -> f.name();
+        };
+        Component display = Component.literal(label)
+                .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(f.color() & 0xFFFFFF)));
+        return rowButton(display, () -> f.id() == freqMenu().getCurrentFrequencyId(), b -> {
+            if (needsPasswordUnlock(f)) {
+                passwordPromptFreqId = f.id();
+                passwordPromptFreqName = f.name();
+                passwordPromptLocksScreen = false;
+                scheduleRefresh();
+            } else {
+                PacketDistributor.sendToServer(
+                        new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), f.id(), ""));
+            }
+        });
     }
 
     // Tab: Members
 
     private void initMembersTab(int x0, int y0) {
-        int currentId = freqMenu().getCurrentFrequencyId();
-        if (currentId <= 0) return;
-
-        int total = collectMemberRows().size();
-        memberScroll = clampScroll(memberScroll, total, ITEMS_PER_PAGE_LIST);
-
-        currentScrollbar = new ScrollbarWidget(
-                x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
-                ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT,
-                total, ITEMS_PER_PAGE_LIST,
-                memberScroll,
-                offset -> { memberScroll = offset; rebuildMemberRows(); });
-        addRenderableWidget(currentScrollbar);
-
-        rebuildMemberRows();
+        var summary = buildListSummary(() -> Component.translatable("ae2lt.gui.member.your_access",
+                        Component.translatable("ae2lt.gui.access." + selfAccess().name().toLowerCase())),
+                () -> ClientFrequencyCache.getMembers(freqMenu().getCurrentFrequencyId()).size(), 31);
+        bindVisual(() -> summary.setVisible(freqMenu().getCurrentFrequencyId() > 0));
+        var empty = centered(() -> Component.translatable(freqMenu().getCurrentFrequencyId() <= 0
+                ? "ae2lt.gui.error.no_frequency" : "ae2lt.gui.member.none"), LIST_ROW_X, LIST_ROW_FIRST_Y + 56, LIST_ROW_WIDTH);
+        bindVisual(() -> empty.setVisible(freqMenu().getCurrentFrequencyId() <= 0
+                || ClientFrequencyCache.getMembers(freqMenu().getCurrentFrequencyId()).isEmpty()));
+        addList(this::collectMemberRows, () -> memberScroll, offset -> memberScroll = offset, this::memberRow);
     }
 
     private record MemberRow(boolean isMember, UUID uuid, String name, FrequencyAccessLevel access) {}
@@ -697,49 +829,21 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         return rows;
     }
 
-    private void rebuildMemberRows() {
-        clearRowButtons();
-        var rows = collectMemberRows();
-        int x0 = leftPos;
-        int y0 = topPos;
-        int start = memberScroll;
-        int end = Math.min(start + ITEMS_PER_PAGE_LIST, rows.size());
-
-        for (int i = start; i < end; i++) {
-            var entry = rows.get(i);
-            int row = i - start;
-            int by = y0 + LIST_ROW_FIRST_Y + row * LIST_ROW_HEIGHT;
-
-            if (entry.isMember()) {
-                StringBuilder text = new StringBuilder(entry.name());
-                if (isSelf(entry.uuid())) {
-                    text.append(' ')
-                            .append(Component.translatable("ae2lt.gui.member.you").getString());
-                }
-                text.append(" [").append(accessLabel(entry.access())).append(']');
-                Component display = Component.literal(text.toString())
-                        .withStyle(entry.access().getFormatting());
-                RowSpriteButton rowBtn = new RowSpriteButton(
-                        x0 + LIST_ROW_X, by, LIST_ROW_WIDTH, LIST_ROW_BUTTON_HEIGHT,
-                        display,
-                        b -> openMemberPopup(entry.uuid(), entry.name(), entry.access()));
-                if (isSelf(entry.uuid())) {
-                    rowBtn.active = false;
-                }
-                currentRowButtons.add(rowBtn);
-                addRenderableWidget(rowBtn);
-            } else {
-                String shortCode = Component.translatable("ae2lt.gui.member.stranger_short").getString();
-                Component display = Component.literal(entry.name() + " [" + shortCode + "]")
-                        .withStyle(ChatFormatting.DARK_GRAY);
-                RowSpriteButton btn = new RowSpriteButton(
-                        x0 + LIST_ROW_X, by, LIST_ROW_WIDTH, LIST_ROW_BUTTON_HEIGHT,
-                        display,
-                        b -> openStrangerPopup(entry.uuid(), entry.name()));
-                currentRowButtons.add(btn);
-                addRenderableWidget(btn);
+    private UIElement memberRow(MemberRow entry) {
+        if (entry.isMember()) {
+            StringBuilder text = new StringBuilder(entry.name());
+            if (isSelf(entry.uuid())) {
+                text.append(' ').append(Component.translatable("ae2lt.gui.member.you").getString());
             }
+            text.append(" [").append(accessLabel(entry.access())).append(']');
+            Component display = Component.literal(text.toString()).withStyle(entry.access().getFormatting());
+            var button = rowButton(display, b -> openMemberPopup(entry.uuid(), entry.name(), entry.access()));
+            if (isSelf(entry.uuid())) button.setActive(false);
+            return button;
         }
+        String shortCode = Component.translatable("ae2lt.gui.member.stranger_short").getString();
+        Component display = Component.literal(entry.name() + " [" + shortCode + "]").withStyle(ChatFormatting.DARK_GRAY);
+        return rowButton(display, b -> openStrangerPopup(entry.uuid(), entry.name()));
     }
 
     private record StrangerRow(UUID uuid, String name) {}
@@ -748,18 +852,20 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     private void openMemberPopup(UUID uuid, String name, FrequencyAccessLevel access) {
         popupMemberUUID = uuid;
+        popupFrequency = freqMenu().getCurrentFrequencyId();
         popupMemberName = name;
         popupMemberAccess = access;
         popupIsStranger = false;
-        Minecraft.getInstance().execute(this::rebuildMemberPopupWidgets);
+        scheduleRefresh();
     }
 
     private void openStrangerPopup(UUID uuid, String name) {
         popupMemberUUID = uuid;
+        popupFrequency = freqMenu().getCurrentFrequencyId();
         popupMemberName = name;
         popupMemberAccess = FrequencyAccessLevel.USER;
         popupIsStranger = true;
-        Minecraft.getInstance().execute(this::rebuildMemberPopupWidgets);
+        scheduleRefresh();
     }
 
     private void closePopup() {
@@ -767,63 +873,38 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         popupIsStranger = false;
     }
 
-    private void rebuildMemberPopupWidgets() {
-        releaseTextFields();
-        clearWidgets();
+    private void buildMemberPopupWidgets() {
         int x0 = leftPos;
         int y0 = topPos;
-        buildTopTabs(x0, y0);
 
         int px = x0 + 24;
         int py = y0 + 52;
         int pw = GUI_WIDTH - 48;
 
-        FrequencyAccessLevel myAccess = selfAccess();
-        FrequencyAccessLevel targetLevel = popupIsStranger
-                ? FrequencyAccessLevel.BLOCKED
-                : popupMemberAccess;
-        boolean targetIsOwner = targetLevel == FrequencyAccessLevel.OWNER;
-        boolean isSelfTarget = !popupIsStranger && isSelf(popupMemberUUID);
-        boolean ownerActingOnSelf = targetIsOwner && isSelfTarget;
-
-        boolean canUser = !ownerActingOnSelf
-                && targetLevel != FrequencyAccessLevel.USER
-                && myAccess.canActOnLevel(FrequencyAccessLevel.higher(targetLevel, FrequencyAccessLevel.USER));
-        AE2Button btnUser = new AE2Button(px, py, pw, 18,
+        var btnUser = addButton(px, py, pw, 18,
                 Component.translatable("ae2lt.gui.member.set_user"),
                 btn -> sendMember(WirelessFrequency.MEMBERSHIP_SET_USER));
-        btnUser.active = canUser;
-        addRenderableWidget(btnUser);
+        bindVisual(() -> btnUser.setActive(canSetMemberLevel(FrequencyAccessLevel.USER)));
 
-        boolean canAdmin = !ownerActingOnSelf
-                && targetLevel != FrequencyAccessLevel.ADMIN
-                && myAccess.canActOnLevel(FrequencyAccessLevel.higher(targetLevel, FrequencyAccessLevel.ADMIN));
-        AE2Button btnAdmin = new AE2Button(px, py + 20, pw, 18,
+        var btnAdmin = addButton(px, py + 20, pw, 18,
                 Component.translatable("ae2lt.gui.member.set_admin"),
                 btn -> sendMember(WirelessFrequency.MEMBERSHIP_SET_ADMIN));
-        btnAdmin.active = canAdmin;
-        addRenderableWidget(btnAdmin);
+        bindVisual(() -> btnAdmin.setActive(canSetMemberLevel(FrequencyAccessLevel.ADMIN)));
 
-        boolean canRemove = !ownerActingOnSelf
-                && !popupIsStranger
-                && myAccess.canActOnLevel(targetLevel);
-        AE2Button btnRemove = new AE2Button(px, py + 40, pw, 18,
+        var btnRemove = addButton(px, py + 40, pw, 18,
                 Component.translatable("ae2lt.gui.member.remove"),
                 btn -> sendMember(WirelessFrequency.MEMBERSHIP_CANCEL));
-        btnRemove.active = canRemove;
-        addRenderableWidget(btnRemove);
+        bindVisual(() -> btnRemove.setActive(!popupIsStranger && !ownerActingOnSelf() && selfAccess().canActOnLevel(popupMemberAccess)));
 
-        boolean canSetOwner = !targetIsOwner
-                && myAccess.canActOnLevel(FrequencyAccessLevel.OWNER);
-        AE2Button btnSetOwner = new AE2Button(px, py + 60, pw, 18,
+        var btnSetOwner = addButton(px, py + 60, pw, 18,
                 Component.translatable("ae2lt.gui.member.set_owner"),
                 btn -> sendMember(WirelessFrequency.MEMBERSHIP_TRANSFER_OWNERSHIP));
-        btnSetOwner.active = canSetOwner;
-        addRenderableWidget(btnSetOwner);
+        bindVisual(() -> btnSetOwner.setActive((popupIsStranger || popupMemberAccess != FrequencyAccessLevel.OWNER)
+                && selfAccess().canActOnLevel(FrequencyAccessLevel.OWNER)));
 
-        addRenderableWidget(new AE2Button(x0 + (GUI_WIDTH - 96) / 2, py + 94, 96, 18,
+        addButton(x0 + (GUI_WIDTH - 96) / 2, py + 94, 96, 18,
                 Component.translatable("ae2lt.gui.button.cancel"),
-                btn -> { closePopup(); scheduleRebuild(); }));
+                btn -> { closePopup(); scheduleRefresh(); });
     }
 
     private void sendMember(byte type) {
@@ -831,7 +912,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         if (currentId <= 0 || popupMemberUUID == null) return;
         PacketDistributor.sendToServer(new ChangeMemberPacket(token(), currentId, popupMemberUUID, type));
         closePopup();
-        scheduleRebuild();
+        scheduleRefresh();
     }
 
     /** Creation and editing use one layout; server-side access checks remain authoritative. */
@@ -846,41 +927,43 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             settingsPasswordPristine = !creating && editSecurity == FrequencySecurityLevel.ENCRYPTED;
             if (settingsPasswordPristine) savedPassword = PASSWORD_SENTINEL;
         }
-        formPage = currentTab; formFrequency = freq == null ? -1 : freq.id();
+        formPage = currentTab; formFrequency = freqMenu().getCurrentFrequencyId();
+        formAccess = selfAccess();
+        formHasFrequency = freq != null;
         int footerBtnW = creating ? 106 : FOOTER_BUTTON_WIDTH;
-        addRenderableWidget(new AE2Button(x0 + 8, y0 + FOOTER_Y, footerBtnW, 16,
-                Component.translatable("ae2lt.gui.button.back"), btn -> switchTab(FrequencyPage.TAB_SELECTION)));
-        if (!creating && freq == null) return;
+        addButton(x0 + 8, y0 + FOOTER_Y, footerBtnW, 16,
+                Component.translatable("ae2lt.gui.button.back"), btn -> switchTab(FrequencyPage.TAB_SELECTION));
+        if (!creating && freq == null) {
+            centered(() -> Component.translatable("ae2lt.gui.error.no_frequency"), 0, 60, GUI_WIDTH);
+            return;
+        }
         boolean canEdit = creating || hasManagerAccess();
         boolean canSecure = creating || hasOwnerAccess();
 
-        nameField = makeAe2Field(x0 + 12, y0 + 34, INPUT_MAX_WIDTH, INPUT_HEIGHT);
-        nameField.setMaxLength(WirelessFrequency.MAX_NAME_LENGTH);
-        nameField.setPlaceholder(Component.translatable("ae2lt.gui.frequency.name"));
-        nameField.setValue(savedName);
-        nameField.setEditable(canEdit, true);
-        addRenderableWidget(nameField);
-        passwordField = new PristinePasswordField(x0 + 12, y0 + 88, INPUT_MAX_WIDTH, INPUT_HEIGHT);
-        passwordField.setMaxLength(WirelessFrequency.MAX_PASSWORD_LENGTH);
-        passwordField.setPlaceholder(Component.translatable("ae2lt.gui.frequency.password"));
-        passwordField.setValue(savedPassword);
-        passwordField.setEditable(canSecure, true);
-        passwordField.setVisible(editSecurity == FrequencySecurityLevel.ENCRYPTED); addRenderableWidget(passwordField);
-        var security = addRenderableWidget(new AE2Button(x0 + GUI_WIDTH - 104, y0 + 52, 92, 18, getSecurityLabel(editSecurity), btn -> {
+        nameField = makeField("name", x0 + 12, y0 + 34, INPUT_MAX_WIDTH, WirelessFrequency.MAX_NAME_LENGTH, canEdit);
+        nameField.clearOnRightClick = true;
+        nameField.textFieldStyle(style -> style.placeholder(Component.translatable("ae2lt.gui.frequency.name")));
+        nameField.setText(savedName, false);
+        passwordField = makeField("password", x0 + 12, y0 + 88, INPUT_MAX_WIDTH, WirelessFrequency.MAX_PASSWORD_LENGTH, canSecure);
+        passwordField.textFieldStyle(style -> style.placeholder(Component.translatable("ae2lt.gui.frequency.password")));
+        passwordField.setText(savedPassword, false);
+        bindVisual(() -> passwordField.setVisible(editSecurity == FrequencySecurityLevel.ENCRYPTED));
+        buildFormContent();
+        var security = addButton(x0 + GUI_WIDTH - 104, y0 + 52, 92, 18, () -> getSecurityLabel(editSecurity), btn -> {
             editSecurity = FrequencySecurityLevel.VALUES[(editSecurity.ordinal() + 1) % FrequencySecurityLevel.VALUES.length];
             passwordField.setVisible(editSecurity == FrequencySecurityLevel.ENCRYPTED);
-            passwordField.setValue(""); settingsPasswordPristine = false; btn.setMessage(getSecurityLabel(editSecurity));
-        }));
-        security.active = canSecure;
+            passwordField.setText(""); settingsPasswordPristine = false;
+        });
+        security.setActive(canSecure);
         for (int i = 0; i < PRESET_COLORS.length; i++) {
             final int color = PRESET_COLORS[i];
-            var swatch = addRenderableWidget(new ColorSwatchButton(
+            var swatch = swatchButton(
                     x0 + GUI_WIDTH - 122 + (i % 7) * 16,
                     y0 + 108 + (i / 7) * 16,
-                    14, 14, color));
-            swatch.active = canEdit;
+                    14, 14, color);
+            swatch.setActive(canEdit);
         }
-        var submit = addRenderableWidget(new AE2Button(x0 + GUI_WIDTH - 8 - footerBtnW, y0 + FOOTER_Y, footerBtnW, 16,
+        var submit = addButton(x0 + GUI_WIDTH - 8 - footerBtnW, y0 + FOOTER_Y, footerBtnW, 16,
                 Component.translatable(creating ? "ae2lt.gui.button.create" : "ae2lt.gui.button.apply"), btn -> {
             if (nameField.getValue().isBlank()) return;
             String password = settingsPasswordPristine ? "" : passwordField.getValue();
@@ -888,423 +971,378 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 PacketDistributor.sendToServer(new CreateFrequencyPacket(token(), nameField.getValue(), editColor, editSecurity, password));
                 switchTab(FrequencyPage.TAB_SELECTION);
             } else PacketDistributor.sendToServer(new EditFrequencyPacket(token(), freq.id(), nameField.getValue(), editColor, editSecurity, password));
-        }));
-        submit.active = canEdit && !savedName.isBlank();
-        nameField.setResponder(value -> submit.active = canEdit && !value.isBlank());
+        });
+        submit.setActive(canEdit && !savedName.isBlank());
+        nameField.setTextResponder(value -> submit.setActive(canEdit && !value.isBlank()));
         if (!creating) {
-            if (hasOwnerAccess()) addRenderableWidget(new AE2Button(x0 + 12 + FOOTER_BUTTON_WIDTH, y0 + FOOTER_Y, FOOTER_BUTTON_WIDTH, 16,
+            if (hasOwnerAccess()) addButton(x0 + 12 + FOOTER_BUTTON_WIDTH, y0 + FOOTER_Y, FOOTER_BUTTON_WIDTH, 16,
                     Component.translatable("ae2lt.gui.button.delete"),
-                    btn -> { deleteConfirmOpen = true; scheduleRebuild(); }));
-            else addRenderableWidget(new AE2Button(x0 + 12 + FOOTER_BUTTON_WIDTH, y0 + FOOTER_Y, FOOTER_BUTTON_WIDTH, 16,
+                    btn -> { deleteConfirmOpen = true; scheduleRefresh(); });
+            else addButton(x0 + 12 + FOOTER_BUTTON_WIDTH, y0 + FOOTER_Y, FOOTER_BUTTON_WIDTH, 16,
                     Component.translatable("ae2lt.gui.button.leave"), btn -> {
                 var player = Minecraft.getInstance().player;
                 if (player == null) return;
                 PacketDistributor.sendToServer(new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), -1, ""));
                 PacketDistributor.sendToServer(new ChangeMemberPacket(token(), freq.id(), player.getUUID(), WirelessFrequency.MEMBERSHIP_CANCEL));
                 switchTab(FrequencyPage.TAB_SELECTION);
-            }));
+            });
         }
     }
 
-    // Rendering
+    // Native retained backgrounds and modal layers.
 
-    @Override
-    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
-        LdlibStyleSprite bg = switch (currentTab) {
+    private void buildBackground() {
+        backgroundAtlas = null;
+        homeBackground = new UIElement().setAllowHitTest(false);
+        uiRoot.addChild(LdlibScreens.at(homeBackground, 0, 0, GUI_WIDTH, GUI_HEIGHT));
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                int x = HOME_BACKGROUND_COLUMNS[column], y = HOME_BACKGROUND_ROWS[row];
+                var tile = new UIElement().setAllowHitTest(false);
+                var texture = ATLAS_HOME.slice(HOME_TEXTURE_COLUMNS[column], HOME_TEXTURE_ROWS[row],
+                        HOME_TEXTURE_COLUMNS[column + 1] - HOME_TEXTURE_COLUMNS[column],
+                        row == 1 ? 1 : HOME_TEXTURE_ROWS[row + 1] - HOME_TEXTURE_ROWS[row]);
+                tile.style(style -> style.background(texture));
+                homeBackground.addChild(LdlibScreens.at(tile, x, y,
+                        HOME_BACKGROUND_COLUMNS[column + 1] - x, HOME_BACKGROUND_ROWS[row + 1] - y));
+            }
+        }
+        pageBackground = new UIElement().setAllowHitTest(false);
+        uiRoot.addChild(LdlibScreens.at(pageBackground, 0, 0, GUI_WIDTH, GUI_HEIGHT));
+    }
+
+    private LdlibStyleSprite backgroundAtlas;
+
+    private void updateBackground() {
+        var atlas = switch (currentTab) {
             case TAB_SELECTION -> ATLAS_SELECTION;
             case TAB_MEMBER, TAB_CONNECTION -> ATLAS_LIST;
             case TAB_CREATE, TAB_SETTING -> ATLAS_FORM;
             default -> passwordPromptFreqId > 0 ? ATLAS_FORM : ATLAS_HOME;
         };
-        if (bg == ATLAS_HOME) {
-            drawHomeBackground(g);
+        homeBackground.setVisible(atlas == ATLAS_HOME);
+        pageBackground.setVisible(atlas != ATLAS_HOME);
+        if (atlas != backgroundAtlas) {
+            backgroundAtlas = atlas;
+            pageBackground.style(style -> style.background(atlas.slice(0, 0, GUI_WIDTH, GUI_HEIGHT)));
+        }
+    }
+
+    private boolean hasModal() {
+        return passwordPromptFreqId > 0 || deleteConfirmOpen || popupMemberUUID != null;
+    }
+
+    private void refreshModal() {
+        var next = new ModalState(popupMemberUUID, passwordPromptFreqId, deleteConfirmOpen);
+        if (next.equals(modalState)) return;
+        if (next.open() && visiblePage != null && captureFocus() != null && (modalState == null || !modalState.open())) {
+            visiblePage.focus = captureFocus();
+        }
+        if (inputUi != null) inputUi.clearFocus();
+        if (modalState != null && modalState.password() > 0 && modalState.password() != next.password()) {
+            passwordDraft = "";
+            passwordDraftFrequency = 0;
+        }
+        modalState = next;
+        modalRoot.clearAllChildren();
+        modalUpdates.clear();
+        modalRoot.setVisible(next.open());
+        if (!next.open()) return;
+        inputRoot = modalRoot;
+        visualUpdates = modalUpdates;
+        var shade = block(modalRoot, 2, 18, GUI_WIDTH - 4, GUI_HEIGHT - 21, 0x5810121A);
+        shade.setAllowHitTest(true);
+        shade.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        shade.addEventListener(UIEvents.MOUSE_WHEEL, UIEvent::stopPropagation);
+        int panelY = popupMemberUUID != null ? 26 : 42;
+        int panelHeight = popupMemberUUID != null ? 148 : 96;
+        var panel = new UIElement();
+        var panelTexture = new LdlibStyleSprite(ResourceLocation.parse("ae2:textures/guis/background.png"), 256, 256)
+                .full().setBorder(4);
+        panel.style(style -> style.background(panelTexture));
+        panel.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        modalRoot.addChild(LdlibScreens.at(panel, 8, panelY, GUI_WIDTH - 16, panelHeight));
+        well(panel, 8, 8, GUI_WIDTH - 32, 18);
+        if (passwordPromptFreqId > 0) {
+            centered(() -> Component.translatable("ae2lt.gui.password_prompt.title", passwordPromptFreqName), 20, 55, GUI_WIDTH - 40);
+            buildPasswordPromptWidgets(leftPos, topPos);
+        } else if (deleteConfirmOpen) {
+            text(modalRoot, () -> Component.translatable("ae2lt.gui.delete_confirm.title"),
+                    16, 55, GUI_WIDTH - 32, () -> COL_RED, Horizontal.CENTER);
+            centered(() -> Component.translatable("ae2lt.gui.delete_confirm.hint"), 16, 80, GUI_WIDTH - 32);
+            buildDeleteConfirmWidgets(leftPos, topPos);
         } else {
-            bg.draw(g, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+            Supplier<Component> caption = () -> Component.literal(popupMemberName + " [" + (popupIsStranger
+                    ? Component.translatable("ae2lt.gui.member.stranger_short").getString() : accessLabel(popupMemberAccess)) + "]");
+            var label = centered(caption, 26, 39, GUI_WIDTH - 52);
+            var badge = new UIElement().setAllowHitTest(false);
+            modalRoot.addChild(LdlibScreens.at(badge, 0, 40, 6, 6));
+            block(badge, 0, 0, 6, 6, 0xFF202430);
+            indicator(badge, 1, 1, 4, 4, () -> popupIsStranger || popupMemberAccess.getFormatting().getColor() == null
+                    ? 0xFF555555 : 0xFF000000 | popupMemberAccess.getFormatting().getColor());
+            bindVisual(() -> badge.layout(layout -> layout.left((GUI_WIDTH - 10 - font.width(label.getText())) / 2)));
+            label.textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT));
+            bindVisual(() -> label.layout(layout -> layout.left((GUI_WIDTH - 10 - font.width(label.getText())) / 2 + 10)
+                    .width(font.width(label.getText()))));
+            buildMemberPopupWidgets();
         }
-
-        if (currentTab == FrequencyPage.TAB_HOME
-                && popupMemberUUID == null && !deleteConfirmOpen && passwordPromptFreqId == 0) {
-            if (freqMenu().isCardMode()) {
-                drawWell(g, leftPos + 6, topPos + 23, GUI_WIDTH - 12, 46);
-                drawWell(g, leftPos + 6, topPos + 85, GUI_WIDTH - 12, 32);
-                drawWell(g, leftPos + 6, topPos + 139, GUI_WIDTH - 12, 30);
-                LdlibScreens.fillRect(g, leftPos + GUI_WIDTH / 2, topPos + 142, leftPos + GUI_WIDTH / 2 + 1, topPos + 166, 0xFF878FA5);
-            } else {
-                int upperH = freqMenu().isController() ? 86 : 70;
-                drawWell(g, leftPos + 6, topPos + 23, GUI_WIDTH - 12, upperH);
-                drawWell(g, leftPos + 6, topPos + 131, GUI_WIDTH - 12, 36);
-            }
-        }
-
-        if (currentTab == FrequencyPage.TAB_CONNECTION
-                && popupMemberUUID == null && !deleteConfirmOpen && passwordPromptFreqId == 0) {
-            int visible = Math.min(ITEMS_PER_PAGE_LIST,
-                    Math.max(0, ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId()).size() - connectionScroll));
-            for (int i = 0; i < visible; i++) {
-                ATLAS_LIST.draw(g, leftPos + LIST_ROW_X, topPos + LIST_ROW_FIRST_Y + i * LIST_ROW_HEIGHT,
-                        0, 208, LIST_ROW_WIDTH, LIST_ROW_BUTTON_HEIGHT);
-            }
-        }
-
-        if (popupMemberUUID != null) {
-            drawMemberPopupPanel(g);
-        }
-        if (deleteConfirmOpen) {
-            drawDeleteConfirmPanel(g);
-        }
-        if (passwordPromptFreqId > 0) {
-            drawPasswordPromptPanel(g);
-        }
+        inputRoot = uiRoot;
+        visualUpdates = commonUpdates;
+        if (passwordPromptFreqId > 0) focusField(passwordPromptField);
     }
 
-    /** Expand the chassis using a plain texture row, leaving space for the separate home sections. */
-    private void drawHomeBackground(GuiGraphics g) {
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                int x = HOME_BACKGROUND_COLUMNS[column];
-                int y = HOME_BACKGROUND_ROWS[row];
-                int u = HOME_TEXTURE_COLUMNS[column];
-                int v = HOME_TEXTURE_ROWS[row];
-                ATLAS_HOME.draw(g, leftPos + x, topPos + y,
-                        HOME_BACKGROUND_COLUMNS[column + 1] - x, HOME_BACKGROUND_ROWS[row + 1] - y,
-                        u, v, HOME_TEXTURE_COLUMNS[column + 1] - u, row == 1 ? 1 : HOME_TEXTURE_ROWS[row + 1] - v);
-            }
-        }
+    private boolean ownerActingOnSelf() {
+        return !popupIsStranger && popupMemberAccess == FrequencyAccessLevel.OWNER && isSelf(popupMemberUUID);
     }
 
-    private void drawModalBackdrop(GuiGraphics g, int panelX, int panelY, int panelW, int panelH) {
-        LdlibScreens.fillRect(g, leftPos + 2, topPos + 18, leftPos + GUI_WIDTH - 2, topPos + imageHeight - 3, 0x5810121A);
-        // AE2's panel blits draw immediately, so submit the buffered dimming layer first.
-        g.flush();
-        BackgroundGenerator.draw(panelW, panelH, g, panelX, panelY);
-        drawWell(g, panelX + 8, panelY + 8, panelW - 16, 18);
+    private boolean canSetMemberLevel(FrequencyAccessLevel level) {
+        var target = popupIsStranger ? FrequencyAccessLevel.BLOCKED : popupMemberAccess;
+        return !ownerActingOnSelf() && target != level && selfAccess().canActOnLevel(FrequencyAccessLevel.higher(target, level));
     }
 
-    private void drawPasswordPromptPanel(GuiGraphics g) {
-        drawModalBackdrop(g, leftPos + 8, topPos + 42, GUI_WIDTH - 16, 96);
+    private void buildErrorNotice() {
+        var notice = block(uiRoot, 4, GUI_HEIGHT - 40, GUI_WIDTH - 8, 12, 0xD0202028);
+        notice.style(style -> style.zIndex(200));
+        var edge = block(notice, 0, 0, GUI_WIDTH - 8, 1, 0xFFD04848);
+        IntSupplier width = () -> Math.min(GUI_WIDTH - 8, 8 + font.width(FittingText.fit(
+                inlineError == null ? "" : inlineError.getString(), GUI_WIDTH - 16, font::width)));
+        bindVisual(() -> {
+            if (inlineError != null && System.currentTimeMillis() >= inlineErrorExpiresAt) inlineError = null;
+            notice.setVisible(inlineError != null);
+            int w = width.getAsInt();
+            notice.layout(layout -> layout.left((GUI_WIDTH - w) / 2).width(w));
+            edge.layout(layout -> layout.width(w));
+        });
+        text(notice, () -> inlineError == null ? Component.empty() : inlineError,
+                4, 2, () -> width.getAsInt() - 8, () -> 0xFFFFB4B4, Horizontal.CENTER);
     }
 
-    private void drawDeleteConfirmPanel(GuiGraphics g) {
-        drawModalBackdrop(g, leftPos + 8, topPos + 42, GUI_WIDTH - 16, 96);
-    }
-
-    private void drawMemberPopupPanel(GuiGraphics g) {
-        drawModalBackdrop(g, leftPos + 8, topPos + 26, GUI_WIDTH - 16, 148);
-    }
-
-    /** Matches the new home texture's light outline and two-pixel inner top shadow. */
-    private static void drawWell(GuiGraphics g, int x, int y, int width, int height) {
-        LdlibScreens.fillRect(g, x, y, x + width, y + height, 0xFFF2F2F2);
-        LdlibScreens.fillRect(g, x + 1, y + 1, x + width - 1, y + height - 1, 0xFF9A9FB4);
-        LdlibScreens.fillRect(g, x + 1, y + 1, x + width - 1, y + 3, 0xFF696D88);
-    }
-
-    @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
-        fittedTextTooltips.clear();
-
-        drawFlat(g, Component.translatable(currentTab.getTranslationKey()), 8, 6, textColor());
-
-        if (popupMemberUUID == null && !deleteConfirmOpen && passwordPromptFreqId == 0) {
-            switch (currentTab) {
-                case TAB_HOME -> renderHomeLabels(g);
-                case TAB_SELECTION -> renderSelectionLabels(g);
-                case TAB_MEMBER -> renderMemberLabels(g);
-                case TAB_CREATE, TAB_SETTING -> renderFormLabels(g);
-                case TAB_CONNECTION -> renderLocalConnections(g);
-                case TAB_DEVICES, TAB_ENERGY -> {}
-            }
-        }
-
-        if (deleteConfirmOpen) {
-            drawFlatCentered(g,
-                    Component.translatable("ae2lt.gui.delete_confirm.title"),
-                    imageWidth / 2, 55, COL_RED);
-            drawFlatCentered(g,
-                    Component.translatable("ae2lt.gui.delete_confirm.hint"),
-                    imageWidth / 2, 80, textColor());
-        }
-
-        if (passwordPromptFreqId > 0) {
-            drawFlatCenteredFitted(g,
-                    Component.translatable("ae2lt.gui.password_prompt.title", passwordPromptFreqName),
-                    imageWidth / 2, 55, GUI_WIDTH - 40, textColor());
-        }
-
-        if (popupMemberUUID != null) {
-            String suffix = popupIsStranger
-                    ? " [" + Component.translatable("ae2lt.gui.member.stranger_short").getString() + "]"
-                    : " [" + accessLabel(popupMemberAccess) + "]";
-            String full = popupMemberName + suffix;
-            String fitted = FittingText.fit(full, GUI_WIDTH - 52, font::width);
-            int textW = font.width(fitted);
-            int totalW = 10 + textW;
-            int startX = (imageWidth - totalW) / 2;
-            int badgeRgb = popupIsStranger || popupMemberAccess.getFormatting().getColor() == null
-                    ? 0xFF555555
-                    : (0xFF000000 | popupMemberAccess.getFormatting().getColor());
-            LdlibScreens.fillRect(g, startX, 40, startX + 6, 46, 0xFF202430);
-            LdlibScreens.fillRect(g, startX + 1, 41, startX + 5, 45, badgeRgb);
-            g.drawString(font, fitted, startX + 10, 39, textColor(), false);
-        }
-
-        if (inlineError != null) {
-            if (System.currentTimeMillis() < inlineErrorExpiresAt) {
-                int maxTextW = imageWidth - 16;
-                String full = inlineError.getString();
-                String fitted = FittingText.fit(full, maxTextW, font::width);
-                Component display = full.equals(fitted)
-                        ? inlineError
-                        : Component.literal(fitted).setStyle(inlineError.getStyle());
-                int textW = font.width(display);
-                int bgW = Math.min(imageWidth - 8, textW + 8);
-                int bgX = (imageWidth - bgW) / 2;
-                int bgY = imageHeight - 40;
-                LdlibScreens.fillRect(g, bgX, bgY, bgX + bgW, bgY + 12, 0xD0202028);
-                LdlibScreens.fillRect(g, bgX, bgY, bgX + bgW, bgY + 1, 0xFFD04848);
-                drawFlatCentered(g, display, imageWidth / 2, bgY + 2, 0xFFFFB4B4);
-                if (!full.equals(fitted)) {
-                    addFittedTooltip(bgX, bgY, bgW, 12, inlineError);
-                }
-            } else {
-                inlineError = null;
-            }
-        }
-    }
+    // All frequency artwork and labels belong to the embedded LDLib tree.
+    @Override protected void renderBg(GuiGraphics graphics, float ticks, int mouseX, int mouseY) {}
+    @Override protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {}
 
     private int textColor() {
         return ae2Style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
     }
 
-    private void drawFlat(GuiGraphics g, Component text, int x, int y, int color) {
-        g.drawString(font, text, x, y, color, false);
+    private ClientFrequencyCache.CachedFrequency currentFrequency() {
+        return ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId());
     }
 
-    private void drawFlatCentered(GuiGraphics g, Component text, int centerX, int y, int color) {
-        int w = font.width(text);
-        g.drawString(font, text, centerX - w / 2, y, color, false);
+    /** A retained label owns both its fitted content and its native hover tooltip. */
+    private Label text(UIElement parent, Supplier<Component> value, int x, int y, int width,
+            IntSupplier color, Horizontal align) {
+        return text(parent, value, x, y, () -> width, color, align);
     }
 
-    private void drawFlatFitted(GuiGraphics g, Component text, int x, int y, int maxWidth, int color) {
-        String full = text.getString();
-        String fitted = FittingText.fit(full, maxWidth, font::width);
-        Component display = full.equals(fitted)
-                ? text
-                : Component.literal(fitted).setStyle(text.getStyle());
-        g.drawString(font, display, x, y, color, false);
-        if (!full.equals(fitted)) {
-            addFittedTooltip(x, y, Math.min(maxWidth, font.width(display)), 9, text);
-        }
-    }
-
-    private void drawFlatFitted(GuiGraphics g, String text, int x, int y, int maxWidth, int color) {
-        String fitted = FittingText.fit(text, maxWidth, font::width);
-        g.drawString(font, fitted, x, y, color, false);
-        if (!text.equals(fitted)) {
-            addFittedTooltip(x, y, Math.min(maxWidth, font.width(fitted)), 9, Component.literal(text));
-        }
-    }
-
-    private void drawFlatCenteredFitted(GuiGraphics g, Component text, int centerX, int y, int maxWidth, int color) {
-        String full = text.getString();
-        String fitted = FittingText.fit(full, maxWidth, font::width);
-        Component display = full.equals(fitted)
-                ? text
-                : Component.literal(fitted).setStyle(text.getStyle());
-        int w = font.width(display);
-        int x = centerX - w / 2;
-        g.drawString(font, display, x, y, color, false);
-        if (!full.equals(fitted)) {
-            addFittedTooltip(x, y, Math.min(maxWidth, w), 9, text);
-        }
-    }
-
-    private void addFittedTooltip(int x, int y, int width, int height, Component text) {
-        fittedTextTooltips.add(new FittedTextTooltip(new Rect2i(leftPos + x, topPos + y, width, height), text));
-    }
-
-    private void renderHomeLabels(GuiGraphics g) {
-        boolean card = freqMenu().isCardMode();
-        int step = card ? 14 : 16;
-        int y0 = card ? 28 : 29;
-        var freq = ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId());
-        Component frequency = freq == null ? Component.translatable("ae2lt.gui.frequency.none")
-                : Component.literal(freq.name());
-        Integer freqSwatch = freq == null ? null : (0xFF000000 | (freq.color() & 0xFFFFFF));
-        homeWellRow(g, "ae2lt.gui.frequency.current", frequency, y0, textColor(), freqSwatch, true, step);
-        homeWellRow(g, "ae2lt.gui.home.device_type", Component.translatable(freqMenu().getDeviceName()), y0 + step, textColor(), null, true, step);
-        boolean active = freqMenu().isLinkActive();
-        int statusColor = active ? COL_GREEN : COL_RED;
-        homeWellRow(g, "ae2lt.gui.home.status",
-                Component.translatable(active ? "ae2lt.gui.home.connected" : "ae2lt.gui.home.disconnected"),
-                y0 + step * 2, statusColor, 0xFF000000 | statusColor, !card, step);
-
-        if (card) {
-            renderFrequencyDetails(g, 74, 85, 14);
-            drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_section"), 9, 126,
-                    imageWidth - 18, textColor());
-            boolean chAuto = freqMenu().isAutoConnect();
-            boolean feAuto = freqMenu().isAutoConnectEnergy();
-            LdlibScreens.fillRect(g, 13, 152, 17, 156, chAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
-            drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_channel_" + (chAuto ? "on" : "off")),
-                    20, 150, 68, chAuto ? COL_GREEN : textColor());
-            LdlibScreens.fillRect(g, 125, 152, 129, 156, feAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
-            drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_energy_"
-                            + (!OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable() ? "unavailable" : feAuto ? "on" : "off")),
-                    132, 150, 68, feAuto ? COL_GREEN : textColor());
-            return;
-        }
-        int used = freqMenu().getUsedChannels(), max = freqMenu().getMaxChannels();
-        Component channels = max < 0 ? Component.translatable("ae2lt.gui.home.grid_channels.infinite", used)
-                : Component.translatable("ae2lt.gui.home.grid_channels.value", used, max, Math.max(0, max - used));
-        boolean controller = freqMenu().isController();
-        homeWellRow(g, "ae2lt.gui.home.grid_channels", channels, y0 + step * 3, textColor(), null, controller, step);
-        if (controller) {
-            boolean crossDim = freqMenu().isAdvanced();
-            homeWellRow(g, "ae2lt.gui.home.cross_dimension",
-                    Component.translatable(crossDim ? "ae2lt.gui.home.cross_dimension.yes" : "ae2lt.gui.home.cross_dimension.no"),
-                    y0 + step * 4, crossDim ? COL_GREEN : textColor(), null, false, step);
-        }
-        renderFrequencyDetails(g, 118, 131, 16);
-    }
-
-    private void renderFrequencyDetails(GuiGraphics g, int headerY, int wellTop, int step) {
-        var frequency = ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId());
-        drawFlat(g, Component.translatable("ae2lt.gui.home.frequency_details"), 9, headerY, textColor());
-        int row0Y = wellTop + (step == 16 ? 6 : 5);
-        homeWellRow(g, "ae2lt.gui.frequency.security", frequency == null
-                ? Component.translatable("ae2lt.gui.frequency.none") : getSecurityLabel(frequency.security()),
-                row0Y, textColor(), null, true, step);
-        var access = selfAccess();
-        Component permission = frequency == null ? Component.translatable("ae2lt.gui.frequency.none")
-                : !access.canUse() ? Component.translatable("ae2lt.gui.home.no_access")
-                : Component.literal(accessLabel(access));
-        Integer accessColor = frequency != null && access.canUse() && access.getFormatting().getColor() != null
-                ? (0xFF000000 | access.getFormatting().getColor())
-                : null;
-        homeWellRow(g, "ae2lt.gui.home.access", permission, row0Y + step,
-                frequency != null && !access.canUse() ? COL_RED : textColor(), accessColor, false, step);
-    }
-
-    /** Left-label / right-value row inside an AE2 recessed well, with optional indicator swatch and bottom divider. */
-    private void homeWellRow(GuiGraphics g, String labelKey, Component value, int y, int valueColor,
-            Integer badgeColor, boolean divider, int step) {
-        Component label = Component.translatable(labelKey);
-        drawFlat(g, label, 13, y, textColor());
-        int maxValW = Math.max(30, GUI_WIDTH - 28 - font.width(label) - (badgeColor != null ? 10 : 0));
-        String full = value.getString();
-        String fitted = FittingText.fit(full, maxValW, font::width);
-        int valW = font.width(fitted);
-        int rightX = GUI_WIDTH - 13 - valW;
-        if (badgeColor != null) {
-            int bx = rightX - 9;
-            int by = y + 1;
-            LdlibScreens.fillRect(g, bx, by, bx + 6, by + 6, 0xFF202430);
-            LdlibScreens.fillRect(g, bx + 1, by + 1, bx + 5, by + 5, badgeColor);
-        }
-        g.drawString(font, fitted, rightX, y, valueColor, false);
-        if (!full.equals(fitted)) {
-            addFittedTooltip(rightX, y, valW, 9, value);
-        }
-        if (divider) {
-            int divY = y + (step == 16 ? 12 : 11);
-            LdlibScreens.fillRect(g, 12, divY, GUI_WIDTH - 12, divY + 1, 0xFF878FA5);
-        }
-    }
-
-    private void renderSelectionLabels(GuiGraphics g) {
-        var freqs = ClientFrequencyCache.getAllFrequenciesSorted();
-        var current = ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId());
-
-        Component left = Component.translatable("ae2lt.gui.frequency.current")
-                .append(": ")
-                .append(current != null
-                        ? Component.literal(current.name())
-                        : Component.translatable("ae2lt.gui.frequency.none").withStyle(ChatFormatting.DARK_GRAY));
-        Component right = Component.translatable("ae2lt.gui.frequency.total").append(": " + freqs.size());
-        int rightX = imageWidth - 10 - font.width(right);
-        int leftX = 10;
-        if (current != null) {
-            int labelPrefixW = font.width(Component.translatable("ae2lt.gui.frequency.current").append(": "));
-            drawFlat(g, Component.translatable("ae2lt.gui.frequency.current").append(": "), leftX, 37, textColor());
-            int swatchX = leftX + labelPrefixW;
-            LdlibScreens.fillRect(g, swatchX, 38, swatchX + 6, 44, 0xFF202430);
-            LdlibScreens.fillRect(g, swatchX + 1, 39, swatchX + 5, 43, 0xFF000000 | (current.color() & 0xFFFFFF));
-            drawFlatFitted(g, current.name(), swatchX + 9, 37, Math.max(20, rightX - swatchX - 16), textColor());
-        } else {
-            drawFlatFitted(g, left, leftX, 37, Math.max(20, rightX - 24), textColor());
-        }
-        drawFlat(g, right, rightX, 37, textColor());
-
-        if (filteredFrequencies().isEmpty()) {
-            drawFlatCentered(g, Component.translatable("ae2lt.gui.frequency.none"),
-                    LIST_ROW_X + LIST_ROW_WIDTH / 2, LIST_ROW_FIRST_Y + 56, textColor());
-        }
-    }
-
-    private void renderMemberLabels(GuiGraphics g) {
-        int currentId = freqMenu().getCurrentFrequencyId();
-        if (currentId <= 0) {
-            drawFlatCentered(g, Component.translatable("ae2lt.gui.error.no_frequency"),
-                    LIST_ROW_X + LIST_ROW_WIDTH / 2, LIST_ROW_FIRST_Y + 56, textColor());
-            return;
-        }
-
-        FrequencyAccessLevel myAccess = selfAccess();
-        Component left = Component.translatable("ae2lt.gui.member.your_access",
-                Component.translatable("ae2lt.gui.access." + myAccess.name().toLowerCase()));
-        var members = ClientFrequencyCache.getMembers(currentId);
-        Component right = Component.translatable("ae2lt.gui.frequency.total")
-                .append(": " + members.size());
-        int rightX = LIST_ROW_X + LIST_ROW_WIDTH - 5 - font.width(right);
-        drawFlatFitted(g, left, 12, 31, Math.max(20, rightX - 24), textColor());
-        drawFlat(g, right, rightX, 31, textColor());
-
-        if (members.isEmpty()) {
-            drawFlatCentered(g, Component.translatable("ae2lt.gui.member.none"),
-                    LIST_ROW_X + LIST_ROW_WIDTH / 2, LIST_ROW_FIRST_Y + 56, textColor());
-        }
-    }
-
-    private void renderFormLabels(GuiGraphics g) {
-        if (currentTab == FrequencyPage.TAB_SETTING && ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId()) == null) {
-            drawFlatCentered(g, Component.translatable("ae2lt.gui.error.no_frequency"), imageWidth / 2, 60, textColor());
-            return;
-        }
-        drawFlat(g, Component.translatable("ae2lt.gui.frequency.name").append(":"), 12, 22, textColor());
-        drawFlat(g, Component.translatable("ae2lt.gui.frequency.security").append(":"), 12, 57, textColor());
-        drawFlat(g, Component.translatable("ae2lt.gui.frequency.password").append(":"), 12, 75, textColor());
-        if (editSecurity != FrequencySecurityLevel.ENCRYPTED && passwordField != null) {
-            var bounds = passwordField.getTooltipArea();
-            int bx = bounds.getX() - leftPos;
-            int by = bounds.getY() - topPos;
-            int bw = bounds.getWidth();
-            Blitter.texture("guis/text_field.png", 128, 128).src(0, 12, 1, 12).dest(bx, by).blit(g);
-            for (int x = 1; x < bw - 1; x += 126) {
-                int w = Math.min(126, bw - 1 - x);
-                Blitter.texture("guis/text_field.png", 128, 128).src(1, 12, w, 12).dest(bx + x, by).blit(g);
+    private Label text(UIElement parent, Supplier<Component> value, int x, int y, IntSupplier width,
+            IntSupplier color, Horizontal align) {
+        var label = LdlibScreens.label(Component.empty(), color.getAsInt());
+        label.textStyle(style -> style.textAlignHorizontal(align));
+        parent.addChild(LdlibScreens.at(label, x, y, width.getAsInt(), 9));
+        Component[] previous = {null};
+        Component[] full = {Component.empty()};
+        boolean[] truncated = {false};
+        int[] previousColor = {Integer.MIN_VALUE};
+        int[] previousWidth = {-1};
+        bindVisual(() -> {
+            Component next = value.get();
+            int available = Math.max(0, width.getAsInt());
+            if (!next.equals(previous[0]) || available != previousWidth[0]) {
+                previousWidth[0] = available;
+                label.layout(layout -> layout.width(available));
+                previous[0] = next.copy();
+                full[0] = next;
+                String fitted = FittingText.fit(next.getString(), available, font::width);
+                truncated[0] = !next.getString().equals(fitted);
+                label.setAllowHitTest(truncated[0]);
+                label.setText(truncated[0] ? Component.literal(fitted).setStyle(next.getStyle()) : next);
             }
-            Blitter.texture("guis/text_field.png", 128, 128).src(127, 12, 1, 12).dest(bx + bw - 1, by).blit(g);
-            drawFlatFitted(g, getSecurityLabel(editSecurity), bx + 2, by + 2, INPUT_MAX_WIDTH - 8, 0xFFA0A4B8);
+            int argb = color.getAsInt();
+            if (argb != previousColor[0]) {
+                previousColor[0] = argb;
+                label.textStyle(style -> style.textColor(argb));
+            }
+        });
+        LdlibScreens.tooltip(label, () -> truncated[0] ? List.of(full[0]) : List.of());
+        return label;
+    }
+
+    private Label text(Supplier<Component> value, int x, int y, int width) {
+        return text(inputRoot, value, x, y, width, this::textColor, Horizontal.LEFT);
+    }
+
+    private void bindVisual(Runnable update) {
+        visualUpdates.add(update);
+        update.run();
+    }
+
+    private UIElement block(UIElement parent, int x, int y, int width, int height, int color) {
+        var element = new UIElement().setAllowHitTest(false);
+        element.style(style -> style.background(new ColorRectTexture(color)));
+        parent.addChild(LdlibScreens.at(element, x, y, width, height));
+        return element;
+    }
+
+    private UIElement indicator(UIElement parent, int x, int y, int width, int height, IntSupplier color) {
+        var texture = new ColorRectTexture(color.getAsInt());
+        var element = new UIElement().setAllowHitTest(false).style(style -> style.background(texture));
+        parent.addChild(LdlibScreens.at(element, x, y, width, height));
+        bindVisual(() -> texture.setColor(color.getAsInt()));
+        return element;
+    }
+
+    private void well(UIElement parent, int x, int y, int width, int height) {
+        block(parent, x, y, width, height, 0xFFF2F2F2);
+        block(parent, x + 1, y + 1, width - 2, height - 2, 0xFF9A9FB4);
+        block(parent, x + 1, y + 1, width - 2, 2, 0xFF696D88);
+    }
+
+    private void homeRow(String key, Supplier<Component> value, int y, IntSupplier color,
+            Supplier<Integer> badgeColor, boolean divider, int step) {
+        Component caption = Component.translatable(key);
+        IntSupplier width = () -> Math.max(30, GUI_WIDTH - 28 - font.width(caption)
+                - (badgeColor != null && badgeColor.get() != null ? 10 : 0));
+        text(() -> caption, 13, y, font.width(caption));
+        var label = text(inputRoot, value, GUI_WIDTH - 13 - width.getAsInt(), y, width, color, Horizontal.RIGHT);
+        bindVisual(() -> label.layout(layout -> layout.left(GUI_WIDTH - 13 - width.getAsInt())));
+        if (badgeColor != null) {
+            var badge = new UIElement().setAllowHitTest(false);
+            inputRoot.addChild(LdlibScreens.at(badge, 0, y + 1, 6, 6));
+            block(badge, 0, 0, 6, 6, 0xFF202430);
+            indicator(badge, 1, 1, 4, 4, () -> badgeColor.get() == null ? 0 : badgeColor.get());
+            bindVisual(() -> {
+                badge.setVisible(badgeColor.get() != null);
+                badge.layout(layout -> layout.left(GUI_WIDTH - 22 - font.width(label.getText())));
+            });
         }
-        drawFlat(g, Component.translatable("ae2lt.gui.frequency.color").append(":"), 13, 111, textColor());
+        if (divider) block(inputRoot, 12, y + (step == 16 ? 12 : 11), GUI_WIDTH - 24, 1, 0xFF878FA5);
+    }
 
-        // Live preview card inside the lower recessed well
-        int px = 12, py = 143, pw = INPUT_MAX_WIDTH, ph = 22;
-        LdlibScreens.fillRect(g, px, py, px + pw, py + ph, 0xFF878FA5);
-        LdlibScreens.fillRect(g, px, py, px + pw, py + 1, 0xFF565B70);
-        LdlibScreens.fillRect(g, px, py, px + 1, py + ph, 0xFF565B70);
-        LdlibScreens.fillRect(g, px, py + ph - 1, px + pw, py + ph, 0xFFDADEEB);
-        LdlibScreens.fillRect(g, px + pw - 1, py, px + pw, py + ph, 0xFFDADEEB);
+    private void buildHomeContent() {
+        boolean card = freqMenu().isCardMode();
+        if (card) {
+            well(inputRoot, 6, 23, GUI_WIDTH - 12, 46);
+            well(inputRoot, 6, 85, GUI_WIDTH - 12, 32);
+            well(inputRoot, 6, 139, GUI_WIDTH - 12, 30);
+            block(inputRoot, GUI_WIDTH / 2, 142, 1, 24, 0xFF878FA5);
+        } else {
+            well(inputRoot, 6, 23, GUI_WIDTH - 12, freqMenu().isController() ? 86 : 70);
+            well(inputRoot, 6, 131, GUI_WIDTH - 12, 36);
+        }
+        int step = card ? 14 : 16, y = card ? 28 : 29;
+        homeRow("ae2lt.gui.frequency.current", () -> currentFrequency() == null
+                ? Component.translatable("ae2lt.gui.frequency.none") : Component.literal(currentFrequency().name()),
+                y, this::textColor, () -> currentFrequency() == null ? null : 0xFF000000 | currentFrequency().color(), true, step);
+        homeRow("ae2lt.gui.home.device_type", () -> Component.translatable(freqMenu().getDeviceName()),
+                y + step, this::textColor, null, true, step);
+        homeRow("ae2lt.gui.home.status", () -> Component.translatable(freqMenu().isLinkActive()
+                ? "ae2lt.gui.home.connected" : "ae2lt.gui.home.disconnected"), y + 2 * step,
+                () -> freqMenu().isLinkActive() ? COL_GREEN : COL_RED,
+                () -> 0xFF000000 | (freqMenu().isLinkActive() ? COL_GREEN : COL_RED), !card, step);
+        if (card) {
+            buildFrequencyDetails(74, 85, 14);
+            text(() -> Component.translatable("ae2lt.gui.home.auto_section"), 9, 126, imageWidth - 18);
+            indicator(inputRoot, 13, 152, 4, 4, () -> freqMenu().isAutoConnect() ? 0xFF000000 | COL_GREEN : 0xFF5A6075);
+            text(inputRoot, () -> Component.translatable("ae2lt.gui.home.auto_channel_" + (freqMenu().isAutoConnect() ? "on" : "off")),
+                    20, 150, 68, () -> freqMenu().isAutoConnect() ? COL_GREEN : textColor(), Horizontal.LEFT);
+            indicator(inputRoot, 125, 152, 4, 4, () -> freqMenu().isAutoConnectEnergy() ? 0xFF000000 | COL_GREEN : 0xFF5A6075);
+            text(inputRoot, () -> Component.translatable("ae2lt.gui.home.auto_energy_"
+                    + (!OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable() ? "unavailable" : freqMenu().isAutoConnectEnergy() ? "on" : "off")),
+                    132, 150, 68, () -> freqMenu().isAutoConnectEnergy() ? COL_GREEN : textColor(), Horizontal.LEFT);
+        } else {
+            homeRow("ae2lt.gui.home.grid_channels", () -> {
+                int used = freqMenu().getUsedChannels(), max = freqMenu().getMaxChannels();
+                return max < 0 ? Component.translatable("ae2lt.gui.home.grid_channels.infinite", used)
+                        : Component.translatable("ae2lt.gui.home.grid_channels.value", used, max, Math.max(0, max - used));
+            }, y + step * 3, this::textColor, null, freqMenu().isController(), step);
+            if (freqMenu().isController()) homeRow("ae2lt.gui.home.cross_dimension", () -> Component.translatable(freqMenu().isAdvanced()
+                    ? "ae2lt.gui.home.cross_dimension.yes" : "ae2lt.gui.home.cross_dimension.no"), y + step * 4,
+                    () -> freqMenu().isAdvanced() ? COL_GREEN : textColor(), null, false, step);
+            buildFrequencyDetails(118, 131, 16);
+        }
+    }
 
-        LdlibScreens.fillRect(g, px + 6, py + 7, px + 14, py + 15, 0xFF202430);
-        LdlibScreens.fillRect(g, px + 7, py + 8, px + 13, py + 14, editColor | 0xFF000000);
-        String previewName = (nameField != null && !nameField.getValue().isBlank())
-                ? nameField.getValue()
-                : Component.translatable("ae2lt.gui.frequency.name").getString();
-        String secSuffix = " [" + getSecurityLabel(editSecurity).getString() + "]";
-        String fittedPreview = FittingText.fit(previewName + secSuffix, pw - 26, font::width);
-        g.drawString(font, fittedPreview, px + 18, py + 7, textColor(), false);
+    private void buildFrequencyDetails(int headerY, int wellTop, int step) {
+        text(() -> Component.translatable("ae2lt.gui.home.frequency_details"), 9, headerY, GUI_WIDTH - 18);
+        int y = wellTop + (step == 16 ? 6 : 5);
+        homeRow("ae2lt.gui.frequency.security", () -> currentFrequency() == null
+                ? Component.translatable("ae2lt.gui.frequency.none") : getSecurityLabel(currentFrequency().security()),
+                y, this::textColor, null, true, step);
+        homeRow("ae2lt.gui.home.access", () -> currentFrequency() == null ? Component.translatable("ae2lt.gui.frequency.none")
+                : !selfAccess().canUse() ? Component.translatable("ae2lt.gui.home.no_access") : Component.literal(accessLabel(selfAccess())),
+                y + step, () -> currentFrequency() != null && !selfAccess().canUse() ? COL_RED : textColor(),
+                () -> currentFrequency() != null && selfAccess().canUse() && selfAccess().getFormatting().getColor() != null
+                        ? 0xFF000000 | selfAccess().getFormatting().getColor() : null, false, step);
+    }
+
+    private Label centered(Supplier<Component> value, int x, int y, int width) {
+        return text(inputRoot, value, x, y, width, this::textColor, Horizontal.CENTER);
+    }
+
+    private UIElement buildListSummary(Supplier<Component> left, IntSupplier total, int y) {
+        var summary = new UIElement().setAllowHitTest(false);
+        inputRoot.addChild(LdlibScreens.at(summary, 0, y, GUI_WIDTH, 9));
+        Supplier<Component> right = () -> Component.translatable("ae2lt.gui.frequency.total").append(": " + total.getAsInt());
+        text(summary, left, 12, 0, () -> Math.max(20, LIST_ROW_X + LIST_ROW_WIDTH - 29 - font.width(right.get())),
+                this::textColor, Horizontal.LEFT);
+        text(summary, right, LIST_ROW_X + 5, 0, LIST_ROW_WIDTH - 10, this::textColor, Horizontal.RIGHT).setAllowHitTest(false);
+        return summary;
+    }
+
+    private void buildSelectionSummary() {
+        Supplier<Component> total = () -> Component.translatable("ae2lt.gui.frequency.total")
+                .append(": " + ClientFrequencyCache.getAllFrequenciesSorted().size());
+        var prefix = Component.translatable("ae2lt.gui.frequency.current").append(": ");
+        int swatchX = 10 + font.width(prefix);
+        text(() -> prefix, 10, 37, font.width(prefix));
+        var badge = new UIElement().setAllowHitTest(false);
+        inputRoot.addChild(LdlibScreens.at(badge, swatchX, 38, 6, 6));
+        block(badge, 0, 0, 6, 6, 0xFF202430);
+        indicator(badge, 1, 1, 4, 4, () -> currentFrequency() == null ? 0 : 0xFF000000 | currentFrequency().color());
+        bindVisual(() -> badge.setVisible(currentFrequency() != null));
+        var name = text(inputRoot, () -> currentFrequency() == null ? Component.translatable("ae2lt.gui.frequency.none")
+                        .withStyle(ChatFormatting.DARK_GRAY) : Component.literal(currentFrequency().name()),
+                swatchX + 9, 37, () -> Math.max(20, GUI_WIDTH - 10 - font.width(total.get()) - swatchX - 16), this::textColor, Horizontal.LEFT);
+        bindVisual(() -> name.layout(layout -> layout.left(swatchX + (currentFrequency() == null ? 0 : 9))));
+        text(inputRoot, total, 10, 37, GUI_WIDTH - 20, this::textColor, Horizontal.RIGHT).setAllowHitTest(false);
+        var empty = centered(() -> Component.translatable("ae2lt.gui.frequency.none"), LIST_ROW_X, LIST_ROW_FIRST_Y + 56, LIST_ROW_WIDTH);
+        bindVisual(() -> empty.setVisible(filteredFrequencies().isEmpty()));
+    }
+
+    private void buildFormContent() {
+        text(() -> Component.translatable("ae2lt.gui.frequency.name").append(":"), 12, 22, INPUT_MAX_WIDTH);
+        text(() -> Component.translatable("ae2lt.gui.frequency.security").append(":"), 12, 57, 108);
+        text(() -> Component.translatable("ae2lt.gui.frequency.password").append(":"), 12, 75, INPUT_MAX_WIDTH);
+        var passwordMode = new UIElement().setAllowHitTest(false);
+        passwordMode.style(style -> style.background(new LdlibStyleSprite(ResourceLocation.parse("ae2:textures/guis/text_field.png"), 128, 128)
+                .slice(0, 12, 128, 12).setBorder(1, 0, 1, 0)));
+        inputRoot.addChild(LdlibScreens.at(passwordMode, 12, 88, INPUT_MAX_WIDTH, INPUT_HEIGHT));
+        text(passwordMode, () -> getSecurityLabel(editSecurity), 2, 2, INPUT_MAX_WIDTH - 8, () -> 0xFFA0A4B8, Horizontal.LEFT);
+        bindVisual(() -> passwordMode.setVisible(editSecurity != FrequencySecurityLevel.ENCRYPTED));
+        text(() -> Component.translatable("ae2lt.gui.frequency.color").append(":"), 13, 111, 100);
+        var preview = block(inputRoot, 12, 143, INPUT_MAX_WIDTH, 22, 0xFF878FA5);
+        block(preview, 0, 0, INPUT_MAX_WIDTH, 1, 0xFF565B70);
+        block(preview, 0, 0, 1, 22, 0xFF565B70);
+        block(preview, 0, 21, INPUT_MAX_WIDTH, 1, 0xFFDADEEB);
+        block(preview, INPUT_MAX_WIDTH - 1, 0, 1, 22, 0xFFDADEEB);
+        block(preview, 6, 7, 8, 8, 0xFF202430);
+        indicator(preview, 7, 8, 6, 6, () -> editColor | 0xFF000000);
+        text(preview, () -> Component.literal((nameField.getValue().isBlank()
+                ? Component.translatable("ae2lt.gui.frequency.name").getString() : nameField.getValue())
+                + " [" + getSecurityLabel(editSecurity).getString() + "]"), 18, 7, INPUT_MAX_WIDTH - 26, this::textColor, Horizontal.LEFT);
+    }
+
+    private void rowText(UIElement row, Component value, int x, int y, int width, int color) {
+        String fitted = FittingText.fit(value.getString(), width, font::width);
+        var label = LdlibScreens.label(Component.literal(fitted).setStyle(value.getStyle()), color);
+        row.addChild(LdlibScreens.at(label, x, y, width, 9));
+        if (!value.getString().equals(fitted)) LdlibScreens.tooltip(label, () -> List.of(value));
+        else label.setAllowHitTest(false);
+    }
+
+    private void refreshListData() {
+        if (visiblePage != null) visiblePage.data.forEach(Runnable::run);
     }
 
     private static Component getSecurityLabel(FrequencySecurityLevel level) {
@@ -1317,30 +1355,11 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        commonUpdates.forEach(Runnable::run);
+        if (hasModal()) modalUpdates.forEach(Runnable::run);
+        else if (visiblePage != null) visiblePage.visuals.forEach(Runnable::run);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
-        renderFittedTextTooltip(g, mouseX, mouseY);
-    }
-
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            if (currentTab == FrequencyPage.TAB_SELECTION && selectionSearchField != null
-                    && selectionSearchField.visible && selectionSearchField.isMouseOver(mouseX, mouseY)) {
-                selectionSearchField.setValue("");
-                setFocused(selectionSearchField);
-                selectionSearchField.setFocused(true);
-                return true;
-            }
-            if ((currentTab == FrequencyPage.TAB_CREATE || currentTab == FrequencyPage.TAB_SETTING)
-                    && nameField != null && nameField.visible && nameField.isMouseOver(mouseX, mouseY)) {
-                nameField.setValue("");
-                setFocused(nameField);
-                nameField.setFocused(true);
-                return true;
-            }
-        }
-        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
@@ -1356,35 +1375,17 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             }
         } else if (deleteConfirmOpen && keyCode == GLFW.GLFW_KEY_ESCAPE) {
             deleteConfirmOpen = false;
-            scheduleRebuild();
+            scheduleRefresh();
             return true;
         } else if (popupMemberUUID != null && keyCode == GLFW.GLFW_KEY_ESCAPE) {
             closePopup();
-            scheduleRebuild();
+            scheduleRefresh();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     // Helpers
-
-    private void renderFittedTextTooltip(GuiGraphics g, int mouseX, int mouseY) {
-        for (int i = fittedTextTooltips.size() - 1; i >= 0; i--) {
-            var tooltip = fittedTextTooltips.get(i);
-            var area = tooltip.area();
-            if (isWithinArea(mouseX, mouseY, area)) {
-                g.renderComponentTooltip(font, List.of(tooltip.text()), mouseX, mouseY);
-                return;
-            }
-        }
-    }
-
-    private static boolean isWithinArea(int mouseX, int mouseY, Rect2i area) {
-        return mouseX >= area.getX()
-                && mouseX < area.getX() + area.getWidth()
-                && mouseY >= area.getY()
-                && mouseY < area.getY() + area.getHeight();
-    }
 
     private boolean isSelf(UUID uuid) {
         var mc = Minecraft.getInstance();
@@ -1418,155 +1419,144 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         return Component.translatable("ae2lt.gui.access." + a.name().toLowerCase()).getString();
     }
 
-    private record FittedTextTooltip(Rect2i area, Component text) {}
-
-    /** AE2 color swatch button in the Create / Settings form. */
-    private final class ColorSwatchButton extends AE2Button {
-        private final int swatchColor;
-
-        ColorSwatchButton(int x, int y, int width, int height, int swatchColor) {
-            super(x, y, width, height, Component.literal(" "), btn -> editColor = swatchColor);
-            this.swatchColor = swatchColor;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            boolean selected = swatchColor == editColor;
-            boolean hovered = active && isHoveredOrFocused();
-            LdlibScreens.fillRect(g, x, y, x + w, y + h, selected ? 0xFFFFFFFF : hovered ? 0xFFDAFFFF : 0xFF363B4E);
-            LdlibScreens.fillRect(g, x + 1, y + 1, x + w - 1, y + h - 1, 0xFF202430);
-            LdlibScreens.fillRect(g, x + 2, y + 2, x + w - 2, y + h - 2, swatchColor | 0xFF000000);
-        }
+    private Button swatchButton(int x, int y, int width, int height, int color) {
+        var button = new Button().noText();
+        var edge = new ColorRectTexture(0xFF363B4E);
+        button.buttonStyle(style -> style.baseTexture(edge).hoverTexture(edge).pressedTexture(edge));
+        block(button, 1, 1, width - 2, height - 2, 0xFF202430);
+        block(button, 2, 2, width - 4, height - 4, color | 0xFF000000);
+        bindVisual(() -> edge.setColor(color == editColor ? 0xFFFFFFFF
+                : button.isActive() && (button.isHover() || button.isFocused()) ? 0xFFDAFFFF : 0xFF363B4E));
+        button.setOnClick(event -> editColor = color);
+        inputRoot.addChild(LdlibScreens.at(button, x - leftPos, y - topPos, width, height));
+        return button;
     }
 
-    /** AE2 list row with a persistent binding badge independent of hover/focus, preserving label colours. */
-    private final class RowSpriteButton extends AE2Button {
-        private final boolean bound;
-        private final Component boundLabel = Component.translatable("ae2lt.gui.frequency.bound");
-        RowSpriteButton(int x, int y, int width, int height,
-                Component message, OnPress onPress) {
-            this(x, y, width, height, message, false, onPress);
-        }
-
-        RowSpriteButton(int x, int y, int width, int height,
-                Component message, boolean bound, OnPress onPress) {
-            super(x, y, width, height, message, onPress);
-            this.bound = bound;
-            if (bound) {
-                setTooltip(Tooltip.create(Component.empty().append(message).append(" — ").append(boundLabel)));
-            } else if (!message.getString().equals(FittingText.fit(message.getString(), labelWidth(), font::width))) {
-                setTooltip(Tooltip.create(message));
-            }
-        }
-
-        private int labelWidth() { return getWidth() - 22 - (bound ? font.width(boundLabel) + 14 : 0); }
-
-        @Override
-        protected net.minecraft.network.chat.MutableComponent createNarrationMessage() {
-            return bound ? Component.empty().append(super.createNarrationMessage()).append(". ").append(boundLabel)
-                    : super.createNarrationMessage();
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            boolean hover = active && isHoveredOrFocused();
-            if (bound) {
-                LdlibScreens.fillRect(g, x, y, x + w, y + h, hover ? 0xFF88C0F4 : 0xFF78B0E4);
-                LdlibScreens.fillRect(g, x, y, x + w, y + 1, 0xFFDAFFFF);
-                LdlibScreens.fillRect(g, x, y + h - 1, x + w, y + h, 0xFF5282B8);
-                LdlibScreens.fillRect(g, x, y, x + 2, y + h, 0xFF1864AB);
-            } else {
-                ATLAS_SELECTION.draw(g, x, y, 0, hover ? 232 : 208, w, h);
-            }
-
-            TextColor styleColor = getMessage().getStyle().getColor();
-            int textY = y + (h - 8) / 2;
-            int textX = x + 6;
-            if (styleColor != null) {
-                int rgb = 0xFF000000 | styleColor.getValue();
-                LdlibScreens.fillRect(g, x + 6, y + (h - 6) / 2, x + 12, y + (h - 6) / 2 + 6, 0xFF202430);
-                LdlibScreens.fillRect(g, x + 7, y + (h - 6) / 2 + 1, x + 11, y + (h - 6) / 2 + 5, rgb);
-                textX = x + 16;
-            }
-
-            int textColor = bound ? 0xFF102840 : textColor();
-            String full = getMessage().getString();
-            String fitted = FittingText.fit(full, labelWidth(), font::width);
-            g.drawString(font, fitted, textX, textY, textColor, false);
-
-            if (bound) {
-                int bw = font.width(boundLabel) + 6;
-                int bx = x + w - bw - 4;
-                int by = y + (h - 12) / 2;
-                LdlibScreens.fillRect(g, bx, by, bx + bw, by + 12, 0x44183858);
-                g.drawString(font, boundLabel, bx + 3, textY, 0xFF102840, false);
-            }
-        }
+    private static final class FrequencyRow extends Button {
+        Runnable refreshBinding;
     }
 
-    /** Bridges the native composite widget into this container screen's event routing. */
-    private final class ScrollbarWidget extends AbstractWidget {
-        private final LdlibRowScroller delegate = new LdlibRowScroller();
-        private final java.util.function.IntConsumer onScroll;
-        private int lastScroll;
-
-        ScrollbarWidget(int x, int y, int trackHeight, int totalItems, int visibleItems,
-                int initialScroll, java.util.function.IntConsumer onScroll) {
-            super(x, y, SCROLLBAR_WIDTH, trackHeight, Component.empty());
-            this.onScroll = onScroll;
-            delegate.setPosition(new Point(x, y));
-            delegate.setHeight(trackHeight);
-            delegate.setRange(0, Math.max(0, totalItems - visibleItems), 1);
-            delegate.setCurrentScroll(initialScroll);
-            lastScroll = delegate.getCurrentScroll();
-        }
-        private void sync() {
-            int current = delegate.getCurrentScroll();
-            if (current != lastScroll) { lastScroll = current; onScroll.accept(current); }
-        }
-        void tick() { delegate.tick(); sync(); }
-        boolean handleScroll(double delta) {
-            boolean handled = delegate.onMouseWheel(new Point(getX(), getY()), delta);
-            sync(); return handled;
-        }
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
-            SmallScrollbarTrack.draw(g, delegate.getBounds(), 0, 0);
-            delegate.drawForegroundLayer(g, delegate.getBounds(), new Point(mx, my));
-        }
-        @Override public boolean mouseClicked(double x, double y, int button) {
-            if (!visible || !active || !isMouseOver(x, y)) return false;
-            boolean handled = delegate.onMouseDown(new Point((int)x, (int)y), button);
-            sync(); return handled;
-        }
-        @Override public boolean mouseReleased(double x, double y, int button) {
-            return delegate.onMouseUp(new Point((int)x, (int)y), button);
-        }
-        @Override protected void onDrag(double x, double y, double dx, double dy) {
-            drag(x, y, 0);
-        }
-        boolean drag(double x, double y, int button) {
-            boolean handled = delegate.onMouseDrag(new Point((int)x, (int)y), button);
-            sync(); return handled;
-        }
-        @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
+    private Button rowButton(Component message, java.util.function.Consumer<Button> action) {
+        return rowButton(message, () -> false, action);
     }
 
+    private Button rowButton(Component message, java.util.function.BooleanSupplier bound, java.util.function.Consumer<Button> action) {
+        int width = LIST_ROW_WIDTH, height = LIST_ROW_BUTTON_HEIGHT;
+        var button = new FrequencyRow();
+        button.noText();
+        var boundLabel = Component.translatable("ae2lt.gui.frequency.bound");
+        var plain = LdlibScreens.either(() -> button.isActive() && (button.isHover() || button.isFocused()),
+                ATLAS_SELECTION.slice(0, 232, width, height), ATLAS_SELECTION.slice(0, 208, width, height));
+        var selected = LdlibScreens.either(() -> button.isActive() && (button.isHover() || button.isFocused()),
+                new ColorRectTexture(0xFF88C0F4), new ColorRectTexture(0xFF78B0E4));
+        var face = LdlibScreens.either(bound, selected, plain);
+        button.buttonStyle(style -> style.baseTexture(face).hoverTexture(face).pressedTexture(face));
+        var topEdge = block(button, 0, 0, width, 1, 0xFFDAFFFF);
+        var bottomEdge = block(button, 0, height - 1, width, 1, 0xFF5282B8);
+        var leftEdge = block(button, 0, 0, 2, height, 0xFF1864AB);
+        button.setOnClick(event -> action.accept(button));
+        TextColor styleColor = message.getStyle().getColor();
+        int textX = styleColor == null ? 6 : 16;
+        if (styleColor != null) {
+            block(button, 6, (height - 6) / 2, 6, 6, 0xFF202430);
+            block(button, 7, (height - 6) / 2 + 1, 4, 4, 0xFF000000 | styleColor.getValue());
+        }
+        var label = LdlibScreens.label(Component.empty(), textColor());
+        label.setAllowHitTest(false);
+        button.addChild(LdlibScreens.at(label, textX, (height - 8) / 2, width - 22, 9));
+        int badgeWidth = font.width(boundLabel) + 6;
+        var badge = block(button, width - badgeWidth - 4, (height - 12) / 2, badgeWidth, 12, 0x44183858);
+        rowText(badge, boundLabel, 3, 2, badgeWidth - 6, 0xFF102840);
+        badge.getChildren().forEach(child -> child.setAllowHitTest(false));
+        boolean[] previous = {!bound.getAsBoolean()};
+        boolean[] truncated = {false};
+        Runnable update = () -> {
+            boolean activeBinding = bound.getAsBoolean();
+            if (previous[0] == activeBinding) return;
+            previous[0] = activeBinding;
+            int labelWidth = width - 22 - (activeBinding ? font.width(boundLabel) + 14 : 0);
+            String fitted = FittingText.fit(message.getString(), labelWidth, font::width);
+            truncated[0] = !message.getString().equals(fitted);
+            label.setText(Component.literal(fitted));
+            label.layout(layout -> layout.width(labelWidth));
+            label.textStyle(style -> style.textColor(activeBinding ? 0xFF102840 : textColor()));
+            topEdge.setVisible(activeBinding);
+            bottomEdge.setVisible(activeBinding);
+            leftEdge.setVisible(activeBinding);
+            badge.setVisible(activeBinding);
+        };
+        update.run();
+        button.refreshBinding = update;
+        LdlibScreens.tooltip(button, () -> bound.getAsBoolean()
+                ? List.of(Component.empty().append(message).append(" — ").append(boundLabel))
+                : truncated[0] ? List.of(message) : List.of());
+        button.layout(layout -> layout.width(width).height(height));
+        return button;
+    }
+
+    private <T> void addList(Supplier<List<T>> source, IntSupplier savedScroll, java.util.function.IntConsumer onScroll,
+            java.util.function.Function<T, UIElement> rowProvider) {
+        class State {
+            List<T> items = List.of();
+            int row;
+            int maximum() { return Math.max(0, items.size() - ITEMS_PER_PAGE_LIST); }
+        }
+        var state = new State();
+        int height = ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT;
+        var view = pages.get(currentTab);
+        var rows = LdlibScreens.<T>virtualRows(LIST_ROW_HEIGHT, item -> {
+            var element = rowProvider.apply(item);
+            if (element instanceof FrequencyRow row) {
+                view.visuals.add(row.refreshBinding);
+                element.addEventListener(UIEvents.REMOVED, event -> {
+                    if (event.target == row) view.visuals.remove(row.refreshBinding);
+                });
+            }
+            return element;
+        });
+        var face = LdlibScreens.either(() -> state.maximum() > 0, VanillaSpriteTexture.of(Scrollbar.SMALL.enabledSprite()),
+                VanillaSpriteTexture.of(Scrollbar.SMALL.disabledSprite()));
+        var scrollbar = LdlibScreens.thumbScroller(face, face, Scrollbar.SMALL.handleHeight(), height);
+        scrollbar.style(style -> style.background((g, mx, my, x, y, w, h, ticks) ->
+                SmallScrollbarTrack.draw(g, new Rect2i((int) x, (int) y, SCROLLBAR_WIDTH, (int) h), 0, 0)));
+        Runnable sync = () -> {
+            int maximum = state.maximum();
+            LdlibScreens.syncRowThumb(scrollbar, state.row, maximum);
+            LdlibScreens.positionThumbPixels(scrollbar, maximum == 0 ? 0
+                    : state.row * (height - Scrollbar.SMALL.handleHeight()) / maximum, Scrollbar.SMALL.handleHeight());
+            LdlibScreens.scrollVirtualRows(rows, state.row, maximum);
+        };
+        java.util.function.IntConsumer scrollTo = next -> {
+            state.row = clampScroll(next, state.items.size(), ITEMS_PER_PAGE_LIST);
+            onScroll.accept(state.row);
+            sync.run();
+        };
+        scrollbar.setOnValueChanged(value -> scrollTo.accept(Math.round(value * state.maximum())));
+        var region = new UIElement().setOverflowVisible(true);
+        region.addEventListener(UIEvents.MOUSE_WHEEL, event -> {
+            if (state.maximum() > 0 && event.deltaY != 0) {
+                scrollTo.accept((int) (state.row - Math.clamp(event.deltaY, -1.0, 1.0)));
+                event.stopPropagation();
+            }
+        }, true);
+        region.addChild(LdlibScreens.at(rows, 0, 0, LIST_ROW_WIDTH, height));
+        region.addChild(LdlibScreens.at(scrollbar, SCROLLBAR_X - LIST_ROW_X,
+                SCROLLBAR_Y - LIST_ROW_FIRST_Y, SCROLLBAR_WIDTH, height));
+        inputRoot.addChild(LdlibScreens.at(region, LIST_ROW_X, LIST_ROW_FIRST_Y, GUI_WIDTH - LIST_ROW_X, height));
+        view.scrollSync = sync;
+        dataUpdates.add(() -> {
+            List<T> next = List.copyOf(source.get());
+            if (!next.equals(state.items)) {
+                state.items = next;
+                rows.setItems(next);
+            }
+            scrollTo.accept(savedScroll.getAsInt());
+        });
+    }
+
+    // AbstractContainerScreen handles slot dragging directly; retain the existing LDLib input bridge.
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        if (currentScrollbar != null && currentScrollbar.drag(x, y, button)) return true;
-        return super.mouseDragged(x, y, button, dx, dy);
-    }
-
-    @Override public boolean mouseReleased(double x, double y, int button) {
-        if (currentScrollbar != null) currentScrollbar.mouseReleased(x, y, button);
-        return super.mouseReleased(x, y, button);
-    }
-
-    @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (currentScrollbar != null && x >= leftPos + LIST_ROW_X && x < leftPos + GUI_WIDTH
-                && y >= topPos + LIST_ROW_FIRST_Y && y < topPos + LIST_ROW_FIRST_Y + ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT
-                && currentScrollbar.handleScroll(dy)) return true;
-        return super.mouseScrolled(x, y, dx, dy);
+        return (inputUi != null && inputUi.getWidget().mouseDragged(x, y, button, dx, dy))
+                || super.mouseDragged(x, y, button, dx, dy);
     }
 }

@@ -9,40 +9,42 @@ import org.junit.jupiter.api.Test;
 
 class ControllerLdlibTreeContractTest {
     private static String read(String path) throws Exception {
-        return Files.readString(Path.of("src/main/java/com/moakiee/ae2lt/client/" + path));
+        return Files.readString(Path.of("src/main/java/com/moakiee/ae2lt/ui/machine/" + path));
     }
 
     @Test
     void controllerScreensDrawAndHandleControlsThroughTheLdlibRoot() throws Exception {
-        String base = read("machine/MultiblockControllerScreen.java");
-        String matrix = read("machine/MatrixControllerScreen.java");
-        String tianshu = read("tianshu/TianshuSupercomputerControllerScreen.java");
+        String base = read("MultiblockControllerUi.java");
+        String matrix = read("MatrixControllerUi.java");
+        String tianshu = read("TianshuSupercomputerControllerUi.java");
 
-        assertTrue(base.contains("LdlibScreens.embed(this, buildRoot(), this::addRenderableWidget)"));
-        assertTrue(base.contains("protected abstract View view();"));
-        assertFalse(base.contains("renderLabels("));
-        assertFalse(base.contains("atlas.draw(graphics, leftPos"));
-        for (String screen : new String[] {matrix, tianshu}) {
-            assertFalse(screen.contains("addRenderableWidget("));
-            assertFalse(screen.contains("TextureToggleButton"));
-            assertFalse(screen.contains("LdlibAe2Button"));
-            assertFalse(screen.contains("renderLabels("));
-            assertTrue(screen.contains("LdlibToolbarButton.toolbar("));
+        assertTrue(base.contains("new MachineUiBuilder(player, GUI_WIDTH, GUI_HEIGHT)"));
+        assertTrue(base.contains("addServerEventListener(UIEvents.MOUSE_DOWN"));
+        for (String ui : new String[] {matrix, tianshu}) {
+            assertTrue(ui.contains("MultiblockControllerUi.create("));
+            assertTrue(ui.contains("MultiblockControllerUi.sideButton("));
         }
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/menu/MatrixControllerMenu.java")));
+        assertFalse(Files.exists(Path.of("src/main/java/com/moakiee/ae2lt/menu/TianshuSupercomputerControllerMenu.java")));
     }
 
     @Test
     void controllersKeepTheirActionsAndSideLayout() throws Exception {
-        String matrix = read("machine/MatrixControllerScreen.java");
-        String tianshu = read("tianshu/TianshuSupercomputerControllerScreen.java");
+        String matrix = read("MatrixControllerUi.java");
+        String migration = read("MatrixMigrationUi.java");
+        String tianshu = read("TianshuSupercomputerControllerUi.java");
 
-        assertTrue(matrix.contains("LdlibToolbarButton.toolbar(-18, 0, () -> BUILD"));
-        assertTrue(matrix.contains("LdlibToolbarButton.toolbar(-18, 22, () -> UPGRADE"));
-        assertTrue(matrix.contains("migration.ldlibButton(-18, 44)"));
-        assertTrue(matrix.contains("MatrixControllerActionPacket.Action.AUTO_BUILD"));
-        assertTrue(matrix.contains("MatrixControllerActionPacket.Action.UPGRADE_PATTERN_STORAGE"));
-        assertTrue(tianshu.contains("TianshuControllerActionPacket.Action.OPEN_ALGORITHM_SELECTION"));
-        assertTrue(tianshu.contains("LdlibToolbarButton.tab(imageWidth, 0, Icon.PRIORITY"));
-        assertTrue(tianshu.contains("SwitchGuisPacket.openSubMenu(PriorityMenu.TYPE)"));
+        assertTrue(matrix.contains("sideButton(ui, \"autoBuild\", -18, 0, () -> \"quick_build\""));
+        assertTrue(matrix.contains("sideButton(ui, \"upgradePatternStorage\", -18, 22, () -> \"pattern_storage_upgrade\""));
+        assertTrue(matrix.contains("MatrixMigrationUi.install(ui, () -> host, -18, 44"));
+        assertTrue(migration.contains("sideButton(ui, \"migration\", buttonX, buttonY"));
+        assertTrue(matrix.contains("host::autoBuild"));
+        assertTrue(matrix.contains("host::upgradePatternStorage"));
+        assertTrue(tianshu.contains("sideButton(ui, \"autoBuild\", -18, 0, () -> \"quick_build\""));
+        assertTrue(tianshu.contains("sideButton(ui, \"algorithmSelection\", -18, 22, () -> \"algorithm_settings\""));
+        assertTrue(tianshu.contains("openAlgorithmSelection(host, serverPlayer)"));
+        assertTrue(tianshu.contains("NativeInterfaceClient.priorityTab("));
+        assertTrue(tianshu.contains("settings.priorityButton(priority)"));
+        assertFalse(tianshu.contains("PriorityMenu.TYPE"));
     }
 }

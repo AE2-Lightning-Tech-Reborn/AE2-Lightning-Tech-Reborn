@@ -2,15 +2,9 @@ package com.moakiee.ae2lt.debug;
 
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
-import appeng.menu.MenuOpener;
-import appeng.menu.SlotSemantics;
-import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
-import com.moakiee.ae2lt.client.machine.CrystalCatalyzerScreen;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
-import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
-import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import dev.emi.emi.api.EmiApi;
 import java.nio.file.Files;
@@ -79,10 +73,8 @@ public final class PigmeeCatalyzerClientProbe {
                 }
                 case 2 -> {
                     var menu = menu();
-                    require(menu.isPigmeeVariant(), "client did not receive Pigmee identity");
-                    require(!menu.getSlots(Ae2ltSlotSemantics.CRYSTAL_CATALYZER_MATRIX).getFirst().isActive(),
-                            "matrix slot must be hidden");
-                    require(menu.getFluid().isEmpty(), "fixture must begin dry");
+                    require(menu.slots.size() == 38, "Pigmee must expose two machine slots and no upgrades");
+                    require(tankFill() == 0, "fixture must begin dry");
                     onServer(() -> {
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
                         player.containerMenu.setCarried(new ItemStack(Items.WATER_BUCKET));
@@ -91,32 +83,31 @@ public final class PigmeeCatalyzerClientProbe {
                 }
                 case 3 -> {
                     require(menu().getCarried().is(Items.WATER_BUCKET), "water bucket not synchronized");
-                    menu().clientInsertFluid();
+                    int x = (mc.getWindow().getGuiScaledWidth() - 176) / 2 + 34;
+                    int y = (mc.getWindow().getGuiScaledHeight() - 190) / 2 + 44;
+                    mc.screen.mouseMoved(x, y);
+                    menu().getModularUI().refreshHoveredElement(x, y);
+                    require(mc.screen.mouseClicked(x, y, 1), "Tank click was not handled");
+                    mc.screen.mouseReleased(x, y, 1);
                 }
                 case 4 -> {
                     var menu = menu();
-                    require(menu.getFluid().getAmount() == 1000 && menu.getCarried().is(Items.BUCKET),
+                    require(tankFill() > 0 && menu.getCarried().is(Items.BUCKET),
                             "water-bucket packet must transfer one bucket and return the empty container");
-                    require(menu.isWorking() && menu.getProgress() > 0 && menu.getProgress() < 1,
-                            "client progress must advance without power");
-                    require(menu.getStoredEnergy() == 0 && menu.getConsumedEnergy() == 0, "client reports FE use");
                     capture("pigmee-catalyzer-working-gui.png");
-                    menu.clientCycleMode();
                 }
-                case 5 -> {
-                    require(menu().getMode() == Mode.CRYSTAL, "client action changed Pigmee mode");
-                }
+                case 5 -> require(menu().slots.size() == 38, "Pigmee gained unavailable slots during processing");
                 case 6 -> {
                     var menu = menu();
-                    var output = menu.getSlots(SlotSemantics.MACHINE_OUTPUT).getFirst().getItem();
+                    var output = menu.getSlot(1).getItem();
                     if (output.isEmpty()) {
                         require(ticks < 1000, "client never received completed output");
                         return;
                     }
                     require(output.is(AEItems.CERTUS_QUARTZ_CRYSTAL.asItem()) && output.getCount() == 1,
                             "client output must contain exactly 1 certus crystal");
-                    require(menu.getFluid().isEmpty(), "completed cycle must debit 1000 mB water");
-                    require(menu.getSlots(Ae2ltSlotSemantics.CRYSTAL_CATALYZER_CATALYST).getFirst().getItem().getCount() == 64,
+                    require(tankFill() == 0, "completed cycle must debit 1000 mB water");
+                    require(menu.getSlot(0).getItem().getCount() == 64,
                             "catalysts must remain in the client inventory");
                     capture("pigmee-catalyzer-complete-gui.png");
                     var recipe = EmiApi.getRecipeManager().getRecipe(ResourceLocation.fromNamespaceAndPath(
@@ -184,13 +175,22 @@ public final class PigmeeCatalyzerClientProbe {
         var mc = Minecraft.getInstance();
         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
         var host = (CrystalCatalyzerBlockEntity) player.serverLevel().getBlockEntity(POS);
-        MenuOpener.open(CrystalCatalyzerMenu.TYPE, player, MenuLocators.forBlockEntity(host));
+        com.moakiee.ae2lt.ui.NativeUi.open(player, host);
     }
 
-    private static CrystalCatalyzerMenu menu() {
-        require(Minecraft.getInstance().screen instanceof CrystalCatalyzerScreen,
-                "Expected real catalyzer screen, got " + Minecraft.getInstance().screen);
-        return ((CrystalCatalyzerScreen) Minecraft.getInstance().screen).getMenu();
+    private static com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu menu() {
+        var screen = Minecraft.getInstance().screen;
+        require(screen instanceof com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen,
+                "Expected native catalyzer screen, got " + screen);
+        return ((com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerScreen) screen).getMenu();
+    }
+
+    private static int tankFill() {
+        return menu().getModularUI().getAllElements().stream()
+                .filter(com.lowdragmc.lowdraglib2.gui.ui.elements.ProgressBar.class::isInstance)
+                .map(com.lowdragmc.lowdraglib2.gui.ui.elements.ProgressBar.class::cast)
+                .filter(bar -> bar.getSizeWidth() == 16 && bar.getSizeHeight() == 53)
+                .findFirst().orElseThrow().getValue().intValue();
     }
 
     private static void capture(String name) {

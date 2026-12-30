@@ -5,19 +5,12 @@ import java.util.Random;
 import java.util.UUID;
 
 import appeng.api.stacks.GenericStack;
-import appeng.menu.AEBaseMenu;
-import appeng.menu.SlotSemantics;
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.factory.LDMenuTypes;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import com.moakiee.ae2lt.blockentity.MiningFactoryBlockEntity;
 import com.moakiee.ae2lt.machine.miningfactory.MiningFactoryInventory;
-import com.moakiee.ae2lt.menu.AtmosphericIonizerMenu;
-import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
-import com.moakiee.ae2lt.menu.LargeStackAppEngSlot;
-import com.moakiee.ae2lt.menu.LightningAssemblyChamberMenu;
-import com.moakiee.ae2lt.menu.LightningCollectorMenu;
-import com.moakiee.ae2lt.menu.LightningSimulationChamberMenu;
-import com.moakiee.ae2lt.menu.MiningFactoryMenu;
-import com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu;
-import com.moakiee.ae2lt.menu.TeslaCoilMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
@@ -37,15 +30,15 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Exercises the transformed AEBaseMenu.clicked boundary, not a copy of the transfer algorithm. */
+/** Exercises the actual native and AE2 menu click boundaries. */
 @GameTestHolder("ae2lt_mining")
 @PrefixGameTestTemplate(false)
 public final class LargeStackSlotGameTests {
     private static final BlockPos POS = new BlockPos(2, 2, 2);
     private static final String TEMPLATE = "empty";
 
-    private record Fixture(ServerPlayer player, MiningFactoryMenu menu, MiningFactoryInventory inventory) {
-        Slot output() { return menu.getSlots(SlotSemantics.MACHINE_OUTPUT).getFirst(); }
+    private record Fixture(ServerPlayer player, ModularUIContainerMenu menu, MiningFactoryInventory inventory) {
+        Slot output() { return menu.getSlot(MiningFactoryInventory.OUTPUT); }
         void seed(ItemStack stack) { inventory.setItemDirect(MiningFactoryInventory.OUTPUT, stack); }
         int remaining() { return inventory.getStackInSlot(MiningFactoryInventory.OUTPUT).getCount(); }
         void shift() { menu.clicked(output().index, 0, ClickType.QUICK_MOVE, player); }
@@ -64,7 +57,9 @@ public final class LargeStackSlotGameTests {
         h.setBlock(POS, ModBlocks.MINING_FACTORY.get());
         MiningFactoryBlockEntity host = h.getBlockEntity(POS);
         var player = player(h);
-        var menu = new MiningFactoryMenu(7, player.getInventory(), host);
+        var state = host.getBlockState();
+        var holder = ((BlockUIMenuType.BlockUI) state.getBlock()).createUIHolder(player, host.getBlockPos(), state);
+        var menu = new ModularUIContainerMenu(LDMenuTypes.BLOCK_UI.get(), 7, player.getInventory(), holder);
         player.containerMenu = menu;
         return new Fixture(player, menu, host.getInventory());
     }
@@ -79,7 +74,7 @@ public final class LargeStackSlotGameTests {
                 .mapToLong(ItemStack::getCount).sum();
     }
 
-    private static void assertPlayerStacks(GameTestHelper h, ServerPlayer player, AEBaseMenu menu) {
+    private static void assertPlayerStacks(GameTestHelper h, ServerPlayer player, AbstractContainerMenu menu) {
         for (var stack : player.getInventory().items) assertNative(h, stack);
         assertNative(h, player.getOffhandItem());
         assertNative(h, menu.getCarried());
@@ -109,11 +104,11 @@ public final class LargeStackSlotGameTests {
         var f = fixture(h);
         var stone = new ItemStack(Items.STONE, 4096);
         f.seed(stone);
-        h.assertTrue(GenericStack.isWrapped(f.output().getItem()), "Fixture must use the oversized projection");
+        h.assertTrue(f.output().getItem().getCount() == 4096, "Fixture must expose the full native stack");
         f.shift();
         h.assertTrue(count(f.player, stone) == 36 * 64 && f.remaining() == 4096 - 36 * 64,
                 "One Shift-click must move more than one stack, up to inventory capacity");
-        h.assertTrue(((LargeStackAppEngSlot) f.output()).getDisplayedAmount() == f.remaining(),
+        h.assertTrue(f.output().getItem().getCount() == f.remaining(),
                 "Display count disagrees with real storage");
         for (int i = 0; i < 20; i++) f.shift();
         assertBalance(h, f, stone, 4096);
@@ -239,12 +234,12 @@ public final class LargeStackSlotGameTests {
     }
 
     @GameTest(templateNamespace = "ae2lt_mining", template = TEMPLATE)
-    public static void shiftInsertionAndExtractionDoNotCopyPresentationStacks(GameTestHelper h) {
+    public static void shiftInsertionAndExtractionPreserveNativeItems(GameTestHelper h) {
         var f = fixture(h);
-        var input = f.menu.getSlots(SlotSemantics.MACHINE_INPUT).getFirst();
+        var input = f.menu.getSlot(MiningFactoryInventory.INPUT);
         f.inventory.setItemDirect(MiningFactoryInventory.INPUT, new ItemStack(Items.STONE, 1000));
         f.player.getInventory().setItem(9, new ItemStack(Items.STONE, 64));
-        var playerSlot = f.menu.getSlots(SlotSemantics.PLAYER_INVENTORY).getFirst();
+        var playerSlot = f.menu.getSlot(MiningFactoryInventory.SIZE);
         f.menu.clicked(playerSlot.index, 0, ClickType.QUICK_MOVE, f.player);
         h.assertTrue(f.inventory.getStackInSlot(MiningFactoryInventory.INPUT).getCount() == 1064
                 && count(f.player, new ItemStack(Items.STONE)) == 0, "Shift insertion lost or copied items");
@@ -277,59 +272,4 @@ public final class LargeStackSlotGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt_mining", template = TEMPLATE)
-    public static void allEightMachineMenusUseTheCommonShiftBoundary(GameTestHelper h) {
-        var player = player(h);
-        for (int layout = 0; layout < 8; layout++) {
-            // Separate positions avoid dismantle drops between machine fixtures.
-            var pos = new BlockPos(1 + layout % 4 * 2, 2, 1 + layout / 4 * 2);
-            AEBaseMenu menu;
-            switch (layout) {
-                case 0 -> {
-                    h.setBlock(pos, ModBlocks.ATMOSPHERIC_IONIZER.get());
-                    menu = new AtmosphericIonizerMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                case 1 -> {
-                    h.setBlock(pos, ModBlocks.CRYSTAL_CATALYZER.get());
-                    menu = new CrystalCatalyzerMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                case 2 -> {
-                    h.setBlock(pos, ModBlocks.LIGHTNING_ASSEMBLY_CHAMBER.get());
-                    menu = new LightningAssemblyChamberMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                case 3 -> {
-                    h.setBlock(pos, ModBlocks.LIGHTNING_COLLECTOR.get());
-                    menu = new LightningCollectorMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                case 4 -> {
-                    h.setBlock(pos, ModBlocks.LIGHTNING_SIMULATION_CHAMBER.get());
-                    menu = new LightningSimulationChamberMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                case 5 -> {
-                    h.setBlock(pos, ModBlocks.MINING_FACTORY.get());
-                    menu = new MiningFactoryMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                case 6 -> {
-                    h.setBlock(pos, ModBlocks.OVERLOAD_PROCESSING_FACTORY.get());
-                    menu = new OverloadProcessingFactoryMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-                default -> {
-                    h.setBlock(pos, ModBlocks.TESLA_COIL.get());
-                    menu = new TeslaCoilMenu(7, player.getInventory(), h.getBlockEntity(pos));
-                }
-            }
-            player.containerMenu = menu;
-            var source = (LargeStackAppEngSlot) menu.slots.stream()
-                    .filter(LargeStackAppEngSlot.class::isInstance).findFirst().orElseThrow();
-            // Direct seeding also covers grandfathered stacks above a slot's current limit.
-            source.set(new ItemStack(Items.STONE, 129));
-            player.getInventory().clearContent();
-            menu.clicked(source.index, 0, ClickType.QUICK_MOVE, player);
-            h.assertTrue(!source.hasItem() && count(player, new ItemStack(Items.STONE)) == 129,
-                    "Shared guard did not drain " + menu.getClass().getSimpleName());
-            assertPlayerStacks(h, player, menu);
-            assertNoDrops(h, player);
-        }
-        h.succeed();
-    }
 }

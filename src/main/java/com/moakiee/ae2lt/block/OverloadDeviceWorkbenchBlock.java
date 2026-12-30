@@ -8,11 +8,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 import appeng.block.AEBaseEntityBlock;
-import appeng.menu.locator.MenuLocators;
 
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.ui.MachineUiBlock;
+import com.moakiee.ae2lt.ui.NativeUi;
 
-public class OverloadDeviceWorkbenchBlock extends AEBaseEntityBlock<OverloadDeviceWorkbenchBlockEntity> {
+public class OverloadDeviceWorkbenchBlock extends AEBaseEntityBlock<OverloadDeviceWorkbenchBlockEntity>
+        implements MachineUiBlock {
     public OverloadDeviceWorkbenchBlock() {
         // The model has open sections between its base, work surface and top.
         // Treating it as a full occluding cube makes adjacent blocks cull their
@@ -31,7 +33,7 @@ public class OverloadDeviceWorkbenchBlock extends AEBaseEntityBlock<OverloadDevi
         var blockEntity = getBlockEntity(level, pos);
         if (blockEntity != null) {
             if (!level.isClientSide()) {
-                blockEntity.openMenu(player, MenuLocators.forBlockEntity(blockEntity));
+                NativeUi.open(player, blockEntity);
             }
             return InteractionResult.sidedSuccess(level.isClientSide());
         }

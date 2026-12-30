@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -29,13 +28,12 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-import com.moakiee.ae2lt.menu.TianshuSupercomputerControllerMenu;
-import appeng.menu.MenuOpener;
-import appeng.menu.locator.MenuLocators;
+import com.moakiee.ae2lt.ui.MachineUiBlock;
+import com.moakiee.ae2lt.ui.NativeUi;
 import org.jetbrains.annotations.Nullable;
 
 public class TianshuSupercomputerControllerBlock extends Block
-        implements EntityBlock, WrenchDisassemblableBlock {
+        implements EntityBlock, WrenchDisassemblableBlock, MachineUiBlock {
     public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING =
             HorizontalDirectionalBlock.FACING;
     public static final BooleanProperty FORMED = BooleanProperty.create("formed");
@@ -99,13 +97,10 @@ public class TianshuSupercomputerControllerBlock extends Block
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer
+        if (!level.isClientSide
                 && level.getBlockEntity(pos) instanceof TianshuSupercomputerControllerBlockEntity controller) {
             controller.scanNow();
-            MenuOpener.open(
-                    TianshuSupercomputerControllerMenu.TYPE,
-                    serverPlayer,
-                    MenuLocators.forBlockEntity(controller));
+            NativeUi.open(player, controller);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

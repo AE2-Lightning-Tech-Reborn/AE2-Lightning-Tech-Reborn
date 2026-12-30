@@ -2,8 +2,6 @@ package com.moakiee.ae2lt.logic.management;
 
 import appeng.blockentity.storage.IOPortBlockEntity;
 import appeng.menu.implementations.IOPortMenu;
-import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
-import com.moakiee.ae2lt.menu.OverloadedIOPortMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
@@ -15,7 +13,6 @@ final class RemoteDeviceMenus {
     @Nullable
     static MenuType<?> type(Object owner) {
         if (owner instanceof IOPortBlockEntity) return IOPortMenu.TYPE;
-        if (owner instanceof OverloadedIOPortBlockEntity) return OverloadedIOPortMenu.TYPE;
         return ModList.get().isLoaded("extendedae") ? ExtendedAe.type(owner) : null;
     }
 
