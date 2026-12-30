@@ -7,7 +7,6 @@ import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
 import com.moakiee.ae2lt.arc.block.ArcConductorBlock;
 import com.moakiee.ae2lt.arc.block.ArcDischargerBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
-import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSensorBlockEntity;
@@ -18,6 +17,7 @@ import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.engine.ArcDirection;
 import com.moakiee.ae2lt.arc.engine.ArcHit;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
+import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
 import com.moakiee.ae2lt.arc.engine.ArcMatcher;
 import com.moakiee.ae2lt.arc.engine.ArcProgress;
 import com.moakiee.ae2lt.arc.recipe.ArcScripts;
@@ -67,6 +67,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -106,8 +107,8 @@ public final class WorldArcTickManager {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
                     BlockState state = level.getBlockState(pos);
-                    dim.challenge.topologyChanged(pos, state);
-                    dim.invalidatePaths(pos.asLong());
+                    dim.challenge.topologyChanged(level, pos, state);
+                    dim.invalidateBlockPaths(pos.asLong());
                     dim.markDirtyIfConductiveRelevant(level, pos, state, true);
                 }
             }
@@ -247,6 +248,13 @@ public final class WorldArcTickManager {
             }
             long arcTick = gameTime / interval;
             dim.stepArcTick(level, arcTick);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onTagsUpdated(TagsUpdatedEvent event) {
+        if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
+            for (var dim : DIMENSIONS.values()) dim.topologyDirtyAll = true;
         }
     }
 
@@ -543,14 +551,35 @@ public final class WorldArcTickManager {
         }
     }
 
-    public static void replaced(ServerLevel level, BlockPos pos) {
+    public static void blockChanged(ServerLevel level, BlockPos pos, BlockState previous, BlockState state) {
         if (!level.getServer().isSameThread()) return;
         DimensionState dim = DIMENSIONS.get(level.dimension());
         if (dim == null) return;
         long key = pos.asLong();
-        dim.challenge.blockReplaced(key);
-        dim.invalidatePaths(key);
-        cancelWork(level, pos);
+        boolean replaced = previous.getBlock() != state.getBlock();
+        if (replaced) {
+            dim.challenge.blockReplaced(key);
+            dim.invalidateBlockPaths(key);
+            cancelWork(level, pos);
+        }
+        if (dim.loadedDischargers.isEmpty()) return;
+        var before = WorldArcMediumClassifier.taggedBehavior(previous);
+        var after = WorldArcMediumClassifier.taggedBehavior(state);
+        if (before == null && after == null) return;
+        if (!replaced && before == after && (after != ArcProductBehavior.PHASE_PRISM
+                || WorldArcMediumClassifier.phaseKind(previous) == WorldArcMediumClassifier.phaseKind(state))) return;
+        var inputs = ArcRecipeIndex.get(level).byInputBlock();
+        if (inputs.containsKey(previous.getBlock())) before = null;
+        if (inputs.containsKey(state.getBlock())) after = null;
+        if (before == null && after == null) return;
+        dim.challenge.topologyChanged(level, pos, state);
+        if (before == ArcProductBehavior.CONDUCTOR_BRIDGE || after == ArcProductBehavior.CONDUCTOR_BRIDGE) {
+            dim.markDirtyNear(pos);
+        }
+        if (before == ArcProductBehavior.IONIZING_CATALYST || after == ArcProductBehavior.IONIZING_CATALYST) {
+            dim.challenge.catalystChanged(pos);
+        }
+        if (!replaced) dim.invalidateBlockPaths(key);
     }
 
     public static void cancelWork(ServerLevel level, BlockPos pos) {
@@ -659,6 +688,9 @@ public final class WorldArcTickManager {
         final LongArrayFIFOQueue scratchBfsQueue = new LongArrayFIFOQueue();
 
         boolean topologyDirtyAll = true;
+        private ArcRecipeIndex.Snapshot topologyRecipes;
+        private final BlockPos.MutableBlockPos catalystProbe = new BlockPos.MutableBlockPos();
+        private boolean taggedCatalysts;
         private record Active(Work work, String last, ArcMaterialLedger ledger, UUID generation) {}
         final Map<Long, Active> active = new java.util.TreeMap<>();
         final Map<Long, Set<Long>> pathWatches = new HashMap<>();
@@ -714,10 +746,12 @@ public final class WorldArcTickManager {
         }
 
         void ensureTopologyCurrent(ServerLevel level, ArcRecipeIndex.Snapshot recipes) {
-            if (!topologyDirtyAll) {
+            if (!topologyDirtyAll && topologyRecipes == recipes) {
                 return;
             }
             rebuildAllNetworks(level, recipes);
+            topologyRecipes = recipes;
+            taggedCatalysts = BuiltInRegistries.BLOCK.getTagOrEmpty(WorldArcMediumClassifier.CATALYST).iterator().hasNext();
             topologyDirtyAll = false;
         }
 
@@ -829,6 +863,19 @@ public final class WorldArcTickManager {
             }
         }
 
+        private boolean discoverCatalyst(ServerLevel level, BlockPos pos, ArcRecipeIndex.Snapshot recipes) {
+            for (var direction : ArcDirection.VALUES) {
+                catalystProbe.setWithOffset(pos, direction.toMcDirection());
+                if (!level.isLoaded(catalystProbe)) continue;
+                var neighbor = WorldArcMediumClassifier.resolveEffectiveState(level, catalystProbe);
+                if (WorldArcMediumClassifier.isCatalyst(neighbor, recipes)) {
+                    WorldArcSavedData.get(level).addCatalyst(catalystProbe.asLong());
+                    return true;
+                }
+            }
+            return false;
+        }
+
         LongOpenHashSet buildEffectiveIonized(ServerLevel level, ArcRecipeIndex.Snapshot recipes) {
             LongOpenHashSet eff = new LongOpenHashSet(arcIonized);
             WorldArcSavedData saved = WorldArcSavedData.get(level);
@@ -843,8 +890,9 @@ public final class WorldArcTickManager {
                 if (!level.isLoaded(scratchPos)) {
                     continue; // Never synchronously load chunks
                 }
-                BlockState st = level.getBlockState(scratchPos);
+                BlockState st = WorldArcMediumClassifier.resolveEffectiveState(level, scratchPos);
                 if (!WorldArcMediumClassifier.isCatalyst(st, recipes)) {
+                    if (WorldArcMediumClassifier.behavior(st, null) == ArcProductBehavior.IONIZING_CATALYST) continue;
                     if (stale == null) stale = new LongOpenHashSet();
                     stale.add(cLong);
                     continue;
@@ -918,8 +966,9 @@ public final class WorldArcTickManager {
                 }
 
                 long cellLong = BlockPos.asLong(cx, cy, cz);
-                boolean isIon = effectiveIonized.contains(cellLong);
                 BlockState rawState = level.getBlockState(scratchPos);
+                boolean isIon = effectiveIonized.contains(cellLong) || taggedCatalysts
+                        && (WorldArcMediumClassifier.isCatalyst(rawState, recipes) || discoverCatalyst(level, scratchPos, recipes));
                 WorldArcMediumClassifier.classify(level, scratchPos, rawState, recipes, isIon, scratchProbe);
 
                 switch (scratchProbe.type) {
@@ -999,6 +1048,10 @@ public final class WorldArcTickManager {
             pulsingSequencers.clear();
         }
 
+        private void invalidateBlockPaths(long key) {
+            if (!challenge.isTransforming(key)) invalidatePaths(key);
+        }
+
         private void invalidatePaths(long key) {
             if (pathWatches.isEmpty()) return;
             var paths = pathWatches.get(key);
@@ -1064,7 +1117,8 @@ public final class WorldArcTickManager {
             return true;
         }
 
-        private void settle(ServerLevel level, WorldArcSavedData saved, Work work, List<BlockPos> formed, ArcMaterialLedger ledger) {
+        private void settle(ServerLevel level, WorldArcSavedData saved, Work work, List<BlockPos> formed,
+                            ArcMaterialLedger ledger, ArcRecipeIndex.Snapshot recipes) {
             var pos = work.pos();
             long key = pos.asLong();
             var recipe = work.recipe();
@@ -1128,22 +1182,23 @@ public final class WorldArcTickManager {
                 next = next.withScript(recipe.version(), state, beat, ArcCallbackScope.summary(selected, matched), p.pureScript());
             }
             var product = resultId == null ? null : BuiltInRegistries.BLOCK.get(resultId);
+            var medium = product == null ? null : WorldArcMediumClassifier.behavior(product.defaultBlockState(), recipes);
             boolean scorched = product instanceof com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
             var out = ArcRecipeEvaluator.describe(before, next, hits, plan, product != null, scorched,
-                    product instanceof com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock);
+                    medium == ArcProductBehavior.PHASE_PRISM);
             challenge.evaluate(key, before.isCold(), hits, out);
             int axes = ArcRecipeEvaluator.axes(hits, ArcConstants.LONG_ARC_MIN_LENGTH);
             if (!p.pureScript()) lastBlankDiagnostics.put(key, BlankDiag.describe(recipe, before.progress(), plan, ledger, hits, reject));
             if (product != null) {
                 var result = product.defaultBlockState();
-                if (out.phasePrismKind() != null && result.hasProperty(ArcPrismBlock.PRISM_KIND)) {
-                    result = result.setValue(ArcPrismBlock.PRISM_KIND, out.phasePrismKind());
+                if (out.phasePrismKind() != null) {
+                    result = WorldArcMediumClassifier.orientPhasePrism(result, out.phasePrismKind());
                 }
                 var history = challenge.target(key);
                 boolean candidate = history != null && axes == ArcAxis.ALL_3D_MASK && plan.matched() && plan.ready()
                         && before.heat() == 2 && work.state().is(ArcRegistration.CELESTIAL_BLANK.get())
                         && result.is(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get());
-                boolean catalyst = result.is(ArcRegistration.PHASE_CORE_BLOCK.get());
+                boolean catalyst = medium == ArcProductBehavior.IONIZING_CATALYST;
                 var output = result;
                 if (!ledger.commit(allocation, consume, () -> challenge.transform(level, pos, output, catalyst))) {
                     if (valid(level, work)) conflict(saved, key, recipe, before, plan, ledger, hits);
@@ -1391,7 +1446,7 @@ public final class WorldArcTickManager {
             for (var work : List.copyOf(pending.values())) {
                 if (!valid(level, work)) continue;
                 try {
-                    settle(level, saved, work, formedCells, ledger);
+                    settle(level, saved, work, formedCells, ledger, recipes);
                 } catch (RuntimeException ex) {
                     scriptError(level, work, ex);
                 }

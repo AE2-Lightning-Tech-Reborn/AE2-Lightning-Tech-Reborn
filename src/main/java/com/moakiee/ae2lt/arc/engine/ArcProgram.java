@@ -9,7 +9,7 @@ import java.util.stream.Stream;
 public record ArcProgram(ResourceLocation input, String initial, Map<String, Stage> states,
                          Map<String, ResourceLocation> results, ResourceLocation onTick,
                          ResourceLocation scriptCommit, List<Order> factory, boolean noFactory,
-                         String source) {
+                         boolean stateMachine, String source) {
     public static final ResourceLocation AIR = ResourceLocation.withDefaultNamespace("air");
 
     public ArcProgram {

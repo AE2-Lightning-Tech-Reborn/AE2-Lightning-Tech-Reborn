@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc.world;
 
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
+import com.moakiee.ae2lt.arc.engine.ArcProgress;
 import com.google.gson.Gson;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -49,12 +50,16 @@ public final class WorldArcSavedData extends SavedData {
         return st == null ? ArcBlankState.COLD : st;
     }
 
+    private static boolean needsWaiting(ArcBlankState state) {
+        return !state.pureScript() && (!state.progress().equals(ArcProgress.START) || state.last() != null);
+    }
+
     public void setBlankState(long posLong, ArcBlankState state) {
         if (state == null || state.isCold()) {
             removeBlankState(posLong);
         } else {
-            if (state.pureScript()) waiting.remove(posLong);
-            else waiting.add(posLong);
+            if (needsWaiting(state)) waiting.add(posLong);
+            else waiting.remove(posLong);
             ArcBlankState prev = activeBlanks.put(posLong, state);
             if (!state.equals(prev)) {
                 setDirty();
@@ -110,7 +115,7 @@ public final class WorldArcSavedData extends SavedData {
                 var st = JSON.fromJson(item.getString("Work"), ArcBlankState.class);
                 if (!st.isCold()) {
                     data.activeBlanks.put(pos, st);
-                    if (!st.pureScript()) data.waiting.add(pos);
+                    if (needsWaiting(st)) data.waiting.add(pos);
                 }
             } catch (RuntimeException ex) {
                 com.mojang.logging.LogUtils.getLogger().warn("Discarding incompatible arc work at {} ({})", pos, ex.getMessage());

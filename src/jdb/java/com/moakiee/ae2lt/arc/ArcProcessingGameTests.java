@@ -635,7 +635,20 @@ public final class ArcProcessingGameTests {
                 && bootstrap.match(java.util.Map.of(t5, 512L), java.util.Map.of(out, 2L)) == 2, "T5 cost");
         var registered = orders.stream().filter(o -> o.processId().equals(process)).toList();
         boolean scripts = net.neoforged.fml.ModList.get().isLoaded("kubejs");
-        check(registered.size() == (scripts ? 7 : 5), "Unexpected explicit arc orders " + registered.size());
+        check(registered.size() == (scripts ? 10 : 8), "Unexpected arc orders " + registered.size());
+        var automatic = registered.stream().filter(order -> order.id().getPath().equals("arc_order/ae2lt/arc_test/stand/0"))
+                .findFirst().orElseThrow();
+        var rawCopper = AEItemKey.of(Blocks.CUT_COPPER);
+        var ironIngot = AEItemKey.of(Items.IRON_INGOT);
+        var goldBlock = AEItemKey.of(Blocks.GOLD_BLOCK);
+        var goldIngot = AEItemKey.of(Items.GOLD_INGOT);
+        var materials = java.util.Map.<appeng.api.stacks.AEKey, Long>of(rawCopper, 2L, ironIngot, 2L);
+        check(automatic.match(materials, java.util.Map.of(goldBlock, 2L, goldIngot, 2L)) == 2, "Automatic order multiplier");
+        check(automatic.match(materials, java.util.Map.of(goldBlock, 2L)) == 0, "Missing stand output");
+        var cyclic = registered.stream().filter(order -> order.id().getPath().equals("arc_order/ae2lt/arc_test/chunk/0"))
+                .findFirst().orElseThrow();
+        check(cyclic.match(java.util.Map.of(AEItemKey.of(Blocks.WAXED_EXPOSED_CUT_COPPER), 1L),
+                java.util.Map.of(AEItemKey.of(Blocks.IRON_BLOCK), 1L)) == 1, "Non-cyclic exit was lost");
         if (scripts) {
             var order = registered.stream().filter(o -> o.energy() == 240000).findFirst().orElseThrow();
             var diamond = AEItemKey.of(net.minecraft.world.item.Items.DIAMOND);
@@ -782,8 +795,8 @@ public final class ArcProcessingGameTests {
     @GameTest(template = "empty", batch = "arc_reload")
     public static void reloadDropsOldOrdersAndBindings(GameTestHelper h) {
         var manager = new net.minecraft.world.item.crafting.RecipeManager(h.getLevel().registryAccess());
-        var recipe = ArcRecipeIndex.get(h.getLevel()).all().stream()
-                .filter(r -> !r.program().scripted() && !r.program().factory().isEmpty()).findFirst().orElseThrow();
+        var recipe = ArcRecipeIndex.get(h.getLevel()).byInputBlock().get(Blocks.CUT_COPPER);
+        check(recipe.program().factory().isEmpty() && !recipe.program().noFactory(), "Expected auto registration");
         var id = ResourceLocation.parse("test:reload");
         manager.replaceRecipes(java.util.List.of(new net.minecraft.world.item.crafting.RecipeHolder<>(id, recipe)));
         var before = LargeFactoryRecipes.get(manager);
@@ -1343,6 +1356,64 @@ public final class ArcProcessingGameTests {
                 h.succeed();
             }
         });
+    }
+
+    @GameTest(template = "empty", batch = "arc_review_path_order", timeoutTicks = 60)
+    public static void transparentPhaseChangeMustNotDependOnWorkpieceOrder(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("kubejs")) {
+            helper.succeed();
+            return;
+        }
+        var level = helper.getLevel();
+        for (int lane : new int[]{2, 7}) {
+            placeDischarger(helper, new BlockPos(1, 2, lane), 160, 0, 24);
+            breakdown(helper, 2, 2, lane, Direction.EAST);
+            placeNeg(helper, new BlockPos(11, 2, lane), Direction.WEST);
+            wirePath(helper, 1, 2, lane, 1, 2, lane + 2, 11, 2, lane + 2, 11, 2, lane);
+            helper.setBlock(4, 2, lane, Blocks.POLISHED_ANDESITE);
+            helper.setBlock(8, 2, lane, Blocks.POLISHED_ANDESITE);
+        }
+        helper.setBlock(6, 2, 2, ArcRegistration.IONIZED_ALLOY_BLANK.get());
+        helper.setBlock(3, 2, 7, ArcRegistration.IONIZED_ALLOY_BLANK.get());
+        var west = helper.absolutePos(new BlockPos(4, 2, 2));
+        var saved = WorldArcSavedData.get(level);
+        long[] first = {-1};
+        helper.onEachTick(() -> {
+            var earlier = saved.getBlankState(west.asLong());
+            if (earlier.isCold() && first[0] < 0) return;
+            if (first[0] < 0) first[0] = level.getGameTime();
+            if (level.getGameTime() - first[0] != 9) return;
+            helper.assertTrue(level.getBlockState(west.east(2)).is(ArcRegistration.IONIZED_ALLOY_BLOCK.get())
+                    && level.getBlockState(west.south(5).west()).is(ArcRegistration.IONIZED_ALLOY_BLOCK.get()),
+                    "Both paths must form a conducting T1 block");
+            var counts = java.util.stream.Stream.of(west, west.east(4), west.south(5), west.south(5).east(4))
+                    .map(pos -> saved.getBlankState(pos.asLong()).scriptState())
+                    .map(raw -> com.google.gson.JsonParser.parseString(raw).getAsJsonObject().get("ticks").getAsInt()).toList();
+            helper.assertTrue(counts.equals(java.util.List.of(10, 10, 10, 10)), "T1 in middle vs first: " + counts);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "arc_review_timeout")
+    public static void mixedRecipeStopsWaitingAfterTimeoutToInitial(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("kubejs")) {
+            helper.succeed();
+            return;
+        }
+        var level = helper.getLevel();
+        var generator = placeDischarger(helper, new BlockPos(1, 2, 2), 160, 0, 24);
+        breakdown(helper, 2, 2, 2, Direction.EAST);
+        placeNeg(helper, new BlockPos(11, 2, 2), Direction.WEST);
+        wirePath(helper, 1, 2, 2, 1, 1, 2, 11, 1, 2, 11, 2, 2);
+        helper.setBlock(4, 2, 2, Blocks.POLISHED_TUFF);
+        var key = helper.absolutePos(new BlockPos(4, 2, 2)).asLong();
+        var saved = WorldArcSavedData.get(level);
+        stepArc(level);
+        helper.assertTrue(saved.waiting().contains(key), "Failed to start arc_test/clock");
+        level.removeBlock(generator.getBlockPos(), false);
+        for (int beat = 1; beat <= 12; beat++) stepArc(level);
+        helper.assertTrue(!saved.waiting().contains(key), "Still queued after 12 empty beats: " + saved.getBlankState(key));
+        helper.succeed();
     }
 
     @GameTest(template = "empty", batch = "arc_script_clock", timeoutTicks = 75)

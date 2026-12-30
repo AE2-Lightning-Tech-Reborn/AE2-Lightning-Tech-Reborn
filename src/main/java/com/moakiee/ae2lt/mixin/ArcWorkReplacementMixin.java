@@ -16,9 +16,9 @@ public abstract class ArcWorkReplacementMixin {
     @Inject(method = "setBlockState", at = @At("RETURN"))
     private void ae2lt$forgetArcWork(BlockPos pos, BlockState state, boolean moved, CallbackInfoReturnable<BlockState> cir) {
         var old = cir.getReturnValue();
-        if (old != null && old.getBlock() != state.getBlock()
+        if (old != null && old != state
                 && ((LevelChunk) (Object) this).getLevel() instanceof ServerLevel level) {
-            WorldArcTickManager.replaced(level, pos);
+            WorldArcTickManager.blockChanged(level, pos, old, state);
         }
     }
 }

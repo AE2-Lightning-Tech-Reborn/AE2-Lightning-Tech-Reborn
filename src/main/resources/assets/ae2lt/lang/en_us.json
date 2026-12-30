@@ -2996,6 +2996,8 @@
   "jei.ae2lt.arc.step.hold": "Axis grace (beats) %s",
   "jei.ae2lt.arc.step.same": "Simultaneous axes",
   "jei.ae2lt.arc.step.timeout": "Grace (beats) %s · timeout → %s",
+  "jei.ae2lt.arc.step.factory_warning": "No factory",
+  "jei.ae2lt.arc.step.factory_failure": "Automatic factory conversion failed",
   "hud.ae2lt.arc.match.progress": "Beats",
   "hud.ae2lt.arc.match.window": "Axis grace %s/%s",
   "hud.ae2lt.arc.match.length": "Length outside range",

@@ -107,6 +107,7 @@ sourceSets {
         java.srcDir 'src/jdb/java'
         if (!providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()) {
             resources.exclude 'data/ae2lt/recipe/arc_test/**'
+            resources.exclude 'data/ae2lt/tags/block/arc/**'
         }
         // Enabled by its dedicated init script, which supplies Extended Crafting and Cucumber.
         java.exclude '**/JeiWirelessSupplyExtendedCraftingProbe.java'

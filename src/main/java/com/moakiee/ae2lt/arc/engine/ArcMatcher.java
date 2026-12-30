@@ -20,6 +20,10 @@ public final class ArcMatcher {
     }
 
     public static ArcMatchPlan select(ArcProgram program, ArcProgress before, List<ArcHit> hits, Materials materials) {
+        return select(program, before, hits, materials, null);
+    }
+
+    static ArcMatchPlan select(ArcProgram program, ArcProgress before, List<ArcHit> hits, Materials materials, Runnable trial) {
         String current = before.current(program);
         var stage = program.states().get(current);
         var rejected = new LinkedHashMap<Integer, Reason>();
@@ -28,12 +32,13 @@ public final class ArcMatcher {
         Transition fallback = null;
         Reason reason = hits.isEmpty() ? Reason.IDLE : Reason.LENGTH;
         for (var t : stage.transitions()) {
+            if (trial != null) trial.run();
             if (t.kind() != Kind.NORMAL) {
                 if ((t.kind() == Kind.IDLE) == hits.isEmpty()) fallback = t;
                 continue;
             }
             if (hits.isEmpty()) continue;
-            var search = new Search(t, hits, before.holds().get(t.index()), materials);
+            var search = new Search(t, hits, before.holds().get(t.index()), materials, trial);
             var candidate = search.find();
             if (candidate != null) {
                 if (candidate.beats(best)) best = candidate;
@@ -63,7 +68,7 @@ public final class ArcMatcher {
     public static ArcMatchPlan recheck(ArcProgress before, List<ArcHit> hits, ArcMatchPlan plan, Materials available) {
         if (!plan.matched() || plan.materials().isEmpty()) return plan;
         var t = plan.winner();
-        var candidate = new Search(t, hits, before.holds().get(t.index()), available).find();
+        var candidate = new Search(t, hits, before.holds().get(t.index()), available, null).find();
         if (candidate == null || candidate.squares != plan.squares()) return null;
         return new ArcMatchPlan(t, candidate.hits, candidate.allocation, candidate.squares, candidate.scored,
                 plan.progress(), null, plan.reason(), plan.rejected());
@@ -122,6 +127,7 @@ public final class ArcMatcher {
         final List<ArcHit> options;
         final int actual;
         final Materials materials;
+        final Runnable trial;
         final ArcHit[] chosen;
         final int oldMask;
         Reason reason = Reason.LENGTH;
@@ -129,8 +135,9 @@ public final class ArcMatcher {
         List<Axis> partial;
         boolean complete;
 
-        Search(Transition t, List<ArcHit> hits, Hold hold, Materials materials) {
+        Search(Transition t, List<ArcHit> hits, Hold hold, Materials materials, Runnable trial) {
             this.t = t;
+            this.trial = trial;
             this.actual = hits.size();
             this.materials = materials;
             chosen = new ArcHit[t.groups().size()];
@@ -166,6 +173,7 @@ public final class ArcMatcher {
         }
 
         void visit(int index, int mask, int count, int squares, int scored, boolean repeated) {
+            if (trial != null) trial.run();
             if (index == chosen.length) {
                 if (count == 0 || !t.contains() && count != actual) return;
                 if (Integer.bitCount(mask) < chosen.length) {
@@ -190,6 +198,7 @@ public final class ArcMatcher {
             var group = t.groups().get(index);
             boolean any = false;
             for (var h : options) {
+                if (trial != null) trial.run();
                 int bit = h.axis().bit();
                 if (!group.accepts(h.length())) continue;
                 if (t.surge() && !h.surge()) {

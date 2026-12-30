@@ -2996,6 +2996,8 @@
   "jei.ae2lt.arc.step.hold": "跨拍蓄轴 · 保温 %s 拍",
   "jei.ae2lt.arc.step.same": "同拍齐轴",
   "jei.ae2lt.arc.step.timeout": "状态宽限 %s 拍 · 超时 → %s",
+  "jei.ae2lt.arc.step.factory_warning": "未接入工厂",
+  "jei.ae2lt.arc.step.factory_failure": "工厂配方自动转换失败",
   "hud.ae2lt.arc.match.progress": "连续拍",
   "hud.ae2lt.arc.match.window": "蓄轴宽限 %s/%s",
   "hud.ae2lt.arc.match.length": "弧长越界",

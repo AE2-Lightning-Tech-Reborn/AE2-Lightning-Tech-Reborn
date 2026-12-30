@@ -1,13 +1,16 @@
 package com.moakiee.ae2lt.arc.recipe;
 
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
+import com.moakiee.ae2lt.arc.ArcProcessingConfig;
+import com.moakiee.ae2lt.arc.engine.ArcFactoryPlanner;
 import com.moakiee.ae2lt.arc.engine.ArcProgram;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Explicit orders only. The factory has no dependency on arc paths, progress or callback execution. */
 public final class ArcFactoryOrders {
     public static final ResourceLocation PROCESS = ResourceLocation.parse("ae2lt:arc_processing");
     public static final ResourceLocation CORE = ResourceLocation.parse("ae2lt:large_factory_arc_process_core");
@@ -23,11 +26,35 @@ public final class ArcFactoryOrders {
                         .itemOutput(CORE.toString(), 1).build());
     }
 
+    public record Resolved(List<ArcProgram.Order> orders, String warning) {}
+
+    public static Resolved resolve(ResourceLocation source, ArcProgram program) {
+        if (program.noFactory()) return new Resolved(List.of(), "");
+        if (!program.factory().isEmpty()) return new Resolved(program.factory(), "");
+        try {
+            var orders = ArcFactoryPlanner.derive(program, ArcProcessingConfig.factoryLimits(), ArcFactoryOrders::blockItem);
+            return new Resolved(orders, "");
+        } catch (IllegalArgumentException failure) {
+            com.mojang.logging.LogUtils.getLogger().warn("Arc factory skipped {}: {}", source, failure.getMessage());
+            return new Resolved(List.of(), failure.getMessage());
+        }
+    }
+
+    private static ResourceLocation blockItem(ResourceLocation block) {
+        var item = BuiltInRegistries.BLOCK.get(block).asItem();
+        if (item == Items.AIR) throw new IllegalArgumentException("block has no factory item: " + block);
+        return BuiltInRegistries.ITEM.getKey(item);
+    }
+
     public static List<LargeFactoryRecipeDefinition> compile(ResourceLocation source, ArcProgram program) {
+        return compile(source, resolve(source, program).orders());
+    }
+
+    public static List<LargeFactoryRecipeDefinition> compile(ResourceLocation source, List<ArcProgram.Order> orders) {
         var definitions = new ArrayList<LargeFactoryRecipeDefinition>();
-        for (int i = 0; i < program.factory().size(); i++) {
-            var spec = program.factory().get(i);
-            var id = ResourceLocation.fromNamespaceAndPath("ae2lt", "arc_order/" + source.getNamespace() + "/" + source.getPath() + "/" + i);
+        for (int index = 0; index < orders.size(); index++) {
+            var spec = orders.get(index);
+            var id = ResourceLocation.fromNamespaceAndPath("ae2lt", "arc_order/" + source.getNamespace() + "/" + source.getPath() + "/" + index);
             var builder = LargeFactoryRecipeDefinition.builder(id);
             spec.inputs().forEach(a -> builder.itemInput(a.item().toString(), a.count()));
             spec.outputs().forEach(a -> builder.itemOutput(a.item().toString(), a.count()));

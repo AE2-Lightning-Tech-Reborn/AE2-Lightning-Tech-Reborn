@@ -1,6 +1,6 @@
 # 电弧加工一期开发记录
 
-开发基线为 `alpha` 的 `c9a182bf`，Minecraft 1.21.1、NeoForge 21.1.220、Java 21。以下记录按提交批次更新。自动推导工厂整单属于后续阶段。
+开发基线为 `alpha` 的 `c9a182bf`，Minecraft 1.21.1、NeoForge 21.1.220、Java 21。下文保留一期历史验收记录。后续实现见[大过载自动配方](automatic-factory.md)和[电弧方块介质](media.md)，现已不再限于手动整单。
 
 ## P0　基线（1cd340c0）
 

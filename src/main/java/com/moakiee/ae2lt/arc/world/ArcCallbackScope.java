@@ -107,7 +107,12 @@ final class ArcCallbackScope implements ArcScripts.Access {
             if (obj.has("consume") && (!(obj.get("consume") instanceof JsonPrimitive v) || !v.isBoolean())) {
                 throw new IllegalArgumentException("Expected boolean consume");
             }
-            if (obj.has("next")) target = obj.get("next").isJsonNull() ? null : name(obj.get("next"));
+            if (obj.has("next")) {
+                target = obj.get("next").isJsonNull() ? null : name(obj.get("next"));
+                if (target != null && !p.stateMachine()) {
+                    throw new IllegalArgumentException("Named next requires a state_machine: " + target);
+                }
+            }
             if (!p.knownTarget(target)) throw new IllegalArgumentException("Unknown next " + target);
             ResourceLocation output = null;
             if (obj.has("output")) {

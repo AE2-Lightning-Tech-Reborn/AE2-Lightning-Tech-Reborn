@@ -17,8 +17,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 public final class ArcProcessingRecipe implements Recipe<RecipeInput> {
     private final ArcProgram program;
+    private final ArcFactoryOrders.Resolved factory;
     private final ResourceLocation id;
     private final String version;
 
@@ -27,14 +30,20 @@ public final class ArcProcessingRecipe implements Recipe<RecipeInput> {
     }
 
     public ArcProcessingRecipe(ResourceLocation id, ArcProgram program) {
+        this(id, program, new ArcFactoryOrders.Resolved(List.of(), ""));
+    }
+
+    public ArcProcessingRecipe(ResourceLocation id, ArcProgram program, ArcFactoryOrders.Resolved factory) {
         this.id = id;
         this.program = program;
+        this.factory = factory;
         this.version = java.util.UUID.nameUUIDFromBytes((id + "/" + program.source()
                 + (program.scripted() ? ArcScripts.generation() : ""))
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
 
     public ArcProgram program() { return program; }
+    public ArcFactoryOrders.Resolved factory() { return factory; }
     public ResourceLocation id() { return id; }
     public String version() { return version; }
 

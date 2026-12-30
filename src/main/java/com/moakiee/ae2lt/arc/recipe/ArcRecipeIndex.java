@@ -1,8 +1,9 @@
 package com.moakiee.ae2lt.arc.recipe;
 
-import net.minecraft.core.registries.BuiltInRegistries;
-import com.moakiee.ae2lt.registry.ModRecipeTypes;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
+import com.moakiee.ae2lt.arc.network.ArcCatalogPacket;
+import com.moakiee.ae2lt.registry.ModRecipeTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
@@ -39,38 +40,38 @@ public final class ArcRecipeIndex {
         static final Snapshot EMPTY = new Snapshot(Map.of(), List.of(), List.of());
     }
 
-    private static final List<ArcCatalog.Entry> incoming = new ArrayList<>();
-    private static volatile Snapshot client;
+    private static ArcCatalogPacket.Transfer incoming;
+    private static volatile Snapshot client = Snapshot.EMPTY;
 
-    public static void receive(boolean first, boolean last, List<ArcCatalog.Entry> entries) {
-        if (first) incoming.clear();
-        incoming.addAll(entries);
-        if (last) {
-            client = publish(incoming);
-            incoming.clear();
-        }
+    public static void receive(ArcCatalogPacket packet) {
+        if (packet.first()) disconnect();
+        var transfer = packet.first() ? new ArcCatalogPacket.Transfer() : incoming;
+        if (transfer == null) return;
+        incoming = null;
+        transfer.append(packet);
+        if (packet.last()) client = assemble(transfer.decode());
+        else incoming = transfer;
     }
 
     public static void disconnect() {
-        client = null;
-        incoming.clear();
+        client = Snapshot.EMPTY;
+        incoming = null;
     }
 
     public static Snapshot display(RecipeManager manager) {
-        var synced = client;
-        return synced == null ? get(manager) : synced;
+        return client;
     }
 
     private ArcRecipeIndex() {
     }
 
     public static Snapshot get(Level level) {
-        return get(level.getRecipeManager());
+        return level.isClientSide() ? client : get(level.getRecipeManager());
     }
 
     public static Snapshot get(RecipeManager manager) {
-        var source = manager.getRecipes();
         synchronized (LOCK) {
+            var source = manager.getRecipes();
             CacheEntry entry = CACHE.get(manager);
             if (entry != null && entry.source() == source) {
                 return entry.snapshot();
@@ -96,15 +97,19 @@ public final class ArcRecipeIndex {
     }
 
     public static Snapshot publish(List<ArcCatalog.Entry> valid) {
+        return assemble(valid.stream().map(entry -> new ArcProcessingRecipe(entry.id(), entry.program(),
+                ArcFactoryOrders.resolve(entry.id(), entry.program()))).toList());
+    }
+
+    private static Snapshot assemble(List<ArcProcessingRecipe> recipes) {
         Map<Block, ArcProcessingRecipe> inputs = new IdentityHashMap<>();
         List<LargeFactoryRecipeDefinition> orders = new ArrayList<>();
-        List<ArcProcessingRecipe> all = new ArrayList<>();
-        for (var entry : valid) {
-            var recipe = new ArcProcessingRecipe(entry.id(), entry.program());
-            inputs.put(recipe.resolveInputBlock(), recipe);
-            all.add(recipe);
-            orders.addAll(ArcFactoryOrders.compile(entry.id(), entry.program()));
+        for (var recipe : recipes) {
+            if (inputs.put(recipe.resolveInputBlock(), recipe) != null) {
+                throw new IllegalArgumentException("Duplicate arc input " + recipe.program().input());
+            }
+            orders.addAll(ArcFactoryOrders.compile(recipe.id(), recipe.factory().orders()));
         }
-        return new Snapshot(Map.copyOf(inputs), List.copyOf(all), List.copyOf(orders));
+        return new Snapshot(Map.copyOf(inputs), List.copyOf(recipes), List.copyOf(orders));
     }
 }

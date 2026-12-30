@@ -20,6 +20,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -32,6 +33,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Opt-in runClient probe, isolated by the Gradle run directory. */
@@ -130,20 +132,30 @@ public final class ArcViewerClientProbe {
                     capture(mc, "arc-stand");
                 }
                 case 5, 8 -> {
-                    int expected = phase == 5 ? 7 : 5;
+                    var expected = expectedOrders(phase == 5);
                     var catalog = ArcRecipeIndex.display(manager);
+                    var published = catalog.orders().stream().map(order -> order.id()).sorted().toList();
                     var views = LargeFactoryDisplayRecipes.collect(manager).stream()
                             .filter(v -> v.processId().equals(ArcFactoryOrders.PROCESS)).toList();
-                    if (catalog.orders().size() != expected || views.size() != expected
+                    var displayed = views.stream().map(view -> view.sourceId()).sorted().toList();
+                    if (!published.equals(expected) || !displayed.equals(expected)
                             || !(emi ? Emi.verify(expected) : verifyJei(expected))) {
                         if (ticks % 100 == 0) LogUtils.getLogger().info("Arc QA waiting for {} orders, catalog {}, views {}",
-                                expected, catalog.orders().size(), views.size());
+                                expected, published, displayed);
                         return;
+                    }
+                    for (var recipe : catalog.all()) {
+                        if (recipe.program().noFactory() && !recipe.factory().warning().isEmpty())
+                            throw new AssertionError("Disabled factory warned: " + recipe.id());
+                        if (recipe.id().getPath().startsWith("arc_test/") && !recipe.program().scripted()
+                                && (!recipe.program().factory().isEmpty() || recipe.factory().orders().size() != 1
+                                || !recipe.factory().warning().isEmpty()))
+                            throw new AssertionError("Invalid automatic factory publication: " + recipe.id());
                     }
                     if (views.stream().anyMatch(v -> !v.requiredCore().is(ArcRegistration.ARC_PROCESS_CORE.get())))
                         throw new AssertionError("Missing process core");
                     LogUtils.getLogger().info("Arc QA {} verified {} orders and {} world pages", emi ? "EMI" : "JEI",
-                            expected, ArcProcessingDisplayLines.pages(manager).size());
+                            expected.size(), ArcProcessingDisplayLines.pages(manager).size());
                 }
                 case 6 -> capture(mc, "arc-recipe");
                 case 7 -> {
@@ -232,13 +244,25 @@ public final class ArcViewerClientProbe {
                 new ItemStack(Items.IRON_BLOCK));
     }
 
-    private static boolean verifyJei(int expected) {
+    private static List<ResourceLocation> expectedOrders(boolean withScript) {
+        var paths = new ArrayList<>(List.of("arc_processing/ionized_alloy/0", "arc_processing/phase_crystal/0",
+                "arc_processing/phase_core/0", "arc_processing/firmament_arc_core/0", "arc_processing/celestial_singularity_core/0",
+                "arc_test/stand/0", "arc_test/chunk/0", "arc_test/second/0"));
+        if (withScript) {
+            paths.add("script/arc/minecraft/polished_diorite/0");
+            paths.add("script/arc/minecraft/polished_diorite/1");
+        }
+        return paths.stream().map(path -> ResourceLocation.parse("ae2lt:arc_order/ae2lt/" + path)).sorted().toList();
+    }
+
+    private static boolean verifyJei(List<ResourceLocation> expected) {
         var runtime = mezz.jei.common.Internal.getJeiRuntime();
         if (runtime == null) return false;
         var manager = runtime.getRecipeManager();
         var orders = manager.createRecipeLookup(LargeOverloadFactoryCategory.TYPE).get()
-                .filter(v -> v.processId().equals(ArcFactoryOrders.PROCESS)).count();
-        if (orders != expected) return false;
+                .filter(view -> view.processId().equals(ArcFactoryOrders.PROCESS))
+                .map(view -> view.sourceId()).sorted().toList();
+        if (!orders.equals(expected)) return false;
         for (var output : products()) {
             var focus = runtime.getJeiHelpers().getFocusFactory().createFocus(
                     RecipeIngredientRole.OUTPUT, VanillaTypes.ITEM_STACK, output);
@@ -253,11 +277,13 @@ public final class ArcViewerClientProbe {
     }
 
     private static final class Emi {
-        static boolean verify(int expected) {
+        static boolean verify(List<ResourceLocation> expected) {
             var manager = dev.emi.emi.api.EmiApi.getRecipeManager();
-            long orders = manager.getRecipes().stream().filter(r -> r.getId() != null
-                    && r.getId().getPath().startsWith("/large_factory_recipe/ae2lt/arc_processing/")).count();
-            if (orders != expected) return false;
+            String prefix = "/large_factory_recipe/ae2lt/arc_processing/";
+            var orders = manager.getRecipes().stream().map(recipe -> recipe.getId())
+                    .filter(id -> id != null && id.getPath().startsWith(prefix)).sorted().toList();
+            var expectedIds = expected.stream().map(id -> id.withPrefix(prefix + id.getNamespace() + "/")).toList();
+            if (!orders.equals(expectedIds)) return false;
             for (var output : products()) {
                 var recipes = manager.getRecipesByOutput(dev.emi.emi.api.stack.EmiStack.of(output)).stream()
                         .filter(r -> r.getId() != null && r.getId().getPath().startsWith("/arc/")).toList();

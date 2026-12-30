@@ -3,10 +3,12 @@ package com.moakiee.ae2lt.integration.recipeviewer;
 import com.moakiee.ae2lt.arc.engine.ArcProgram;
 import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
 import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -21,10 +23,27 @@ public final class ArcProcessingDisplayLines {
     private ArcProcessingDisplayLines() {}
 
     public record Page(ResourceLocation id, ItemStack input, ItemStack output, List<Component> lines,
-                       List<ArcProgram.Column> columns) {
+                       List<ArcProgram.Column> columns, String factoryWarning) {
+        public static final int WARNING_LEFT = 128, WARNING_TOP = 4, WARNING_WIDTH = 40, WARNING_HEIGHT = 16;
+
         public int x(int index) { return WIDTH / 2 + (2 * index + 1 - columns.size()) * 13; }
 
+        public List<Component> warningTooltip() {
+            if (factoryWarning.isEmpty()) return List.of();
+            var tooltip = new ArrayList<Component>();
+            tooltip.add(label("factory_failure").withStyle(ChatFormatting.GOLD));
+            var splitter = Minecraft.getInstance().font.getSplitter();
+            for (var line : splitter.splitLines(factoryWarning, 220, Style.EMPTY)) {
+                tooltip.add(Component.literal(line.getString()));
+            }
+            return tooltip;
+        }
+
         public void draw(GuiGraphics graphics) {
+            if (!factoryWarning.isEmpty()) {
+                center(graphics, label("factory_warning"), WARNING_LEFT + WARNING_WIDTH / 2,
+                        WARNING_TOP + 4, WARNING_WIDTH - 2, 0xA33216);
+            }
             for (int i = 0; i < lines.size(); i++) {
                 center(graphics, lines.get(i), WIDTH / 2, 23 + i * 11 - (i == 5 && !columns.isEmpty() ? 2 : 0), WIDTH - 4, i % 5 == 0 ? 0x215377 : 0x404040);
             }
@@ -55,9 +74,9 @@ public final class ArcProcessingDisplayLines {
         var pages = new ArrayList<Page>();
         for (var recipe : ArcRecipeIndex.display(manager).all()) {
             if (recipe.program().scripted()) continue;
-            var ends = recipe.program().results();
-            if (ends.isEmpty()) addPages(pages, recipe, null);
-            else for (var end : ends.keySet()) addPages(pages, recipe, end);
+            int before = pages.size();
+            for (var end : recipe.program().results().keySet()) addPages(pages, recipe, end);
+            if (pages.size() == before) addPages(pages, recipe, null);
         }
         return List.copyOf(pages);
     }
@@ -97,7 +116,8 @@ public final class ArcProcessingDisplayLines {
             if (!t.hasMaterials()) {
                 if (i + 1 < steps.size() && !steps.get(i + 1).transition().hasMaterials())
                     lines.addAll(describe(steps.get(++i)));
-                pages.add(new Page(id.withSuffix(Integer.toString(page++)), input, output, List.copyOf(lines), List.of()));
+                pages.add(new Page(id.withSuffix(Integer.toString(page++)), input, output, List.copyOf(lines), List.of(),
+                        recipe.factory().warning()));
             } else {
                 for (int g = 0; g <= t.groups().size(); g++) {
                     boolean outer = g == t.groups().size();
@@ -106,7 +126,7 @@ public final class ArcProcessingDisplayLines {
                         var part = new ArrayList<>(lines);
                         part.add(outer ? label("any") : label("group", g + 1, range(t.groups().get(g))));
                         pages.add(new Page(id.withSuffix(Integer.toString(page++)), input, output, List.copyOf(part),
-                                List.copyOf(cols.subList(from, Math.min(from + COLUMNS, cols.size())))));
+                                List.copyOf(cols.subList(from, Math.min(from + COLUMNS, cols.size()))), recipe.factory().warning()));
                     }
                 }
             }

@@ -92,7 +92,7 @@ public final class ArcProgramCodec extends MapCodec<ArcProgram> {
             fields(root, COMMON + " on_commit");
             var commit = callback(root, "on_commit");
             require(tick != null || commit != null, "script requires on_tick or on_commit");
-            return new ArcProgram(input, null, Map.of(), Map.of(), tick, commit, orders, disabled, source);
+            return new ArcProgram(input, null, Map.of(), Map.of(), tick, commit, orders, disabled, false, source);
         }
         Map<String, Stage> stages = new LinkedHashMap<>();
         Map<String, ResourceLocation> results = new LinkedHashMap<>();
@@ -139,7 +139,7 @@ public final class ArcProgramCodec extends MapCodec<ArcProgram> {
             results.put("formed", id(root.get("output_block"), "output_block", false));
             stages.put(initial, new Stage(0, initial, List.of(transition(root, 0, true))));
         }
-        var program = new ArcProgram(input, initial, stages, results, tick, null, orders, disabled, source);
+        var program = new ArcProgram(input, initial, stages, results, tick, null, orders, disabled, root.has("state_machine"), source);
         boolean scripted = program.scripted();
         stages.forEach((name, state) -> {
             require(program.knownTarget(state.timeout()), name + ".timeout " + state.timeout());

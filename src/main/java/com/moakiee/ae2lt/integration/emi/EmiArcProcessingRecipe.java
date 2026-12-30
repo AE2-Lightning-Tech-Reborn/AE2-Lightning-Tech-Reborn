@@ -1,14 +1,15 @@
 package com.moakiee.ae2lt.integration.emi;
 
 import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines;
+import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines.Page;
 import dev.emi.emi.api.recipe.BasicEmiRecipe;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.WidgetHolder;
 
 final class EmiArcProcessingRecipe extends BasicEmiRecipe {
-    private final ArcProcessingDisplayLines.Page page;
+    private final Page page;
 
-    EmiArcProcessingRecipe(ArcProcessingDisplayLines.Page page) {
+    EmiArcProcessingRecipe(Page page) {
         super(AE2LTEmiCategories.ARC_PROCESSING, page.id(), ArcProcessingDisplayLines.WIDTH, ArcProcessingDisplayLines.HEIGHT);
         this.page = page;
         inputs.add(EmiStack.of(page.input()));
@@ -23,6 +24,9 @@ final class EmiArcProcessingRecipe extends BasicEmiRecipe {
     @Override
     public void addWidgets(WidgetHolder widgets) {
         widgets.addDrawable(0, 0, getDisplayWidth(), getDisplayHeight(), (gui, x, y, delta) -> page.draw(gui));
+        if (!page.factoryWarning().isEmpty()) {
+            widgets.addTooltipText(page.warningTooltip(), Page.WARNING_LEFT, Page.WARNING_TOP, Page.WARNING_WIDTH, Page.WARNING_HEIGHT);
+        }
         EmiRecipeWidgets.addSlot(widgets, inputs.getFirst(), 42, 4);
         int next = 0;
         if (!page.output().isEmpty()) {

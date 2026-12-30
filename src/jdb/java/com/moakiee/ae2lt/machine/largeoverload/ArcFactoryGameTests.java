@@ -5,6 +5,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryApi;
+import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
 import com.moakiee.ae2lt.arc.ArcProcessingGameTests;
 import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders;
@@ -24,9 +25,32 @@ import java.util.List;
 public final class ArcFactoryGameTests {
     @GameTest(template = "empty", batch = "arc_factory_variants", timeoutTicks = 240)
     public static void executeAndWithdrawBothVariants(GameTestHelper h) {
+        runVariants(h, ArcFactoryOrders.compile(ResourceLocation.parse("test:variants"), ArcProcessingGameTests.phaseOrders()));
+    }
+
+    @GameTest(template = "empty", batch = "arc_factory_automatic", timeoutTicks = 240)
+    public static void executeAutomaticallyDerivedVariants(GameTestHelper helper) {
+        var json = com.google.gson.JsonParser.parseString("""
+                {"input_block":"clay","state_machine":{"initial":"raw","states":{
+                  "raw":{"transitions":[{"length_groups":[[6]],"ingredients":[["gold_block","diamond_block"],
+                      ["iron_ingot","diamond_block"]],"next":"warm"}]},
+                  "warm":{"transitions":[
+                    {"length_groups":[[4,4]],"ingredients":[["coal"],["charcoal"]],"next":"warm"},
+                    {"length_groups":[[8,8]],"ticks":2,"ingredients":[["iron_ingot","copper_block","diamond_block"],
+                      ["copper_ingot","diamond_block"]],"next":"light"},
+                    {"length_groups":[[12]],"ingredients":[["iron_ingot","copper_block","diamond_block"],
+                      ["copper_ingot","diamond_block"]],"next":"dark"}]}
+                },"results":{"light":"prismarine","dark":"dark_prismarine"}}}
+                """).getAsJsonObject();
+        var program = com.moakiee.ae2lt.arc.engine.ArcProgramCodec.parse(json, false);
+        var orders = ArcFactoryOrders.compile(ResourceLocation.parse("test:auto_variants"), program);
+        helper.assertTrue(orders.size() == 2, "Expected exactly two automatic orders");
+        runVariants(helper, orders);
+    }
+
+    private static void runVariants(GameTestHelper helper, List<LargeFactoryRecipeDefinition> orders) {
         var process = ArcFactoryOrders.PROCESS;
-        var orders = ArcFactoryOrders.compile(ResourceLocation.parse("test:variants"), ArcProcessingGameTests.phaseOrders());
-        new LargeFactoryGameTests.Fixture(h, false, false).ready(f -> {
+        new LargeFactoryGameTests.Fixture(helper, false, false).ready(f -> {
             for (var order : orders) LargeFactoryApi.addRecipe(process, order);
             var inputs = List.of(Items.CLAY, Items.GOLD_BLOCK, Items.COPPER_BLOCK, Items.DIAMOND_BLOCK).stream()
                     .map(item -> new GenericStack(AEItemKey.of(item), 1)).toList();
@@ -38,7 +62,7 @@ public final class ArcFactoryGameTests {
                         .map(item -> new GenericStack(AEItemKey.of(item), 1)).toList();
                 f.hatch.inventory().setItemDirect(i, PatternDetailsHelper.encodeProcessingPattern(inputs, outputs));
             }
-            h.startSequence().thenWaitUntil(() -> h.assertTrue(f.hatch.getAvailablePatterns().size() == 2
+            helper.startSequence().thenWaitUntil(() -> helper.assertTrue(f.hatch.getAvailablePatterns().size() == 2
                     && !f.hatch.patternIndexing(), "Waiting for both variants"))
                     .thenExecute(() -> {
                         try {
@@ -46,11 +70,11 @@ public final class ArcFactoryGameTests {
                                 var template = inputs.stream().map(in -> LargeFactoryAmounts.counter(
                                         java.util.Map.of(in.what(), in.amount()))).toArray(KeyCounter[]::new);
                                 var returned = new KeyCounter();
-                                h.assertTrue(f.hatch.pushPattern(entry.pattern, template, out -> {
+                                helper.assertTrue(f.hatch.pushPattern(entry.pattern, template, out -> {
                                     out.forEach(e -> returned.add(e.getKey(), e.getLongValue()));
                                     return true;
                                 }), "Dispatch " + entry.slot + " " + entry.status);
-                                h.assertTrue(returned.get(AEItemKey.of(variants.get(entry.slot))) == 1
+                                helper.assertTrue(returned.get(AEItemKey.of(variants.get(entry.slot))) == 1
                                         && returned.get(AEItemKey.of(variants.get(1 - entry.slot))) == 0
                                         && returned.get(AEItemKey.of(Items.COPPER_INGOT)) == 1
                                         && returned.get(AEItemKey.of(Items.DIAMOND_BLOCK)) == 1, "Wrong return");
@@ -58,7 +82,7 @@ public final class ArcFactoryGameTests {
                         } finally {
                             for (var order : orders) LargeFactoryApi.removeRecipe(process, order.id());
                         }
-                    }).thenWaitUntil(() -> h.assertTrue(f.hatch.getAvailablePatterns().isEmpty()
+                    }).thenWaitUntil(() -> helper.assertTrue(f.hatch.getAvailablePatterns().isEmpty()
                             && f.hatch.entries().size() == 2 && f.hatch.entries().stream().allMatch(e -> e.bound() == null),
                             "Removed orders left stale bindings")).thenSucceed();
         });

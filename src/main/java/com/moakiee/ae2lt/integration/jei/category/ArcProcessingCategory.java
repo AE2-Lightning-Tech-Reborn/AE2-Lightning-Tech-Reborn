@@ -5,6 +5,7 @@ import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines.Page;
 import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
@@ -76,5 +77,13 @@ public class ArcProcessingCategory implements IRecipeCategory<Page> {
     @Override
     public void draw(Page page, IRecipeSlotsView slots, GuiGraphics gui, double mouseX, double mouseY) {
         page.draw(gui);
+    }
+
+    @Override
+    public void getTooltip(ITooltipBuilder tooltip, Page page, IRecipeSlotsView slots, double mouseX, double mouseY) {
+        if (mouseX >= Page.WARNING_LEFT && mouseX < Page.WARNING_LEFT + Page.WARNING_WIDTH
+                && mouseY >= Page.WARNING_TOP && mouseY < Page.WARNING_TOP + Page.WARNING_HEIGHT) {
+            tooltip.addAll(page.warningTooltip());
+        }
     }
 }
