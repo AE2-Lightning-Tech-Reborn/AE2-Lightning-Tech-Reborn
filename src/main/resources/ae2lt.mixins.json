@@ -17,6 +17,7 @@
     "ServerLevelMixin",
     "WirelessTerminalCoverageMixin",
     "WirelessEnergyTargetRemovalMixin",
+    "ArcWorkReplacementMixin",
     "WirelessEnergyMachineTickMixin",
     "WirelessEnergyObservationRemovalMixin",
     "ConstructionStickPlacementMixin",

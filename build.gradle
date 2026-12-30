@@ -105,6 +105,10 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 sourceSets {
     jdb {
         java.srcDir 'src/jdb/java'
+        if (!providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()) {
+            resources.exclude 'data/ae2lt/recipe/arc_test/**'
+            resources.exclude 'data/ae2lt/tags/block/arc/**'
+        }
         // Enabled by its dedicated init script, which supplies Extended Crafting and Cucumber.
         java.exclude '**/JeiWirelessSupplyExtendedCraftingProbe.java'
         if (!providers.gradleProperty('ae2ltEnableMestDevRuntime').getOrElse('false').toBoolean()) {
@@ -125,6 +129,8 @@ configurations {
 def interfaceSchedulingOnly = providers.gradleProperty('ae2ltInterfaceSchedulingGameTestsOnly').getOrElse('false').toBoolean()
 def interfaceAcceptance = providers.gradleProperty('interfaceAcceptance').getOrElse('false')
 def arcTestsOnly = providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()
+def arcClientProbe = arcTestsOnly && providers.gradleProperty('ae2ltArcClientProbe').getOrElse('false').toBoolean()
+def arcClientDir = providers.gradleProperty('ae2ltJeiOnlyForTest').getOrElse('false').toBoolean() ? 'build/arc-client-jei' : 'build/arc-client-emi'
 def arcWithoutAppFlux = arcTestsOnly && providers.gradleProperty('ae2ltArcWithoutAppFlux').getOrElse('false').toBoolean()
 
 neoForge {
@@ -144,6 +150,11 @@ neoForge {
     runs {
         client {
             client()
+            if (arcClientProbe) {
+                gameDirectory = project.file(arcClientDir)
+                systemProperty 'ae2lt.arcClientProbe', 'true'
+                programArguments.addAll '--username', 'ArcQA'
+            }
             // Do not add -agentlib:jdwp here. The IDE launch already injects it, and a
             // second copy makes the JVM abort with "Cannot load this JVM TI agent twice".
             if (System.getProperty('os.name').toLowerCase().contains('mac')) {
@@ -592,7 +603,24 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
                                    'com/moakiee/ae2lt/client/OverloadAlloyAnvilClientProbe.java'])
 }
 if (arcTestsOnly) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java'])
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java',
+                                    'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryGameTests.java',
+                                    'com/moakiee/ae2lt/machine/largeoverload/ArcFactoryGameTests.java'])
+    if (arcClientProbe) {
+        sourceSets.jdb.java.include('com/moakiee/ae2lt/arc/ArcViewerClientProbe.java')
+        def prepareClient = tasks.register('prepareArcClient', Copy) {
+            from('src/jdb/fixtures/arc-processing.js') { into 'server_scripts' }
+            from('src/jdb/fixtures/arc-oscillation.js') { into 'startup_scripts' }
+            into arcClientDir + '/kubejs'
+        }
+        tasks.named('runClient').configure { dependsOn prepareClient }
+    }
+    def prepareArcScripts = tasks.register('prepareArcScripts', Copy) {
+        from('src/jdb/fixtures/arc-processing.js') { into 'server_scripts' }
+        from('src/jdb/fixtures/arc-oscillation.js') { into 'startup_scripts' }
+        into arcWithoutAppFlux ? 'build/arc-gametest-no-appflux/kubejs' : 'build/arc-gametest/kubejs'
+    }
+    tasks.named('runArcGameTestServer').configure { dependsOn prepareArcScripts }
     if (arcWithoutAppFlux) {
         configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
             exclude group: 'curse.maven', module: 'applied-flux-965012'
@@ -617,6 +645,7 @@ if (providers.gradleProperty('ae2ltJeiOnlyForTest').getOrElse('false').toBoolean
 if (providers.gradleProperty('ae2ltNoKjsForTest').getOrElse('false').toBoolean()) {
     configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
         exclude group: 'curse.maven', module: 'kubejs-238086'
+        exclude group: 'curse.maven', module: 'rhino-416294'
     }
 }
 
@@ -753,6 +782,8 @@ dependencies {
     runtimeOnly "curse.maven:spark-361579:6225208"
     runtimeOnly "curse.maven:construction-sticks-1156098:7687867"
     runtimeOnly "curse.maven:toms-storage-378609:7659872"
+    compileOnly "curse.maven:kubejs-238086:7278501"
+    compileOnly "curse.maven:rhino-416294:7104526"
     runtimeOnly "curse.maven:kubejs-238086:7278501"
     runtimeOnly "curse.maven:rhino-416294:7104526"
 

@@ -9,8 +9,14 @@ public record ArcHit(
         int length,
         int age,
         boolean surge,
-        long arcTick
+        long arcTick,
+        long path
 ) {
+    public ArcHit(long circuitKey, ArcAxis axis, int length, int age, boolean surge, long arcTick) {
+        this(circuitKey, axis, length, age, surge, arcTick, circuitKey);
+    }
+
+
     public static boolean isSurgeAge(int age) {
         return age >= ArcConstants.SURGE_MIN_AGE && age <= ArcConstants.SURGE_MAX_AGE;
     }

@@ -37,7 +37,7 @@ Pistons cannot move devices, insulators, lattices, products or scorched blocks. 
 
 **Transparent blocks count as air.** Ordinary blocks that do not fully occlude the view, such as glass and panes, count toward length, cold gap, resistance and energy cost just like air. The same applies to cells containing AE2 cables, Formation Planes or Annihilation Planes. The block in front of a plane is evaluated separately, so blanks and products retain their own behavior.
 
-**Foreign obstructions** stop the entire discharger. Opaque blocks such as stone, fluids (including waterlogged blocks), pistons and piston heads on any candidate path prevent firing even if another path is open. Unlike AE2 cables, high-voltage arc conductors also obstruct the arc. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
+**Foreign obstructions** stop the entire discharger. Keep fluids, waterlogged blocks and high-voltage arc conductors out of candidate paths. Stone, piston parts, insulators, insulating products, scorched blocks and powered breakers close only their own branches.
 
 <RecipeFor id="ae2lt:arc_insulator" />
 

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "ae2lt:item/large_overload_factory/assembly_process_core",
+    "layer1": "ae2lt:block/arc_sensor_ring"
+  }
+}

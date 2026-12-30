@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.arc;
 
 import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
+import com.moakiee.ae2lt.arc.engine.ArcProgress;
 import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator.Board;
@@ -28,12 +29,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ArcEngineRulesTest {
     private static final ArcRecipeRule T5 = ArcBuiltinRules.T5_CELESTIAL;
-    static final ArcRecipeRule STEPPED = new ArcRecipeRule(T5.id(), T5.inputBlockId(), T5.outputBlockId(),
-            12, false, 3, true, false, T5.preheat(), T5.productBehavior());
+    static final ArcRecipeRule STEPPED = stepped();
+
+    private static ArcRecipeRule stepped() {
+        var json = com.google.gson.JsonParser.parseString(T5.program().source()).getAsJsonObject();
+        json.getAsJsonObject("state_machine").getAsJsonObject("states").getAsJsonObject("excited")
+                .getAsJsonArray("transitions").get(0).getAsJsonObject().addProperty("axis_hold_ticks", 2);
+        return new ArcRecipeRule(T5.id(), com.moakiee.ae2lt.arc.engine.ArcProgramCodec.parse(json, false),
+                T5.productBehavior(), false);
+    }
 
     @Test
     void partialLongHitsSpendHoldWithoutSavingAxes() {
-        var state = new ArcBlankState(2, 0, 0);
+        var state = new ArcBlankState(new ArcProgress("excited", -1, 0, 0, java.util.Map.of()), 2, 0, "");
         for (ArcAxis axis : ArcAxis.values()) {
             state = ArcRecipeEvaluator.evaluate(T5, state, List.of(new ArcHit(0, axis, 12, 6, false, 1)), 3).nextState();
             assertEquals(0, state.lockedAxesMask());
@@ -615,7 +623,7 @@ class ArcEngineRulesTest {
         var scorchLong = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, ArcBlankState.COLD,
                 List.of(new ArcHit(0, ArcAxis.X, 12, 1, true, 1)), 3);
         assertEquals(ArcTransitionOutcome.Kind.SCORCHED, scorchLong.kind());
-        var scorchMulti = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, new ArcBlankState(1, 0, 0),
+        var scorchMulti = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, new ArcBlankState(new ArcProgress("cold", 2, 1, 0, java.util.Map.of()), 1, 0, ""),
                 List.of(new ArcHit(0, ArcAxis.X, 6, 1, true, 1), new ArcHit(1, ArcAxis.Z, 6, 1, true, 1)), 3);
         assertEquals(ArcTransitionOutcome.Kind.SCORCHED, scorchMulti.kind());
     }

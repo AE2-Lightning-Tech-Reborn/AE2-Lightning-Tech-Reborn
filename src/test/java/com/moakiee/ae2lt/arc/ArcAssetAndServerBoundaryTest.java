@@ -33,7 +33,7 @@ class ArcAssetAndServerBoundaryTest {
     private static final List<String> ALL_BLOCKS = List.of(
             "arc_discharger", "arc_conductor", "arc_positive_electrode", "arc_negative_electrode",
             "arc_insulator", "arc_prism", "arc_high_resistance_lattice", "arc_sequencer",
-            "breakdown_arc_electrode", "arc_sensor", "arc_breaker", "arc_deflector", "instant_discharge_matrix",
+            "breakdown_arc_electrode", "arc_sensor", "arc_stand", "arc_breaker", "arc_deflector", "instant_discharge_matrix",
             "ionized_alloy_blank", "phase_crystal_blank", "phase_core_blank", "firmament_arc_blank", "celestial_blank",
             "ionized_alloy_block", "phase_crystal_block", "phase_core_block", "firmament_arc_core_block", "celestial_singularity_core_block",
             "scorched_firmament_arc_blank", "scorched_celestial_blank"

@@ -1,0 +1,18 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:polished_tuff",
+  "on_tick": "ae2lt:arc_clock",
+  "state_machine": {
+    "initial": "active",
+    "states": {
+      "active": {
+        "max_hold": 4,
+        "transitions": [
+          {"length_groups": [[8,8]], "ticks": 3, "on_commit": "ae2lt:arc_clock"},
+          {"length_groups": [[6,6]], "ticks": 3, "next": null, "on_commit": "ae2lt:arc_clock"},
+          {"length_groups": [[7,7]], "ingredients": [["iron_ingot"], []], "on_commit": "ae2lt:arc_clock"}
+        ]
+      }
+    }
+  }
+}

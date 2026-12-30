@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.arc.world;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
-import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcTopologyBlock;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
@@ -9,6 +8,7 @@ import com.moakiee.ae2lt.arc.engine.ArcHit;
 import com.moakiee.ae2lt.arc.engine.ArcRayResult;
 import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.engine.ArcTransitionOutcome;
+import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
 import com.moakiee.ae2lt.logic.advancement.ProgressionAdvancementService;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -116,6 +116,10 @@ final class StaticArcChallenge {
     private long tick;
     private long writing = Long.MIN_VALUE;
 
+    boolean isTransforming(long pos) {
+        return writing == pos;
+    }
+
     @Nullable History target(long pos) {
         return blanks.get(pos);
     }
@@ -138,20 +142,23 @@ final class StaticArcChallenge {
         if (run != null) run.self.fail(tick + 1, "timing", pos);
     }
 
+    void blockReplaced(long pos) {
+        // Piston movement can replace and restore a watched gap before any neighbor notification.
+        if (watchedBlocks.containsKey(pos)) changed(pos);
+    }
+
     void neighborUpdate(long pos, BlockState state) {
         // Ignore notifications from unchanged blocks and visual/redstone state updates.
         Block watched = watchedBlocks.get(pos);
         if (watched != null && !state.is(watched)) changed(pos);
     }
 
-    void topologyChanged(BlockPos pos, BlockState state) {
-        if (writing == pos.asLong()) return;
+    void topologyChanged(ServerLevel level, BlockPos pos, BlockState state) {
+        if (isTransforming(pos.asLong())) return;
         changed(pos.asLong());
+        if (runs.isEmpty() || !WorldArcMediumClassifier.isConductiveState(state, ArcRecipeIndex.get(level))) return;
         boolean matrix = state.is(ArcRegistration.INSTANT_DISCHARGE_MATRIX.get());
         boolean breakdown = state.is(ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get());
-        if (!matrix && !(state.getBlock() instanceof ArcElectrodeBlock)
-                && !state.is(ArcRegistration.ARC_CONDUCTOR.get()) && !state.is(ArcRegistration.IONIZED_ALLOY_BLOCK.get())
-                && !state.is(ArcRegistration.ARC_DISCHARGER.get())) return;
         String reason = matrix ? "matrix" : breakdown ? "breakdown" : "edited";
         // Record a connection even if it is removed again between two settlements.
         for (Direction dir : Direction.values()) {
@@ -163,7 +170,7 @@ final class StaticArcChallenge {
     }
 
     void catalystChanged(BlockPos pos) {
-        if (writing == pos.asLong()) return;
+        if (isTransforming(pos.asLong())) return;
         for (Direction dir : Direction.values()) {
             long neighbor = pos.relative(dir).asLong();
             for (Run run : runs.values()) {
@@ -173,7 +180,7 @@ final class StaticArcChallenge {
     }
 
     private void changed(long pos) {
-        if (writing == pos) return;
+        if (isTransforming(pos)) return;
         blanks.remove(pos);
         products.remove(pos);
         for (Run run : runs.values()) {

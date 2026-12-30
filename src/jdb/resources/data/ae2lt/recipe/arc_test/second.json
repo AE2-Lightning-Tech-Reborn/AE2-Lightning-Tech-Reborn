@@ -1,0 +1,7 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:waxed_cut_copper",
+  "length_groups": [[4]],
+  "ingredients": [["minecraft:gold_ingot"], []],
+  "output_block": "minecraft:diamond_block"
+}
