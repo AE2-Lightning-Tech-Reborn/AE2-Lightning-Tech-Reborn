@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.logic.provider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -36,6 +37,17 @@ import appeng.helpers.externalstorage.GenericStackInv;
 class AE2NativeMachineAdapterTest {
     private static final TestKey STICK = new TestKey("stick");
     private static final TestKey COBBLESTONE = new TestKey("cobblestone");
+
+    @Test
+    void successfulReceiptsPreserveCountAndLeaveNoTargetState() {
+        for (int copies : new int[]{1, 16, 63, 64, 65, 1024, Integer.MAX_VALUE}) {
+            var result = PushResult.accepted(copies);
+            assertEquals(new PushResult(copies, List.of()), result);
+            assertThrows(UnsupportedOperationException.class,
+                    () -> result.overflow().add(new GenericStack(STICK, 1L)));
+        }
+        assertSame(PushResult.accepted(16), PushResult.accepted(16));
+    }
 
     @Test
     void unlimitedDeclarationMustCoverEveryInputWithoutInsertionProbes() {

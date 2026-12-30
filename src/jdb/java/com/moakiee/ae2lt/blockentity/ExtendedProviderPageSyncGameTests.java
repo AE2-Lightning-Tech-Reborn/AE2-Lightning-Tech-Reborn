@@ -6,8 +6,10 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderLogic;
+import appeng.helpers.patternprovider.PatternProviderReturnInventory;
 import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
+import com.moakiee.ae2lt.logic.provider.UnlimitedReturnInventory;
 import com.moakiee.ae2lt.menu.OverloadedPatternProviderMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
@@ -27,6 +29,26 @@ public final class ExtendedProviderPageSyncGameTests {
         checkMenu(h, 64, 1);
         checkMenu(h, 1, 64);
         checkMenu(h, 4, 4);
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty")
+    public static void returnSizeBelongsToOneInventory(GameTestHelper h) {
+        class OtherListener implements Runnable, java.util.function.IntSupplier {
+            int changes;
+            @Override public void run() { changes++; }
+            @Override public int getAsInt() { throw new AssertionError("unrelated listener used as slot count"); }
+        }
+        int original = PatternProviderReturnInventory.NUMBER_OF_SLOTS;
+        var listener = new OtherListener();
+        var extended = UnlimitedReturnInventory.create(listener, null, 64 * 9);
+        var ordinary = new PatternProviderReturnInventory(listener);
+        var single = UnlimitedReturnInventory.create(listener, null);
+        h.assertTrue(ordinary.size() == original && single.size() == original && extended.size() == 64 * 9,
+                "foreign and ordinary listeners must retain the AE2 default");
+        extended.setStack(extended.size() - 1, new GenericStack(AEItemKey.of(Items.STONE), 2));
+        h.assertTrue(listener.changes == 1 && PatternProviderReturnInventory.NUMBER_OF_SLOTS == original,
+                "custom capacity detached the listener or changed the global slot count");
         h.succeed();
     }
 

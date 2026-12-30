@@ -745,10 +745,10 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                     return PushResult.REJECTED;
                 }
                 return NeoEcoIntegration.pushCopies(machine, pattern, inputs, maxCopies, face)
-                        ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
+                        ? PushResult.accepted(maxCopies) : PushResult.REJECTED;
             }
             if (machine.pushPattern(pattern, inputs, face)) {
-                return new PushResult(1, List.of());
+                return PushResult.accepted(1);
             }
             return PushResult.REJECTED;
         }
@@ -877,7 +877,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                     overflow.add(new GenericStack(keys[i], amount - inserted));
                 }
             }
-            return new PushResult(1, overflow != null ? overflow : List.of());
+            return overflow == null ? PushResult.accepted(1) : new PushResult(1, overflow);
         }
 
         return commitPlannedCopies(target, baseInputs, maxCopies);
@@ -951,7 +951,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             }
         }
 
-        return insertedAny ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
+        return insertedAny ? PushResult.accepted(maxCopies) : PushResult.REJECTED;
     }
 
     private static PushResult pushSingleInputDirect(
@@ -996,7 +996,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                     commitCopies,
                     List.of(new GenericStack(key, commitAmount - inserted)));
         }
-        return new PushResult(commitCopies, List.of());
+        return PushResult.accepted(commitCopies);
     }
 
     static PushResult pushPlannedInputs(
@@ -1047,7 +1047,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             }
         }
 
-        return insertedAny ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
+        return insertedAny ? PushResult.accepted(maxCopies) : PushResult.REJECTED;
     }
 
     // ---- extractOutputs ---------------------------------------------------------

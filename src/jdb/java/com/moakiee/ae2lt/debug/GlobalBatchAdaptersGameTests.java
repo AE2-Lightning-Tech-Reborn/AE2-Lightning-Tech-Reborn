@@ -37,6 +37,13 @@ public final class GlobalBatchAdaptersGameTests {
         UselessFurnaceProbe.run(helper, true);
     }
 
+    @GameTest(template = "empty")
+    public static void uselessMaterialCatalogRespectsResearchAddon(GameTestHelper helper) {
+        if (!hasUselessBigIntegerApi()) { helper.succeed(); return; }
+        UselessFurnaceProbe.verifyMaterialCatalog(helper);
+        helper.succeed();
+    }
+
     private static boolean hasUselessBigIntegerApi() {
         if (!net.neoforged.fml.ModList.get().isLoaded("useless_mod")) return false;
         try {
@@ -48,6 +55,22 @@ public final class GlobalBatchAdaptersGameTests {
 
     /** Optional classes resolve only when an actual Useless jar is enabled for the probe. */
     private static final class UselessFurnaceProbe {
+        static void verifyMaterialCatalog(GameTestHelper helper) {
+            var entries = com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog.entries(helper.getLevel());
+            for (var path : List.of("firmament_dust_from_end_stone", "floating_matter_from_shulker_spawn_egg")) {
+                var id = ResourceLocation.fromNamespaceAndPath("ae2lt", path);
+                helper.assertTrue(entries.stream().anyMatch(e -> id.equals(e.recipe().id())),
+                        "retained LT furnace recipe " + id);
+            }
+            var note = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(
+                    ResourceLocation.parse("pigmeecraft:research_note"));
+            var id = ResourceLocation.parse("ae2lt:research_note_from_lightning_collapse_matrix");
+            var recipes = entries.stream().filter(e -> id.equals(e.recipe().id())).toList();
+            helper.assertTrue(recipes.size() == (note.isPresent() ? 1 : 0), "optional note recipe count " + recipes.size());
+            note.ifPresent(item -> helper.assertTrue(recipes.getFirst().recipe().outputs().getFirst().is(item),
+                    "legacy recipe resolves the addon's item"));
+        }
+
         static void run(GameTestHelper helper, boolean omniversal) {
             var corePos = new net.minecraft.core.BlockPos(5, 2, 3);
             for (var entry : com.sorrowmist.useless.content.blocks.multiblock.OmniversalAlloyFurnaceStructure.entries()) {
@@ -133,8 +156,11 @@ public final class GlobalBatchAdaptersGameTests {
                 IPatternDetails pattern, AEItemKey inputKey, FurnaceBudget budget) {
             try {
                 var math = Class.forName("com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.AlloyFurnaceBigIntegerCrafting");
+                // The request limit is a BigInteger. Newer versions also pass a delivery
+                // limit, so the number of parameters no longer identifies this overload.
                 boolean scalesRequested = Arrays.stream(math.getMethods()).anyMatch(m ->
-                        m.getName().equals("maximumCraftingPatternCount") && m.getParameterCount() == 5);
+                        m.getName().equals("maximumCraftingPatternCount")
+                                && Arrays.asList(m.getParameterTypes()).contains(java.math.BigInteger.class));
                 core.getEnergyManager().setEnergyStored(core.getEnergyManager().getMaxEnergyStoredLong());
                 var target = assembly.getClass().getMethod("bigIntegerTarget").invoke(assembly);
                 var prototype = new KeyCounter(); prototype.add(inputKey, 2);

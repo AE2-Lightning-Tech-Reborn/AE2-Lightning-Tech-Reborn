@@ -4,6 +4,9 @@
   "package": "com.moakiee.ae2lt.mixin.recipeviewer",
   "compatibilityLevel": "JAVA_21",
   "plugin": "com.moakiee.ae2lt.mixin.recipeviewer.RecipeViewerMixinPlugin",
+  "mixins": [
+    "useless.UselessMaterialRecipesMixin"
+  ],
   "client": [
     "useless.OmniversalPatternJeiTransferMixin",
     "jei.JeiRecipeTransferButtonControllerMixin",

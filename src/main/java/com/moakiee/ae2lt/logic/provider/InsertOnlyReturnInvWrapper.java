@@ -62,7 +62,7 @@ public class InsertOnlyReturnInvWrapper implements GenericInternalInventory {
 
     @Override
     public boolean canInsert() {
-        return true;
+        return delegate.canInsert();
     }
 
     @Override
@@ -82,12 +82,24 @@ public class InsertOnlyReturnInvWrapper implements GenericInternalInventory {
 
     @Override
     public long insert(int slot, AEKey what, long amount, Actionable mode) {
-        if (what == null || amount <= 0) return 0;
-        long affordable = logic.maxAffordableExternalReturn(what, amount);
+        if (what == null || amount <= 0 || !canInsert()) return 0;
+        long affordable;
+        try {
+            affordable = logic.maxAffordableExternalReturn(what, amount);
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Cannot simulate return energy, deferring delivery: %s", failure);
+            return 0;
+        }
         if (affordable <= 0) return 0;
         long inserted = delegate.insert(slot, what, affordable, mode);
         if (inserted > 0 && mode == Actionable.MODULATE) {
-            logic.consumeExternalReturnPower(what, inserted);
+            try {
+                logic.consumeExternalReturnPower(what, inserted);
+            } catch (RuntimeException | LinkageError failure) {
+                // The inventory owns this quantity even if the grid cannot confirm payment.
+                appeng.core.AELog.warn("[ae2lt] Return energy debit unconfirmed for %d accepted units: %s",
+                        inserted, failure);
+            }
         }
         return inserted;
     }

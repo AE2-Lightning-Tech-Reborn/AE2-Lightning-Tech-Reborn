@@ -31,6 +31,7 @@
     "TianshuBlankPatternSlotMixin",
     "AnnihilationPlaneFirmamentDustMixin",
     "PatternProviderLogicAccessor",
+    "PatternProviderReturnSizeMixin",
     "PatternMigrationRefundMixin",
     "PatternMigrationStorageMountMixin",
     "PatternMigrationProviderBatchMixin",

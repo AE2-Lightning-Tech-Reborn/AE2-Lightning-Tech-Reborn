@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.logic.provider;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,7 +19,12 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.storage.MEStorage;
+import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.me.storage.ExternalStorageFacade;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
+import com.moakiee.ae2lt.registry.ModBlocks;
 
 @GameTestHolder("ae2lt")
 @PrefixGameTestTemplate(false)
@@ -89,6 +95,148 @@ public final class ProviderOutputRecoveryGameTests {
         several.allowStrict(AEItemKey.of(Items.DIRT));
         helper.assertTrue(several.singleStrictItem() == null && sink.collect(several) == OutputReturnResult.EXTRACTED
                 && sink.received == 16, "multiple allowed keys");
+        helper.succeed();
+    }
+
+    @GameTest(template = "wireless_io_empty")
+    public static void returnMergePrefersExistingKeyOverEarlierHole(GameTestHelper helper) {
+        var inventory = UnlimitedReturnInventory.create(() -> {}, null, 18);
+        var stone = AEItemKey.of(Items.STONE);
+        var dirt = AEItemKey.of(Items.DIRT);
+        inventory.setStack(17, new GenericStack(stone, Long.MAX_VALUE - 2));
+        helper.assertTrue(inventory.insert(0, stone, 5, Actionable.SIMULATE) == 2
+                && inventory.getAmount(17) == Long.MAX_VALUE - 2, "simulation changed the second page");
+        helper.assertTrue(inventory.insert(0, stone, 5, Actionable.MODULATE) == 2
+                && inventory.insert(0, stone, 1, Actionable.MODULATE) == 0
+                && inventory.getAmount(17) == Long.MAX_VALUE && inventory.getKey(0) == null,
+                "same key split between pages");
+        helper.assertTrue(inventory.insert(0, dirt, 3, Actionable.MODULATE) == 3
+                && dirt.equals(inventory.getKey(0)), "new key skipped the first free slot");
+        helper.succeed();
+    }
+
+    @GameTest(template = "wireless_io_empty")
+    public static void networkInjectionCannotOverwriteAReentrantReturn(GameTestHelper helper) {
+        var stone = AEItemKey.of(Items.STONE);
+        var full = UnlimitedReturnInventory.create(() -> {}, null);
+        full.insert(0, stone, 10, Actionable.MODULATE);
+        var nested = new AtomicLong();
+        var network = new MEStorage() {
+            @Override public Component getDescription() { return Component.literal("return test"); }
+            @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
+                nested.addAndGet(full.insert(0, stone, 5, Actionable.MODULATE));
+                return 3;
+            }
+        };
+        full.injectIntoNetwork(network, IActionSource.empty(), ignored -> {});
+        helper.assertTrue(nested.get() == 0 && full.getAmount(0) == 7,
+                "network callback accepted a return that was overwritten: " + nested.get());
+        helper.assertTrue(full.insert(0, stone, 5, Actionable.MODULATE) == 5 && full.getAmount(0) == 12,
+                "blocked callback cannot prevent the next return");
+        helper.succeed();
+    }
+
+    @GameTest(template = "wireless_io_empty")
+    public static void externalReturnKeepsReceiptsAcrossHostAndPowerFailures(GameTestHelper helper) {
+        var stone = AEItemKey.of(Items.STONE);
+        var outputs = new AllowedOutputFilter();
+        outputs.allowStrict(stone);
+        var debited = new AtomicLong();
+        var state = ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState();
+        var host = new OverloadedPatternProviderBlockEntity(helper.absolutePos(BlockPos.ZERO), state) {
+            boolean failSimulation;
+            boolean failSave;
+            @Override protected PatternProviderLogic createLogic() {
+                return new OverloadedPatternProviderLogic(getMainNode(), this, 36) {
+                    @Override protected AllowedOutputFilter getOrBuildOutputFilter() { return outputs; }
+                    @Override public long maxAffordableExternalReturn(AEKey key, long amount) {
+                        if (failSimulation) throw new IllegalStateException("test simulation failure");
+                        return Math.min(4, amount);
+                    }
+                    @Override public void consumeExternalReturnPower(AEKey key, long amount) {
+                        debited.addAndGet(amount);
+                        throw new IllegalStateException("test debit failure");
+                    }
+                };
+            }
+            @Override public void saveChanges() {
+                if (failSave) throw new IllegalStateException("test host notification failure");
+            }
+        };
+        var logic = (OverloadedPatternProviderLogic) host.getLogic();
+        var full = (UnlimitedReturnInventory) logic.getInternalReturnInv();
+        var view = new InsertOnlyReturnInvWrapper(full, logic);
+        host.failSimulation = true;
+        helper.assertTrue(view.insert(0, stone, 10, Actionable.MODULATE) == 0 && full.isEmpty(),
+                "simulation failure must leave the entire offer with the caller");
+        host.failSimulation = false;
+        helper.assertTrue(view.insert(0, stone, 10, Actionable.SIMULATE) == 4 && debited.get() == 0 && full.isEmpty(),
+                "simulation must not store or debit");
+        helper.assertTrue(view.insert(0, stone, 10, Actionable.MODULATE) == 4 && full.getAmount(0) == 4,
+                "failed debit replayed the first receipt");
+        host.failSave = true;
+        helper.assertTrue(view.insert(0, stone, 6, Actionable.MODULATE) == 4 && full.getAmount(0) == 8
+                && debited.get() == 8, "failed save lost the receipt or skipped the debit");
+        helper.succeed();
+    }
+
+    @GameTest(template = "wireless_io_empty")
+    public static void returnBatchWakesOnFirstWriteAndResetsOnExit(GameTestHelper helper) {
+        var notifications = new AtomicLong();
+        var stone = AEItemKey.of(Items.STONE);
+        var dirt = AEItemKey.of(Items.DIRT);
+        var returns = new OverloadedReturnInventoryController(
+                72, notifications::incrementAndGet, (slot, key) -> stone.equals(key));
+        var full = returns.full();
+        full.setStack(17, new GenericStack(stone, 1));
+        helper.assertTrue(notifications.get() == 1, "standalone change did not notify immediately");
+        returns.beginReturnBatch();
+        try {
+            helper.assertTrue(full.insert(0, stone, 2, Actionable.SIMULATE) == 2
+                    && full.insert(0, dirt, 1, Actionable.MODULATE) == 0, "unexpected capacity");
+        } finally {
+            returns.endReturnBatch();
+        }
+        helper.assertTrue(notifications.get() == 1, "empty batch notified");
+        var interruption = new IllegalStateException("interrupted dispatch");
+        try {
+            returns.beginReturnBatch();
+            try {
+                full.insert(0, stone, 2, Actionable.MODULATE);
+                helper.assertTrue(notifications.get() == 2, "first real return failed to wake the grid");
+                returns.beginReturnBatch();
+                try {
+                    full.insert(0, stone, 3, Actionable.MODULATE);
+                } finally {
+                    returns.endReturnBatch();
+                }
+                full.insert(0, stone, 4, Actionable.MODULATE);
+                throw interruption;
+            } finally {
+                returns.endReturnBatch();
+            }
+        } catch (IllegalStateException expected) {
+            if (expected != interruption) throw expected;
+        }
+        returns.setCurrentPage(1);
+        helper.assertTrue(notifications.get() == 2 && returns.pageView().getAmount(8) == 10,
+                "nested dispatch lost output or woke more than once");
+        full.insert(0, stone, 1, Actionable.MODULATE);
+        helper.assertTrue(notifications.get() == 3, "failed dispatch suppressed next external write");
+        full.beginBatch();
+        try {
+            returns.beginReturnBatch();
+            try {
+                full.insert(0, stone, 1, Actionable.MODULATE);
+            } finally {
+                returns.endReturnBatch();
+            }
+            helper.assertTrue(notifications.get() == 3, "capability batch flushed early");
+        } finally {
+            full.endBatch();
+        }
+        helper.assertTrue(notifications.get() == 4 && full.getAmount(17) == 12,
+                "capability batch failed to flush");
         helper.succeed();
     }
 

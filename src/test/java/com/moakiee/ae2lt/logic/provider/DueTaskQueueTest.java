@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.logic.provider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
@@ -23,6 +24,27 @@ class DueTaskQueueTest {
         assertEquals(20, queue.nextDueTick());
         assertEquals("late", queue.pollDue(20));
         assertEquals(Long.MAX_VALUE, queue.nextDueTick());
+    }
+
+    @Test
+    void compactionPreservesFifoAndTheLatestEqualKeyInstance() {
+        var queue = new DueTaskQueue<Integer>();
+        queue.schedule(7, 10);
+        queue.schedule(1, 10);
+        // Cross the 64-entry compaction threshold. Hash order differs from arrival order.
+        for (int tick = 0; tick < 63; tick++) queue.schedule(2, 100 + tick);
+        assertEquals(7, queue.pollDue(10));
+        assertEquals(1, queue.pollDue(10));
+        assertNull(queue.pollDue(161));
+        assertEquals(2, queue.pollDue(162));
+
+        var targets = new DueTaskQueue<String>();
+        var latest = new String("target");
+        targets.schedule("target", 4);
+        targets.schedule(latest, 4);
+        for (int i = 0; i < 63; i++) targets.schedule("other", 5);
+        assertSame(latest, targets.pollDue(4));
+        assertNull(targets.pollDue(4));
     }
 
     @Test

@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.ModList;
 
 public class OverloadedIOPortMenu extends UpgradeableMenu<OverloadedIOPortBlockEntity> {
     public static final MenuType<OverloadedIOPortMenu> TYPE = MenuTypeBuilder
@@ -38,11 +39,24 @@ public class OverloadedIOPortMenu extends UpgradeableMenu<OverloadedIOPortBlockE
     @Override protected void setupConfig() {
         var cells = getHost().getSubInventory(ISegmentedInventory.CELLS);
         var type = RestrictedInputSlot.PlacableItemType.STORAGE_CELLS;
-        for (int i = 0; i < 6; i++) addSlot(new RestrictedInputSlot(type, cells, i) {
-            @Override public boolean mayPlace(ItemStack stack) {
-                return super.mayPlace(stack) || NeoEcoIntegration.handlesCell(stack);
+        // Older NeoEco versions wrap this exact constructor in setupConfig. Newer versions
+        // register a predicate instead, so only check the first slot if no wrapper is installed.
+        boolean checkLegacySlot = ModList.get().isLoaded("neoecoae");
+        for (int i = 0; i < 6; i++) {
+            if (checkLegacySlot) {
+                var slot = new RestrictedInputSlot(type, cells, i);
+                if (slot.getClass() != RestrictedInputSlot.class) {
+                    addSlot(slot, SlotSemantics.MACHINE_INPUT);
+                    continue;
+                }
+                checkLegacySlot = false;
             }
-        }, SlotSemantics.MACHINE_INPUT);
+            addSlot(new RestrictedInputSlot(type, cells, i) {
+                @Override public boolean mayPlace(ItemStack stack) {
+                    return super.mayPlace(stack) || NeoEcoIntegration.handlesCell(stack);
+                }
+            }, SlotSemantics.MACHINE_INPUT);
+        }
         for (int i = 0; i < 6; i++) addSlot(new OutputSlot(cells, 6 + i, type.icon), SlotSemantics.MACHINE_OUTPUT);
         var filter = new AppEngSlot(getHost().getFilterInventory(), 0) {
             @Override public boolean mayPlace(ItemStack stack) {

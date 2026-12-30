@@ -9,6 +9,7 @@ import appeng.api.stacks.*;
 import appeng.api.storage.*;
 import appeng.api.storage.cells.*;
 import appeng.core.definitions.*;
+import appeng.menu.SlotSemantics;
 import appeng.util.SettingsFrom;
 import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
@@ -841,6 +842,65 @@ public final class OverloadedIOPortGameTests {
             h.assertTrue(destination.probes==1024 && destination.amounts.isEmpty() && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"1024 rejected types exhaust budget without completing HALF");
             h.runAfterDelay(5,()->{tick(be);
                 h.assertTrue(destination.amounts.getOrDefault(destination.only,0L)==123 && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"next round reaches late key and retains a progressing HALF cell");h.succeed();});
+        });
+    }
+    private static ItemStack testStorageCell() {
+        if (!net.neoforged.fml.ModList.get().isLoaded("neoecoae")) return AEItems.ITEM_CELL_1K.stack();
+        var id = ResourceLocation.parse("neoecoae:eco_item_storage_cell_16m");
+        return new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow());
+    }
+
+    @GameTest(template="lt_empty",timeoutTicks=160)
+    public static void filledCellReopensAndReturnsTheExactContents(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            network.amounts.put(STONE, 317L);
+            mount(be, network);
+            var stack = testStorageCell();
+            var inv = be.getInternalInventory();
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            h.assertTrue(inv.insertItem(0, stack, false).isEmpty(), "cell enters the real input");
+            tick(be);
+            var filled = inv.getStackInSlot(0);
+            h.assertTrue(network.amounts.isEmpty() && filled.is(stack.getItem()), "stone moved into the cell");
+            // A different stack instance forces a fresh cell lookup. No cached view may supply the contents.
+            inv.setItemDirect(0, filled.copy());
+            setMode(be, OperationMode.EMPTY, FullnessMode.EMPTY);
+            h.runAfterDelay(be.getTransferInterval(), () -> {
+                tick(be);
+                h.assertTrue(inv.getStackInSlot(0).isEmpty() && inv.getStackInSlot(6).is(stack.getItem()),
+                        "emptied cell ejected");
+                h.assertTrue(network.amounts.equals(Map.of(STONE, 317L)), "exact round trip without residual output");
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template="lt_empty",timeoutTicks=160)
+    public static void cellMenuAndInventoryAgreeOnAllInputs(GameTestHelper h) {
+        fixture(h, be -> {
+            var player = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.randomUUID(), "IoCellSlots"));
+            var menu = new OverloadedIOPortMenu(7, player.getInventory(), be);
+            try {
+                var inputs = menu.getSlots(SlotSemantics.MACHINE_INPUT);
+                var outputs = menu.getSlots(SlotSemantics.MACHINE_OUTPUT);
+                h.assertTrue(inputs.size() == 6 && outputs.size() == 6, "six cell inputs and six outputs");
+                var cells = new ArrayList<ItemStack>();
+                cells.add(AEItems.ITEM_CELL_1K.stack());
+                if (net.neoforged.fml.ModList.get().isLoaded("neoecoae")) cells.add(testStorageCell());
+                for (int i = 0; i < inputs.size(); i++) {
+                    var slot = inputs.get(i);
+                    h.assertTrue(!slot.mayPlace(new ItemStack(Items.DIRT)), "reject non-cell in input " + i);
+                    for (var stack : cells) {
+                        h.assertTrue(slot.mayPlace(stack) && be.getInternalInventory().insertItem(i, stack, true).isEmpty(),
+                                "menu and port accept " + stack + " in input " + i);
+                        h.assertTrue(!outputs.get(i).mayPlace(stack), "reject manual insertion into output " + i);
+                    }
+                }
+            } finally {
+                menu.removed(player);
+            }
+            h.succeed();
         });
     }
     @GameTest(template="lt_empty",timeoutTicks=160)

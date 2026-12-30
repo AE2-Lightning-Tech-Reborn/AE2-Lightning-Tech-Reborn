@@ -45,6 +45,8 @@ import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCopyLimitPattern;
 import com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopBatchPatternDetails;
+import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
+import com.moakiee.thunderbolt.core.crafting.pattern.FuzzyPatternInputs;
 import com.moakiee.thunderbolt.core.crafting.loop.CraftingTaskPersistenceDefinition;
 import com.moakiee.thunderbolt.core.crafting.loop.ISeedPreservingCraftingTask;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftCore;
@@ -360,12 +362,21 @@ public final class TianshuDeferredReturnsGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void automaticLoopPlansAndDispatchesOrdinaryProcessingPatterns(GameTestHelper helper) {
-        runAutomaticProcessingLoop(helper, false);
+        runAutomaticProcessingLoop(helper, false, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void automaticLoopDeliversOneMoreThanItsNetworkSeed(GameTestHelper helper) {
-        runAutomaticProcessingLoop(helper, true);
+        runAutomaticProcessingLoop(helper, true, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void neoEcoComponentPolicyAndAutomaticLoopSurviveReload(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("neoecoae")) {
+            helper.succeed();
+            return;
+        }
+        runAutomaticProcessingLoop(helper, true, true);
     }
 
     @GameTest(template = "empty")
@@ -831,7 +842,8 @@ public final class TianshuDeferredReturnsGameTests {
         helper.succeed();
     }
 
-    private static void runAutomaticProcessingLoop(GameTestHelper helper, boolean orderSeed) {
+    private static void runAutomaticProcessingLoop(GameTestHelper helper, boolean orderSeed,
+                                                    boolean componentPolicy) {
         var level = helper.getLevel();
         var seed = AEItemKey.of(Items.IRON_INGOT);
         var target = AEItemKey.of(Items.GOLD_INGOT);
@@ -862,12 +874,17 @@ public final class TianshuDeferredReturnsGameTests {
                 return true;
             }
         };
+        var fuzzyItems = new java.util.HashSet<ResourceLocation>();
         var service = new CraftingService(grid, storage, energy) {
+            // Override the optional ECOCraftingNetworkSettings hook without linking its types.
+            public Set<ResourceLocation> neoecoae$getFuzzyPlanningItemIds() { return fuzzyItems; }
+
             @Override public java.util.Collection<IPatternDetails> getCraftingFor(AEKey key) {
                 return catalog.getOrDefault(key, List.of());
             }
             @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) {
-                return provider.getAvailablePatterns().contains(details) ? List.of(provider) : List.of();
+                // Let the real service unwrap any NeoEco policy before querying physical providers.
+                return provider.getAvailablePatterns().contains(details) ? List.of(provider) : super.getProviders(details);
             }
         };
         values.put("getCraftingService", service);
@@ -923,10 +940,22 @@ public final class TianshuDeferredReturnsGameTests {
         };
         var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
         var logic = cpu.getCraftingLogic();
-        try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
+        if (componentPolicy) fuzzyItems.add(ResourceLocation.parse("minecraft:iron_ingot"));
+        var captured = engine.capture(grid, request);
+        fuzzyItems.clear(); // later network edits must not affect the submitted job
+        try (var session = engine.createSession(request, captured, context)) {
             var attempt = session.attempt(amount, false, context);
             helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
             var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
+            if (componentPolicy) {
+                helper.assertTrue(plan.restrictions().stream()
+                                .filter(ClosedLoopPatternDetails.class::isInstance)
+                                .map(ClosedLoopPatternDetails.class::cast)
+                                .flatMap(loop -> loop.memberPatterns().stream())
+                                .anyMatch(member -> member instanceof FuzzyPatternInputs fuzzy
+                                        && fuzzy.acceptsSameIdVariants(0)),
+                        "the iron input keeps its captured component policy inside the loop");
+            }
             helper.assertTrue(plan.canRunOn(controller) && !plan.canRunOn(preferred),
                     orderSeed ? "machine request skips player-only host" : "skip host with one byte free");
             port.setAutoLoopSettings(AutoLoopSettings.DEFAULT);
@@ -1565,7 +1594,15 @@ public final class TianshuDeferredReturnsGameTests {
 
     private static <T> T proxy(Class<T> type, Map<String, Object> values) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> values.containsKey(method.getName())
-                        ? values.get(method.getName()) : defaultValue(method.getReturnType())));
+                (proxy, method, args) -> {
+                    if (type == IGrid.class && method.getName().equals("getMachines")) {
+                        // This grid only contains the active ports. Other machine types have an empty set.
+                        var active = (Set<?>) values.getOrDefault("getActiveMachines", Set.of());
+                        return active.stream().filter(((Class<?>) args[0])::isInstance)
+                                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    }
+                    return values.containsKey(method.getName())
+                            ? values.get(method.getName()) : defaultValue(method.getReturnType());
+                }));
     }
 }

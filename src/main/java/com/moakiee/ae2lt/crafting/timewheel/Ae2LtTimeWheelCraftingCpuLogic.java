@@ -70,6 +70,8 @@ import com.moakiee.ae2lt.crafting.timewheel.allocation.InstantCraftingBalance;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.ae2lt.crafting.runtime.api.CraftingTaskPriorities;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
+import com.moakiee.ae2lt.crafting.runtime.api.ScheduledCraftingProvider;
+import com.moakiee.ae2lt.crafting.runtime.BatchProviderSettings;
 import com.moakiee.ae2lt.crafting.runtime.CraftingDispatch;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
@@ -152,7 +154,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final Set<IPatternDetails> batchExhaustedThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<IPatternDetails> batchSucceededThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
     private long cachedProviderRevision = Long.MIN_VALUE;
-    private long cachedOverloadedToggleEpoch = Long.MIN_VALUE;
+    @Nullable private CraftingService cachedBatchService;
+    @Nullable private BatchProviderSettings cachedBatchSettings;
+    private long cachedBatchRevision;
     private final KeyCounter scratchExpectedOutputs = new KeyCounter();
     private final KeyCounter scratchExpectedContainerItems = new KeyCounter();
     private final SingleTaskBatchJobView scratchBatchJobView = new SingleTaskBatchJobView();
@@ -894,7 +898,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         lastDispatchSchedule = dispatchSchedule;
-        var priorities = ProviderOrderPriorities.find(cpu.getGrid(), craftingService, activeJob.orderPriority);
+        var grid = cpu.getGrid();
+        var priorities = ProviderOrderPriorities.find(grid, craftingService, activeJob.orderPriority);
+        var batchSettings = BatchProviderSettings.get(grid);
         int usedOps = 0;
         long usedCopies = 0L;
         long cpuCopyLimit = cpu.hasUnboundedBatch() ? Long.MAX_VALUE : cpu.getMaxCopiesPerTick();
@@ -972,6 +978,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             craftingService,
                             energyService,
                             dispatchSchedule,
+                            batchSettings,
                             localAdapter);
                     if (batchResult.consumedCpuOps() > 0) {
                         resetBusyBackoff(task);
@@ -1186,8 +1193,26 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private void invalidateNonBatchCache() {
         nonBatchTasks.clear();
         batchExhaustedThisTick.clear();
+        batchSucceededThisTick.clear();
+        cachedBatchService = null;
+        cachedBatchSettings = null;
         cachedProviderRevision = Long.MIN_VALUE;
-        cachedOverloadedToggleEpoch = Long.MIN_VALUE;
+    }
+
+    private void refreshBatchEligibility(CraftingService service, @Nullable BatchProviderSettings settings) {
+        long providers = service instanceof CraftingProviderRevision tracked
+                ? tracked.thunderbolt$getCraftingProviderRevision() : Long.MIN_VALUE;
+        long revision = BatchProviderSettings.revision(settings);
+        // Independent grids can have identical revision numbers. Check ownership as well as
+        // both revisions, including changes made by a synchronous callback within this tick.
+        if (service != cachedBatchService || settings != cachedBatchSettings
+                || providers != cachedProviderRevision || revision != cachedBatchRevision) {
+            invalidateNonBatchCache();
+            cachedBatchService = service;
+            cachedBatchSettings = settings;
+            cachedProviderRevision = providers;
+            cachedBatchRevision = revision;
+        }
     }
 
     private BatchExecutor.BatchRunResult runBatchForTask(IPatternDetails details,
@@ -1196,24 +1221,13 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                                          CraftingService craftingService,
                                                          IEnergyService energyService,
                                                          TickProviderDispatchSchedule dispatchSchedule,
+                                                         @Nullable BatchProviderSettings batchSettings,
                                                          @Nullable BatchProviderAdapter localAdapter) {
         var activeJob = this.job;
         if (activeJob == null) {
             return BatchExecutor.BatchRunResult.EMPTY;
         }
-        long currentRevision = craftingService instanceof CraftingProviderRevision tracked
-                ? tracked.thunderbolt$getCraftingProviderRevision()
-                : Long.MIN_VALUE;
-        long currentOverloadedEpoch =
-                com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch();
-        if (currentRevision != cachedProviderRevision
-                || currentOverloadedEpoch != cachedOverloadedToggleEpoch) {
-            nonBatchTasks.clear();
-            batchExhaustedThisTick.clear();
-            batchSucceededThisTick.clear();
-            cachedProviderRevision = currentRevision;
-            cachedOverloadedToggleEpoch = currentOverloadedEpoch;
-        }
+        refreshBatchEligibility(craftingService, batchSettings);
         // Overload outputs must be registered per dispatched pattern so returned variants can be
         // split between the requester and the CPU seed pool. BatchExecutor bypasses that
         // registration path, therefore overload patterns intentionally stay on pushOnePattern.
@@ -3609,8 +3623,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             IPatternDetails providerPattern) {
         int earliest = Integer.MAX_VALUE;
         for (var provider : candidates) {
-            if (provider instanceof com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic logic) {
-                int delay = logic.nextScheduledWirelessDelayTicks(providerPattern);
+            if (provider instanceof ScheduledCraftingProvider scheduled) {
+                int delay = scheduled.nextScheduledWirelessDelayTicks(providerPattern);
                 if (delay > 0 && delay < earliest) {
                     earliest = delay;
                 }
