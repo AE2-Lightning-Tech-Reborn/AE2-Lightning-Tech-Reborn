@@ -40,6 +40,20 @@ public record PushResult(
         this(acceptedCopies, overflow, UNKNOWN_HINT, false);
     }
 
+    // A successful dispatch with no retained inputs has no per-target state. Keep
+    // the common one-stack counts bounded, even when a caller requests billions.
+    private static final PushResult[] ACCEPTED = new PushResult[64];
+    static {
+        for (int i = 0; i < ACCEPTED.length; i++) {
+            ACCEPTED[i] = new PushResult(i + 1, List.of());
+        }
+    }
+
+    static PushResult accepted(int copies) {
+        return copies > 0 && copies <= ACCEPTED.length
+                ? ACCEPTED[copies - 1] : new PushResult(copies, List.of());
+    }
+
     public static PushResult rejectedWithHint(int maxFitHint) {
         if (maxFitHint == 0) {
             return FULL;

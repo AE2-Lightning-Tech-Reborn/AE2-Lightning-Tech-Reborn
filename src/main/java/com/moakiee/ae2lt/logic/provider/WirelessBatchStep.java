@@ -139,6 +139,9 @@ final class WirelessBatchStep {
         boolean requestLimited = attemptedCopies < nextChunk;
         var chunk = pushChunk.apply(attemptedCopies);
         if (chunk.globalAbort()) {
+            if (chunk.ownedCopies() > 0L) {
+                lastSuccessfulTick = gameTick;
+            }
             return BatchStepResult.from(
                     chunk, attemptedCopies, requestLimited);
         }
@@ -191,6 +194,10 @@ final class WirelessBatchStep {
                     attemptedCopies + attemptedChunk);
             var chunk = pushChunk.apply(attemptedChunk);
             if (chunk.globalAbort()) {
+                if (chunk.ownedCopies() > 0L) {
+                    ownedCopies += chunk.ownedCopies();
+                    lastSuccessfulTick = gameTick;
+                }
                 return new BatchStepResult(
                         ownedCopies,
                         (int) attemptedCopies,
@@ -336,6 +343,10 @@ final class WirelessBatchStep {
                     Integer.MAX_VALUE, attemptedCopies + attemptedChunk);
             var chunk = pushChunk.apply(attemptedChunk);
             if (chunk.globalAbort()) {
+                if (chunk.ownedCopies() > 0L) {
+                    ownedCopies += chunk.ownedCopies();
+                    lastSuccessfulTick = gameTick;
+                }
                 return new BatchStepResult(
                         ownedCopies,
                         (int) attemptedCopies,
@@ -415,6 +426,10 @@ final class WirelessBatchStep {
                 Integer.MAX_VALUE, attemptedCopies + attemptedTail);
         var chunk = pushChunk.apply(attemptedTail);
         if (chunk.globalAbort()) {
+            if (chunk.ownedCopies() > 0L) {
+                ownedCopies += chunk.ownedCopies();
+                lastSuccessfulTick = gameTick;
+            }
             return new BatchStepResult(
                     ownedCopies,
                     (int) attemptedCopies,
