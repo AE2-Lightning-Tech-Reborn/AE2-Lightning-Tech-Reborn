@@ -21,7 +21,7 @@ import com.moakiee.ae2lt.celestweave.ArmorPart;
  * Phase 5 submodules (reflect / dash / flight / ...) override {@link #capabilities} to expose
  * their per-stack contribution.
  */
-public interface CelestweaveArmorSubmoduleItem extends OverloadDeviceModuleItem {
+public interface CelestweaveArmorSubmoduleItem extends ArmorFunctions {
 
     ArmorPart armorPart();
 
@@ -48,7 +48,7 @@ public interface CelestweaveArmorSubmoduleItem extends OverloadDeviceModuleItem 
 
     @Override
     default int installLimit(ItemStack stack, DeviceKind target) {
-        int limit = OverloadDeviceModuleItem.super.installLimit(stack, target);
+        int limit = ArmorFunctions.super.installLimit(stack, target);
         if (limit == 0) return 0;
         int[] cap = {limit};
         collectSubmodules(stack, sub -> {
@@ -61,6 +61,11 @@ public interface CelestweaveArmorSubmoduleItem extends OverloadDeviceModuleItem 
     @Override
     default List<DeviceCapability> capabilities(ItemStack stack) {
         return List.of();
+    }
+
+    @Override
+    default void collectSubmodules(ArmorPart part, ItemStack stack, Consumer<CelestweaveArmorSubmodule> output) {
+        if (part == armorPart()) collectSubmodules(stack, output);
     }
 
     void collectSubmodules(ItemStack stack, Consumer<CelestweaveArmorSubmodule> output);

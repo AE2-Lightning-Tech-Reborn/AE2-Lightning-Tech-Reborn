@@ -19,6 +19,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.celestweave.module.MovementSpeedOption;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -127,6 +129,38 @@ public final class TiangongModuleGameTests {
                 PhaseRuntime.clear(device);
             }
             helper.assertTrue(bank.originals.getFirst().getCount() == count, "preserve originals");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void independentSpeedAndDistanceOptions(GameTestHelper helper) {
+        var lookup = helper.getLevel().registryAccess();
+        var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        var distance = ModItems.RAILGUN_MODULE_RANGE.toStack();
+        for (var gear : List.of(Gear.CHEST, Gear.LEGS, Gear.FEET)) {
+            var armor = TiangongGameTests.equippedWithCore(gear);
+            for (var module : List.of(speed, distance)) {
+                helper.assertTrue(CelestweaveArmorState.installOneModule(armor, lookup, module)
+                        && !CelestweaveArmorState.installOneModule(armor, lookup, module), "one per piece");
+            }
+            var functions = CelestweaveArmorState.collectSubmodules(armor, lookup);
+            var value = gear == Gear.LEGS ? MovementSpeedOption.HALF : MovementSpeedOption.FOUR;
+            var option = functions.getFirst().getConfigs(armor).getFirst().key();
+            helper.assertTrue(functions.size() == 2 && functions.getFirst().setConfig(armor, option, value.toTag())
+                    && !functions.getFirst().setConfig(armor, option, net.minecraft.nbt.StringTag.valueOf("bad")), "valid tiers only");
+            var plan = PhaseResolver.snapshot(lookup, gear, armor, Setup.DEFAULT);
+            var restored = TiangongGameTests.equippedWithCore(gear);
+            var projection = PhaseResolver.resolve(lookup, gear, restored, plan, List.of(speed, distance), ItemEnchantments.EMPTY);
+            PhaseResolver.publish(lookup, gear, restored, projection);
+            var copy = ItemStack.parse(lookup, restored.save(lookup)).orElseThrow();
+            helper.assertTrue(projection.missing().isEmpty() && functions.getFirst().getConfigs(copy).getFirst().value()
+                    .equals(value.toTag()), "round trip " + gear);
+            helper.assertTrue(functions.getLast().id().equals(switch (gear) {
+                case CHEST -> "reach_extension";
+                case FEET -> "dash";
+                default -> "range";
+            }), "distance function " + gear);
         }
         helper.succeed();
     }

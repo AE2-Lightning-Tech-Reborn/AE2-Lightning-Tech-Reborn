@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.item.railgun;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -13,10 +14,16 @@ import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 import com.moakiee.ae2lt.device.module.ModuleTooltip;
-import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
+import com.moakiee.ae2lt.celestweave.ArmorPart;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
+import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
+import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
+import com.moakiee.ae2lt.celestweave.module.EquipmentTuningSubmodule;
+import com.moakiee.ae2lt.celestweave.module.ReachSubmodule;
 import com.moakiee.ae2lt.tiangong.MeleeSettings;
 
-public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem {
+public class RailgunModuleItem extends Item implements ArmorFunctions {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
     private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
     private static final Set<DeviceKind> TUNING = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG,
@@ -121,6 +128,35 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
             case OVERLOAD_EXECUTION -> List.of(new DeviceCapability.OverloadExecutionTuning(0.02D, 200, 8));
             case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> List.of();
         };
+    }
+
+    @Override
+    public void collectSubmodules(ArmorPart part, ItemStack stack, Consumer<CelestweaveArmorSubmodule> output) {
+        if (!accepts(part.deviceKind(), part.moduleSlot())) return;
+        switch (type) {
+            case COMPENSATION -> output.accept(EquipmentTuningSubmodule.COMPENSATION);
+            case ACCELERATION -> output.accept(EquipmentTuningSubmodule.SPEED);
+            case RANGE -> {
+                switch (part) {
+                    case CHEST -> output.accept(ReachSubmodule.INSTANCE);
+                    case LEGS -> output.accept(EquipmentTuningSubmodule.DISTANCE);
+                    case FEET -> output.accept(DashSubmodule.INSTANCE);
+                    case HEAD -> {}
+                }
+            }
+            default -> {}
+        }
+    }
+
+    @Override
+    public List<DeviceCapability> armorCapabilities(ItemStack armor, ItemStack module, CelestweaveArmorSubmodule function) {
+        if (function == EquipmentTuningSubmodule.COMPENSATION) return capabilitiesFor(type);
+        if (function == ReachSubmodule.INSTANCE) return List.of(new DeviceCapability.InteractionRange(),
+                new DeviceCapability.PassiveDrain(ArmorOverloadRules.REACH_EXTENSION_PASSIVE_DRAIN_FE));
+        if (function == DashSubmodule.INSTANCE) return List.of(new DeviceCapability.DashEffect(1.8D, 40),
+                new DeviceCapability.ActiveCost("dash", ArmorOverloadRules.DASH_ACTIVE_COST_FE));
+        return List.of(new DeviceCapability.MovementAssist(),
+                new DeviceCapability.PassiveDrain(ArmorOverloadRules.MOVEMENT_ASSIST_PASSIVE_DRAIN_FE));
     }
 
     @Override

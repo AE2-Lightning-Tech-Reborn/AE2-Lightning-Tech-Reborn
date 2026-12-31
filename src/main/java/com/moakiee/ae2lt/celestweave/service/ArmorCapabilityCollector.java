@@ -16,7 +16,7 @@ import com.moakiee.ae2lt.celestweave.ArmorWearer;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
-import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleItem;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 
 public final class ArmorCapabilityCollector {
@@ -75,17 +75,17 @@ public final class ArmorCapabilityCollector {
                 int iterations = expandByCount ? Math.max(1, moduleStack.getCount()) : 1;
                 for (int i = 0; i < iterations; i++) {
                     ItemStack unit = moduleStack.copyWithCount(1);
-                    if (!(moduleStack.getItem() instanceof CelestweaveArmorSubmoduleItem submoduleProvider)) {
+                    if (!(moduleStack.getItem() instanceof ArmorFunctions submoduleProvider)) {
                         for (var capability : module.capabilities(unit)) {
                             out.add(new ActiveCapability(armor, module.moduleTypeId(unit), capability));
                         }
                         continue;
                     }
-                    submoduleProvider.collectSubmodules(unit, submodule -> {
+                    submoduleProvider.collectSubmodules(armorPart, unit, submodule -> {
                         if (submodule == null || !isSubmoduleActiveForSide(player, armor, submodule)) {
                             return;
                         }
-                        for (var capability : module.capabilities(unit)) {
+                        for (var capability : submoduleProvider.armorCapabilities(armor, unit, submodule)) {
                             out.add(new ActiveCapability(armor, submodule.id(), capability));
                         }
                     });

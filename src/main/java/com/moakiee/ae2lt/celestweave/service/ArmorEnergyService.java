@@ -22,7 +22,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.storage.MEStorage;
 
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
-import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.ArmorNetworkRechargePolicy;
@@ -348,20 +348,14 @@ public final class ArmorEnergyService {
         long drain = 0L;
         double multiplier = 1.0D;
         LightningCost lightning = LightningCost.NONE;
-        Set<ItemStack> chargedStacks = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var entry : installedSubmodules) {
             if (!entry.submodule().supportsWearer(player)
                     || !CelestweaveArmorState.isSubmoduleEnabled(armor, entry.submodule())) {
                 continue;
             }
             ItemStack module = entry.stack();
-            if (!(module.getItem() instanceof OverloadDeviceModuleItem provider)) {
-                continue;
-            }
-            if (!chargedStacks.add(module)) {
-                continue;
-            }
-            List<DeviceCapability> capabilities = provider.capabilities(module);
+            if (!(module.getItem() instanceof ArmorFunctions provider)) continue;
+            var capabilities = provider.armorCapabilities(armor, module, entry.submodule());
             boolean movingFlight = hasFlightMode(capabilities) && isMovingInFlight(player);
             boolean phaseTraversalActive = hasPhaseTraversal(capabilities)
                     && player instanceof Player realPlayer

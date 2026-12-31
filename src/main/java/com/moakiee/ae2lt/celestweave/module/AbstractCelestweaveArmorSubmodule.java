@@ -56,7 +56,8 @@ public abstract class AbstractCelestweaveArmorSubmodule implements CelestweaveAr
             return false;
         }
 
-        boolean knownConfig = getConfigs(armor).stream().anyMatch(config -> config.key().equals(key));
+        boolean knownConfig = getConfigs(armor).stream().anyMatch(config -> config.key().equals(key)
+                && config.editable() && (value == null || config.choices().stream().anyMatch(c -> c.value().equals(value))));
         if (!knownConfig) {
             return false;
         }

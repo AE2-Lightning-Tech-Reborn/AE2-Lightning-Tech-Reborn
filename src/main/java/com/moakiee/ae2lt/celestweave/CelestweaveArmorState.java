@@ -28,7 +28,7 @@ import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightMode;
 import com.moakiee.ae2lt.celestweave.module.PhaseLockSubmodule;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
-import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleItem;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -117,13 +117,13 @@ public final class CelestweaveArmorState {
         if (id.isBlank()) {
             return false;
         }
-        Set<String> groupIds = resolveSubmoduleGroupIds(candidate);
+        Set<String> groupIds = resolveSubmoduleGroupIds(part, candidate);
         if (!groupIds.isEmpty()) {
             for (var installed : loadModuleStacks(armor, registries)) {
                 if (id.equals(resolveSubmoduleId(installed))) {
                     continue;
                 }
-                var installedGroups = resolveSubmoduleGroupIds(installed);
+                var installedGroups = resolveSubmoduleGroupIds(part, installed);
                 if (groupIds.stream().anyMatch(installedGroups::contains)) {
                     return false;
                 }
@@ -242,9 +242,8 @@ public final class CelestweaveArmorState {
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, String submoduleId) {
-        var phase = armor.get(ModDataComponents.PHASE_ARMOR);
-        if (phase == null) return ArmorPersistentData.hasInstalledSubmodule(armor, submoduleId);
-        return phase.modules().stream().anyMatch(stack -> resolveSubmoduleId(stack).equals(submoduleId));
+        return collectInstalledSubmoduleEntries(armor, null).stream()
+                .anyMatch(entry -> entry.submodule().id().equals(submoduleId));
     }
 
     public static boolean isSubmoduleEnabled(ItemStack armor, CelestweaveArmorSubmodule submodule) {
@@ -573,19 +572,19 @@ public final class CelestweaveArmorState {
         return provider.moduleTypeId(stack);
     }
 
-    private static Set<String> resolveSubmoduleGroupIds(ItemStack stack) {
+    private static Set<String> resolveSubmoduleGroupIds(ArmorPart part, ItemStack stack) {
         if (stack != null && !stack.isEmpty() && stack.getItem() instanceof ArmorEnergyModuleItem) {
             return Set.of(ArmorEnergyModuleItem.MODULE_TYPE_ID);
         }
         if (stack == null || stack.isEmpty()) {
             return Set.of();
         }
-        if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
+        if (!(stack.getItem() instanceof ArmorFunctions provider)) {
             String id = resolveSubmoduleId(stack);
             return id.isBlank() ? Set.of() : Set.of(id);
         }
         var groups = new HashSet<String>();
-        provider.collectSubmodules(stack, submodule -> {
+        provider.collectSubmodules(part, stack, submodule -> {
             if (submodule != null) {
                 submodule.installGroupIds().stream()
                         .filter(group -> group != null && !group.isBlank())
@@ -600,12 +599,14 @@ public final class CelestweaveArmorState {
             HolderLookup.Provider registries) {
         var result = new ArrayList<InstalledSubmodule>();
         for (var stack : effectiveModules(armor, registries)) {
-            if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
+            if (!(stack.getItem() instanceof ArmorFunctions provider)) {
                 continue;
             }
             int count = Math.max(1, stack.getCount());
             ItemStack installedStack = stack.copyWithCount(count);
-            provider.collectSubmodules(installedStack, submodule -> {
+            var part = armorPart(armor);
+            if (!provider.accepts(part.deviceKind(), part.moduleSlot())) continue;
+            provider.collectSubmodules(part, installedStack, submodule -> {
                 if (submodule != null && !submodule.id().isBlank()) {
                     result.add(new InstalledSubmodule(installedStack, submodule, count));
                 }

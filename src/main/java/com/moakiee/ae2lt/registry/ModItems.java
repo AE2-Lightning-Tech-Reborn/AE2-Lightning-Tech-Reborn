@@ -30,15 +30,12 @@ import com.moakiee.ae2lt.item.WaterBreathingSubmoduleItem;
 import com.moakiee.ae2lt.item.ResistanceSubmoduleItem;
 import com.moakiee.ae2lt.item.ReflectSubmoduleItem;
 import com.moakiee.ae2lt.item.OverloadProtectionSubmoduleItem;
-import com.moakiee.ae2lt.item.DashSubmoduleItem;
 import com.moakiee.ae2lt.item.FlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PurificationSubmoduleItem;
 import com.moakiee.ae2lt.item.SaturationSubmoduleItem;
 import com.moakiee.ae2lt.item.DigAffinitySubmoduleItem;
-import com.moakiee.ae2lt.item.MovementAssistSubmoduleItem;
 import com.moakiee.ae2lt.item.MultidimensionalProtectionSubmoduleItem;
 import com.moakiee.ae2lt.item.MekanismProtectionSubmoduleItem;
-import com.moakiee.ae2lt.item.ReachSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseFlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.item.PhaseLockSubmoduleItem;
@@ -347,11 +344,6 @@ public final class ModItems {
             WaterBreathingSubmoduleItem::new,
             new Item.Properties());
 
-    public static final DeferredItem<ReachSubmoduleItem> CELESTWEAVE_SUBMODULE_REACH_EXTENSION = ITEMS.registerItem(
-            "module_reach_extension",
-            ReachSubmoduleItem::new,
-            new Item.Properties());
-
     public static final DeferredItem<ResistanceSubmoduleItem> CELESTWEAVE_SUBMODULE_MATRIX_SHIELD = ITEMS.registerItem(
             "module_matrix_shield",
             properties -> new ResistanceSubmoduleItem(
@@ -381,11 +373,6 @@ public final class ModItems {
                     "module_multidimensional_protection",
                     MultidimensionalProtectionSubmoduleItem::new,
                     new Item.Properties().rarity(Rarity.EPIC).fireResistant());
-
-    public static final DeferredItem<DashSubmoduleItem> CELESTWEAVE_SUBMODULE_DASH = ITEMS.registerItem(
-            "module_dash",
-            DashSubmoduleItem::new,
-            new Item.Properties());
 
     public static final DeferredItem<FlightSubmoduleItem> CELESTWEAVE_SUBMODULE_FLIGHT = ITEMS.registerItem(
             "module_creative_flight",
@@ -421,11 +408,6 @@ public final class ModItems {
     public static final DeferredItem<DigAffinitySubmoduleItem> CELESTWEAVE_SUBMODULE_DIG_AFFINITY = ITEMS.registerItem(
             "module_dig_affinity",
             DigAffinitySubmoduleItem::new,
-            new Item.Properties());
-
-    public static final DeferredItem<MovementAssistSubmoduleItem> CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST = ITEMS.registerItem(
-            "module_movement_assist",
-            MovementAssistSubmoduleItem::new,
             new Item.Properties());
 
     public static final DeferredItem<PhaseFlightSubmoduleItem> CELESTWEAVE_SUBMODULE_PHASE_FLIGHT = ITEMS.registerItem(

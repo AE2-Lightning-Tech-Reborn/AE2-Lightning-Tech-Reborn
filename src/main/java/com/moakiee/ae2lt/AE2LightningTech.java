@@ -325,7 +325,6 @@ public class AE2LightningTech {
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_SATURATION);
 
                         // 苍穹织雷胸部模块
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_REACH_EXTENSION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_REFLECT);
@@ -341,9 +340,7 @@ public class AE2LightningTech {
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT);
 
                         // 苍穹织雷足部模块
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_DASH);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_DIG_AFFINITY);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST);
 
                         // 电磁炮与模块
                         output.accept(ModItems.TIANGONG);
