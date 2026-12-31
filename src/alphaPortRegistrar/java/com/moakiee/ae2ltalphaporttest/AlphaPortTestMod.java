@@ -2,7 +2,9 @@ package com.moakiee.ae2ltalphaporttest;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity;
+import com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders;
 import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -197,6 +199,14 @@ public final class AlphaPortTestMod {
         if (!catalog.byInputBlock().containsKey(ArcRegistration.PHASE_CRYSTAL_BLANK.get())
                 || catalog.orders().isEmpty() || catalog != ArcRecipeIndex.get(helper.getLevel())) {
             throw new AssertionError("Missing or unstable arc catalog and generated factory orders");
+        }
+
+        var recipes = LargeFactoryRecipes.get(helper.getLevel().recipeAccess()).recipes();
+        for (var order : catalog.orders()) {
+            if (recipes.stream().noneMatch(recipe -> ArcFactoryOrders.PROCESS.equals(recipe.processId())
+                    && order.id().equals(recipe.id()) && order.energy() == recipe.energy())) {
+                throw new AssertionError("Missing factory order or incorrect cost for " + order.id());
+            }
         }
 
         var pos = new BlockPos(1, 1, 1);
