@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -149,7 +150,8 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     }
 
     @Override
-    public List<DeviceCapability> armorCapabilities(ItemStack armor, ItemStack module, CelestweaveArmorSubmodule function) {
+    public List<DeviceCapability> armorCapabilities(LivingEntity wearer, ItemStack armor, ItemStack module,
+            CelestweaveArmorSubmodule function) {
         if (function == EquipmentTuningSubmodule.COMPENSATION) return capabilitiesFor(type);
         if (function == ReachSubmodule.INSTANCE) return List.of(new DeviceCapability.InteractionRange(),
                 new DeviceCapability.PassiveDrain(ArmorOverloadRules.REACH_EXTENSION_PASSIVE_DRAIN_FE));

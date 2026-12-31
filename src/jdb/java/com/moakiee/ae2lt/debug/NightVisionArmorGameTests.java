@@ -182,7 +182,7 @@ public final class NightVisionArmorGameTests {
             helper.assertTrue(fixture.player().hasEffect(MobEffects.WATER_BREATHING) == water, "water toggle");
             long paid = before - ArmorEnergyBuffer.read(helmet);
             helper.assertTrue(paid == (water ? 2_000 : 0) + ((mask & 6) == 0 ? 0 : 1_200), "mask " + mask + " paid " + paid);
-            var support = life.capabilities(helmet).stream()
+            var support = life.capabilities(fixture.player(), helmet).stream()
                     .filter(c -> c instanceof com.moakiee.ae2lt.device.capability.DeviceCapability.FoodSustain)
                     .map(c -> (com.moakiee.ae2lt.device.capability.DeviceCapability.FoodSustain) c).findFirst();
             helper.assertTrue(support.map(c -> c.targetFood() > 0).orElse(false) == ((mask & 2) != 0)

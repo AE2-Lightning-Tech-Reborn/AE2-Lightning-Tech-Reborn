@@ -97,7 +97,12 @@ public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmo
         return enabled(armor, key);
     }
 
-    public List<DeviceCapability> capabilities(ItemStack armor) {
+    @Override
+    public boolean supportsOption(@Nullable LivingEntity wearer, String key) {
+        return wearer instanceof Player || !FOOD.equals(key) && !SATURATION.equals(key);
+    }
+
+    public List<DeviceCapability> capabilities(LivingEntity wearer, ItemStack armor) {
         var result = new ArrayList<DeviceCapability>();
         if (enabled(armor, WATER)) {
             result.add(new DeviceCapability.StatusEffectGrant(MobEffects.WATER_BREATHING, 0));
@@ -105,7 +110,7 @@ public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmo
         }
         boolean food = enabled(armor, FOOD);
         boolean saturation = enabled(armor, SATURATION);
-        if (food || saturation) {
+        if (wearer instanceof Player player && !player.isCreative() && !player.isSpectator() && (food || saturation)) {
             result.add(new DeviceCapability.FoodSustain(food ? 20 : 0, saturation ? 20 : 0,
                     AE2LTCommonConfig.overloadArmorSaturationCheckIntervalTicks()));
             result.add(new DeviceCapability.PassiveDrain(ArmorOverloadRules.SATURATION_PASSIVE_DRAIN_FE));

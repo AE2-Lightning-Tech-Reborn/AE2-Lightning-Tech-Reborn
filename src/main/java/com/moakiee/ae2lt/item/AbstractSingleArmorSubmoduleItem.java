@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -53,7 +54,8 @@ public abstract class AbstractSingleArmorSubmoduleItem extends Item implements C
     }
 
     @Override
-    public List<DeviceCapability> armorCapabilities(ItemStack armor, ItemStack module, CelestweaveArmorSubmodule function) {
+    public List<DeviceCapability> armorCapabilities(LivingEntity wearer, ItemStack armor, ItemStack module,
+            CelestweaveArmorSubmodule function) {
         if (!(function instanceof ShieldSubmodule shield)) return capabilities(module);
         var result = new ArrayList<>(capabilities(module));
         if (shield.reflects(armor)) {

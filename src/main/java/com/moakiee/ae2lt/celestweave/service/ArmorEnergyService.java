@@ -355,7 +355,7 @@ public final class ArmorEnergyService {
             }
             ItemStack module = entry.stack();
             if (!(module.getItem() instanceof ArmorFunctions provider)) continue;
-            var capabilities = provider.armorCapabilities(armor, module, entry.submodule());
+            var capabilities = provider.armorCapabilities(player, armor, module, entry.submodule());
             boolean movingFlight = hasFlightMode(capabilities) && isMovingInFlight(player);
             boolean phaseTraversalActive = hasPhaseTraversal(capabilities)
                     && player instanceof Player realPlayer

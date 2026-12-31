@@ -49,6 +49,7 @@ import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.celestweave.phase.PhaseLockService;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
+import com.moakiee.ae2lt.celestweave.service.ArmorLightningService;
 import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
@@ -159,6 +160,33 @@ public final class ArmorProtectionGameTests {
                         "changing projected tier re-enabled a disabled shield");
             }
             helper.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void compensationOnTwoOtherPiecesCoversChestOnce(GameTestHelper h) {
+        var chest = armor(h, ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.get());
+        var player = equip(h, chest);
+        var lookup = player.registryAccess();
+        for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.FEET)) {
+            var piece = (slot == EquipmentSlot.HEAD ? Gear.HEAD : Gear.FEET).item().getDefaultInstance();
+            CelestweaveArmorState.setSlot(piece, lookup, CelestweaveArmorState.SLOT_CORE, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+            require(CelestweaveArmorState.installOneModule(piece, lookup, ModItems.MODULE_COMPENSATION.toStack()), "compensation");
+            player.setItemSlot(slot, piece);
+            CelestweaveArmorState.syncSubmoduleActiveState(player, piece, lookup, true, Dist.DEDICATED_SERVER);
+        }
+        network(h, chest, 3);
+        h.runAtTickTime(40, () -> {
+            var me = storage(player, chest);
+            var hv = LightningKey.HIGH_VOLTAGE;
+            require(me.insert(hv, 31, Actionable.MODULATE, ACTION) == 31, "deposit HV");
+            require(!ArmorLightningService.consume(player, chest, LightningKey.EXTREME_HIGH_VOLTAGE, 5)
+                    && ehv(player, chest) == 3 && me.extract(hv, 32, Actionable.SIMULATE, ACTION) == 31, "partial debit");
+            require(me.insert(hv, 1, Actionable.MODULATE, ACTION) == 1, "top up HV");
+            require(ArmorLightningService.consume(player, chest, LightningKey.EXTREME_HIGH_VOLTAGE, 5)
+                    && ehv(player, chest) == 0 && me.extract(hv, 32, Actionable.SIMULATE, ACTION) == 0,
+                    "two pieces must still use 16 HV per EHV");
+            h.succeed();
         });
     }
 
@@ -469,7 +497,7 @@ public final class ArmorProtectionGameTests {
         var chest = ModItems.CELESTWEAVE_CORE.toStack();
         var shield = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.get();
         var purification = ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION.get();
-        require(shield.armorCapabilities(chest, shield.getDefaultInstance(), ResistanceSubmodule.T1).stream()
+        require(shield.armorCapabilities(equip(h, chest), chest, shield.getDefaultInstance(), ResistanceSubmodule.T1).stream()
                 .anyMatch(DeviceCapability.DamageTypeImmunity.class::isInstance) == mek, "laser immunity");
         require(purification.capabilities(purification.getDefaultInstance()).stream()
                 .anyMatch(DeviceCapability.DamageTypeImmunity.class::isInstance) == mek, "radiation immunity");

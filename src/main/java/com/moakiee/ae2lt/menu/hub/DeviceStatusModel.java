@@ -168,7 +168,9 @@ public record DeviceStatusModel(
         if (selectedModuleIndex < 0 || selectedModuleIndex >= submodules.size()) {
             return List.of();
         }
-        return submodules.get(selectedModuleIndex).getConfigUI(armor).stream()
+        var submodule = submodules.get(selectedModuleIndex);
+        return submodule.getConfigUI(armor).stream()
+                .filter(option -> submodule.supportsOption(player, option.key()))
                 .map(DeviceStatusModel::moduleConfigInfo)
                 .toList();
     }

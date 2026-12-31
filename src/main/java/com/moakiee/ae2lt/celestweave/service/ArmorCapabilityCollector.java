@@ -85,7 +85,7 @@ public final class ArmorCapabilityCollector {
                         if (submodule == null || !isSubmoduleActiveForSide(player, armor, submodule)) {
                             return;
                         }
-                        for (var capability : submoduleProvider.armorCapabilities(armor, unit, submodule)) {
+                        for (var capability : submoduleProvider.armorCapabilities(player, armor, unit, submodule)) {
                             out.add(new ActiveCapability(armor, submodule.id(), capability));
                         }
                     });

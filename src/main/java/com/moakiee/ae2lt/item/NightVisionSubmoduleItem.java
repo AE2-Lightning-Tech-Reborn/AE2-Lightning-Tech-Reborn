@@ -2,14 +2,15 @@ package com.moakiee.ae2lt.item;
 
 import java.util.List;
 
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
 import com.moakiee.ae2lt.celestweave.ArmorPart;
+import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
 import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
-
-import net.minecraft.world.effect.MobEffects;
 
 public final class NightVisionSubmoduleItem extends AbstractSingleArmorSubmoduleItem {
 
@@ -24,8 +25,8 @@ public final class NightVisionSubmoduleItem extends AbstractSingleArmorSubmodule
     }
 
     @Override
-    public List<DeviceCapability> armorCapabilities(ItemStack armor, ItemStack module,
-            com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule function) {
+    public List<DeviceCapability> armorCapabilities(LivingEntity wearer, ItemStack armor, ItemStack module,
+            CelestweaveArmorSubmodule function) {
         if (NightVisionSubmodule.grantsNightVision(armor)) return capabilities(module);
         return NightVisionSubmodule.isFogRemovalEnabled(armor)
                 ? List.of(new DeviceCapability.PassiveDrain(ArmorOverloadRules.NIGHT_VISION_PASSIVE_DRAIN_FE))

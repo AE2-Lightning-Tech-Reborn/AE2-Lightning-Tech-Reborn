@@ -23,6 +23,7 @@ import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.menu.hub.DeviceHubHost;
 import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
+import com.moakiee.ae2lt.menu.hub.DeviceStatusModel;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
@@ -58,6 +59,22 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class OwnedEntityArmorGameTests {
     private static final BlockPos AP = new BlockPos(3, 3, 3);
     private static final IActionSource ACTION = IActionSource.empty();
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void companionsOnlyPayForApplicableLifeSupport(GameTestHelper h) {
+        var mob = companion(h, owner(h));
+        var head = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.ENERGY_MODULE_T3.get(),
+                ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.get());
+        mob.setItemSlot(EquipmentSlot.HEAD, head);
+        ArmorEnergyBuffer.write(head, 100_000);
+        OwnedEntityArmorHandler.tickArmor(mob);
+        require(mob.hasEffect(MobEffects.WATER_BREATHING), "missing water breathing");
+        long expected = ModList.get().isLoaded("ad_astra") ? 4_000 : 2_000;
+        require(ArmorEnergyBuffer.read(head) == 100_000 - expected, "charged for player food controls");
+        var view = DeviceStatusModel.fromArmorStack(head, mob);
+        require(view.moduleConfigs().size() == (ModList.get().isLoaded("ad_astra") ? 4 : 2), "unexpected controls");
+        h.succeed();
+    }
 
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
     public static void ownershipMustResolveToPlayerAndTransferRevokesOldIdentity(GameTestHelper h) {
