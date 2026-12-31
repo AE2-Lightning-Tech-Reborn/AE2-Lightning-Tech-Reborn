@@ -1,8 +1,7 @@
 package com.moakiee.ae2lt.arc.block;
 
-import com.moakiee.ae2lt.arc.ArcRegistration;
-import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
 import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
+import com.moakiee.ae2lt.arc.world.WorldArcMediumClassifier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -129,19 +128,7 @@ public class ArcConductorBlock extends ArcTopologyBlock {
     }
 
     public static boolean isConductiveVisual(BlockState state, LevelReader level) {
-        Block block = state.getBlock();
-        if (block == ArcRegistration.ARC_DISCHARGER.get()
-                || block == ArcRegistration.ARC_CONDUCTOR.get()
-                || block == ArcRegistration.ARC_POSITIVE_ELECTRODE.get()
-                || block == ArcRegistration.ARC_NEGATIVE_ELECTRODE.get()
-                || block == ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get()
-                || block == ArcRegistration.INSTANT_DISCHARGE_MATRIX.get()
-                || block == ArcRegistration.IONIZED_ALLOY_BLOCK.get()) {
-            return true;
-        }
-        if (level instanceof Level lvl) {
-            return ArcRecipeIndex.get(lvl).productBehaviors().get(block) == ArcProductBehavior.CONDUCTOR_BRIDGE;
-        }
-        return false;
+        return WorldArcMediumClassifier.isConductiveState(state,
+                level instanceof Level world ? ArcRecipeIndex.get(world) : null);
     }
 }

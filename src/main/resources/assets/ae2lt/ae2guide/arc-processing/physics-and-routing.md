@@ -28,30 +28,33 @@ All arc circuits evaluate synchronously on a single global clock advancing once 
 
 ## 2. Cold Ignition vs. Sustained Arcing
 
-* **Cold ignition** applies if the circuit did not fire on the previous beat. An ordinary electrode allows up to two cold cells. Air and deflectors each count as one cold cell unless ionized.
+* **Cold ignition** applies if the circuit did not fire on the previous beat. An ordinary electrode allows up to two cold cells.
 * **Sustained arcing** lets a circuit that fired on the previous beat switch to an open branch with more than two cold cells.
-* **Cells exempt from the cold count**
-  1. Cells ionized by an arc on the immediately preceding Arc Tick (1-tick afterglow).
-  2. <ItemLink id="ae2lt:ionized_alloy_blank" /> (T1 blank).
-  3. <ItemLink id="ae2lt:phase_core_block" /> (T3 product) and its **6 direct neighbors** (permanent ionization).
+
+Ionized cells do not count as cold. Arc afterglow lasts one beat. The permanent field of a <ItemLink id="ae2lt:phase_core_block" /> covers the core and the six cells that share a face with it. **Arc Prisms, Firmament Arc Cores and High-Resistance Lattices** leave no afterglow and are unaffected by the field.
 
 Pistons cannot move devices, insulators, lattices, products or scorched blocks. Moving a blank clears its progress. A formed Phase Crystal closes its branch. A new Firmament Arc Core starts reflecting on the next beat.
 
 **Transparent blocks count as air.** Ordinary blocks that do not fully occlude the view, such as glass and panes, count toward length, cold gap, resistance and energy cost just like air. The same applies to cells containing AE2 cables, Formation Planes or Annihilation Planes. The block in front of a plane is evaluated separately, so blanks and products retain their own behavior.
 
-**Foreign obstructions** stop the entire discharger. Opaque blocks such as stone, fluids (including waterlogged blocks), pistons and piston heads on any candidate path prevent firing even if another path is open. Unlike AE2 cables, high-voltage arc conductors also obstruct the arc. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
+**Foreign obstructions** stop the entire discharger. Keep fluids, waterlogged blocks and high-voltage arc conductors out of candidate paths. Stone, piston parts, insulators, insulating products, scorched blocks and powered breakers close only their own branches.
 
 <RecipeFor id="ae2lt:arc_insulator" />
 
 ## 3. Resistance Routing & Energy Budget
 
-Each beat, the discharger traces the available paths and picks the lowest total resistance. Only the path from a breakdown electrode bypasses the cold gap limit. A deflector has resistance 2 when cold and 1 when ionized, whether it turns the beam or passes it straight through.
+Each beat, the discharger traces the available paths and picks the lowest total resistance. Only the path from a breakdown electrode bypasses the cold gap limit. Turning the beam does not change a deflector's resistance.
 
-| Cell Type | Resistance `R` | Base Energy Cost |
+Arrows show how ionization changes each value.
+
+| Cell Type | Resistance `R` | Cold Cells |
 | --- | :---: | :---: |
-| Air, transparent blocks, blanks, prisms, AE2 cables & planes | **2** | 1 |
-| Ionized air, T1 Ionized Alloy, T3 Catalyst & 6 neighbors | **1** | 1 |
-| <ItemLink id="ae2lt:arc_high_resistance_lattice" /> | **6** | **Still 1** |
+| Air, transparent blocks, AE2 cables and planes, deflectors, T2–T5 blanks | 2 → 1 | 1 → 0 |
+| T1 <ItemLink id="ae2lt:ionized_alloy_blank" /> | 2 → 1 | 0 |
+| T1 Ionized Alloy Block | 1 | 1 → 0 |
+| T3 Phase Core Block | 1 | 0 |
+| 45° Arc Prism, T4 Firmament Arc Core | **2** | **1** |
+| <ItemLink id="ae2lt:arc_high_resistance_lattice" /> | **6** | **1** |
 
 * Each fired path costs one energy per block, including lattices and deflectors.
 * **Tie-Firing & All-or-Nothing Budget**: Paths tied for lowest total resistance fire **simultaneously** and sum their energy costs. If the combined cost exceeds peak power (default `24/t`) or stored energy, the entire tied group extinguishes rather than firing partially. High-Resistance Lattices can create controlled resistance gradients to prevent unintended ties.

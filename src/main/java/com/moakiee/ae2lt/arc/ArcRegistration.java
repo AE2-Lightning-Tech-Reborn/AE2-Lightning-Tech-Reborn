@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.arc;
 
 import appeng.api.AECapabilities;
+import com.moakiee.ae2lt.arc.block.ArcStandBlock;
+import com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.api.AE2LTCapabilities;
 import com.moakiee.ae2lt.arc.block.ArcBallastBlock;
@@ -97,6 +99,9 @@ public final class ArcRegistration {
             id -> new ArcSequencerBlock(metalProps(id, 3.0F, 8.0F)
                     .lightLevel(s -> s.getValue(ArcSequencerBlock.ACTIVE) ? 7 : 0)));
 
+    public static final DeferredBlock<ArcStandBlock> ARC_STAND = registerBlock("arc_stand",
+            id -> new ArcStandBlock(metalProps(id, 2.5F, 6.0F)));
+
     public static final DeferredBlock<ArcSensorBlock> ARC_SENSOR = registerBlock("arc_sensor",
             id -> new ArcSensorBlock(metalProps(id, 2.5F, 6.0F).noOcclusion().isRedstoneConductor((s, l, p) -> false)));
 
@@ -117,7 +122,7 @@ public final class ArcRegistration {
 
     // --- T1-T5 Blanks (arc-permeable raw materials) ---
     public static final DeferredBlock<ArcBlankBlock> IONIZED_ALLOY_BLANK = registerBlock("ionized_alloy_blank",
-            id -> new ArcBlankBlock(metalProps(id, 2.0F, 6.0F), false));
+            id -> new ArcBlankBlock(metalProps(id, 2.0F, 6.0F), false, true));
 
     public static final DeferredBlock<ArcBlankBlock> PHASE_CRYSTAL_BLANK = registerBlock("phase_crystal_blank",
             id -> new ArcBlankBlock(crystalProps(id, 2.5F, 6.0F), false));
@@ -158,6 +163,9 @@ public final class ArcRegistration {
             id -> new ArcScorchedBlock(blockProps(id)
                     .strength(3.5F, 8.0F).sound(SoundType.BASALT).requiresCorrectToolForDrops()));
 
+    public static final DeferredItem<Item> ARC_PROCESS_CORE = ITEMS.register("large_factory_arc_process_core",
+            id -> new Item(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).stacksTo(1)));
+
     // --- Handheld Tool ---
     public static final DeferredItem<ArcAnalyzerItem> ARC_ANALYZER = ITEMS.register("arc_analyzer",
             id -> new ArcAnalyzerItem(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
@@ -170,6 +178,10 @@ public final class ArcRegistration {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArcSequencerBlockEntity>> ARC_SEQUENCER_BE =
             BLOCK_ENTITIES.register("arc_sequencer",
                     () -> LegacyBlockEntityTypes.of(ArcSequencerBlockEntity::new, ARC_SEQUENCER.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArcStandBlockEntity>> ARC_STAND_BE =
+            BLOCK_ENTITIES.register("arc_stand",
+                    () -> LegacyBlockEntityTypes.of(ArcStandBlockEntity::new, ARC_STAND.get()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArcSensorBlockEntity>> ARC_SENSOR_BE =
             BLOCK_ENTITIES.register("arc_sensor",
@@ -191,10 +203,12 @@ public final class ArcRegistration {
         BLOCK_ENTITIES.register(modEventBus);
         MENUS.register(modEventBus);
         modEventBus.addListener(ArcRegistration::registerCapabilities);
+        com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.register();
     }
 
     public static void populateCreativeTab(CreativeModeTab.Output output) {
         output.accept(ARC_ANALYZER);
+        output.accept(ARC_PROCESS_CORE);
         output.accept(ARC_DISCHARGER);
         output.accept(ARC_CONDUCTOR);
         output.accept(ARC_POSITIVE_ELECTRODE);
@@ -204,6 +218,7 @@ public final class ArcRegistration {
         output.accept(ARC_HIGH_RESISTANCE_LATTICE);
         output.accept(ARC_SEQUENCER);
         output.accept(ARC_SENSOR);
+        output.accept(ARC_STAND);
         output.accept(ARC_BREAKER);
         output.accept(BREAKDOWN_ARC_ELECTRODE);
         output.accept(ARC_DEFLECTOR);
@@ -226,7 +241,7 @@ public final class ArcRegistration {
         return List.of(
                 ARC_DISCHARGER, ARC_CONDUCTOR, ARC_POSITIVE_ELECTRODE, ARC_NEGATIVE_ELECTRODE,
                 ARC_INSULATOR, ARC_PRISM, ARC_HIGH_RESISTANCE_LATTICE, ARC_SEQUENCER,
-                ARC_SENSOR, ARC_BREAKER, BREAKDOWN_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
+                ARC_SENSOR, ARC_STAND, ARC_BREAKER, BREAKDOWN_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
                 IONIZED_ALLOY_BLANK, PHASE_CRYSTAL_BLANK, PHASE_CORE_BLANK, FIRMAMENT_ARC_BLANK, CELESTIAL_BLANK,
                 IONIZED_ALLOY_BLOCK, PHASE_CRYSTAL_BLOCK, PHASE_CORE_BLOCK, FIRMAMENT_ARC_CORE_BLOCK, CELESTIAL_SINGULARITY_CORE_BLOCK,
                 SCORCHED_FIRMAMENT_ARC_BLANK, SCORCHED_CELESTIAL_BLANK
@@ -242,6 +257,7 @@ public final class ArcRegistration {
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.Item.BLOCK, ARC_STAND_BE.get(), (be, side) -> LegacyTransferBridge.items(be));
         event.registerBlockEntity(
                 AECapabilities.IN_WORLD_GRID_NODE_HOST,
                 ARC_DISCHARGER_BE.get(),

@@ -1,7 +1,7 @@
 ---
 navigation:
   title: 过载供电仪
-  icon: ae2lt:overloaded_power_supply
+  icon: ae2lt:overloaded_wireless_connect_tool
   parent: overloaded-network/overloaded-network-index.md
 item_ids:
   - ae2lt:overloaded_power_supply

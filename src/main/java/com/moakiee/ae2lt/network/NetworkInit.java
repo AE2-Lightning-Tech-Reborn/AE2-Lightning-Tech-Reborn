@@ -251,7 +251,11 @@ public final class NetworkInit {
                 ClosedLoopResultPagePacket.STREAM_CODEC,
                 ClosedLoopResultPagePacket::handle);
 
-        // World Arc Processing (v4)
+        // World Arc Processing
+        registrar.playToClient(
+                com.moakiee.ae2lt.arc.network.ArcCatalogPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcCatalogPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcCatalogPacket::handle);
         registrar.playToClient(
                 com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.TYPE,
                 com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.STREAM_CODEC,

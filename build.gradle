@@ -574,6 +574,8 @@ dependencies {
     // Thunderbolt Core — the extracted AE2 infrastructure layer (fast crafting planner,
     // channel/batch/cell/matrix algorithms). Provided at runtime as a separate mod jar in the modpack,
     // so compileOnly here. Published to mavenLocal via `./gradlew publishToMavenLocal` in Thunderbolt Core.
+    compileOnly("maven.modrinth:kubejs:ti729rEI") { transitive = false }
+    compileOnly("maven.modrinth:rhino:SqkDvOLG") { transitive = false }
     compileOnly thunderboltDependency
     runtimeOnly thunderboltDependency
     testRuntimeOnly thunderboltDependency

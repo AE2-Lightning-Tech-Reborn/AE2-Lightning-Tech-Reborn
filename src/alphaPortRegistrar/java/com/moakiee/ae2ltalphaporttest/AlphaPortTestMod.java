@@ -1,5 +1,11 @@
 package com.moakiee.ae2ltalphaporttest;
 
+import com.moakiee.ae2lt.arc.ArcRegistration;
+import com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity;
+import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import com.moakiee.ae2lt.lightning.LightningProtectionGameTests;
 import com.moakiee.ae2lt.logic.provider.ProviderOrderedInputGameTests;
 import com.moakiee.ae2lt.logic.provider.ProviderReturnGameTests;
@@ -20,6 +26,7 @@ public final class AlphaPortTestMod {
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, MODID);
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
+        add("arc_catalog_and_stand", "arc", 100, AlphaPortTestMod::arcCatalogAndStand);
         add("weather_lightning_ritual", "lightning", 100,
                 LightningProtectionGameTests::weatherLightningTriggersNaturalRecipe);
         add("lightning_recipe_protection", "lightning", 100,
@@ -193,4 +200,27 @@ public final class AlphaPortTestMod {
     }
     private static Identifier id(String name) { return Identifier.fromNamespaceAndPath(MODID, name); }
     private record Spec(String name, String group, int ticks, DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> function) {}
+
+    private static void arcCatalogAndStand(GameTestHelper helper) {
+        var catalog = ArcRecipeIndex.get(helper.getLevel());
+        if (!catalog.byInputBlock().containsKey(ArcRegistration.PHASE_CRYSTAL_BLANK.get())
+                || catalog.orders().isEmpty() || catalog != ArcRecipeIndex.get(helper.getLevel())) {
+            throw new AssertionError("Missing or unstable arc catalog and generated factory orders");
+        }
+
+        var pos = new BlockPos(1, 1, 1);
+        helper.setBlock(pos, ArcRegistration.ARC_STAND.get());
+        var stand = (ArcStandBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(pos));
+        var input = new ItemStack(Items.IRON_INGOT, 2);
+        if (stand.insertItem(0, input, true).getCount() != 1 || !stand.getStackInSlot(0).isEmpty()
+                || stand.insertItem(0, input, false).getCount() != 1 || !stand.extractItem(0, 1, false).isEmpty()) {
+            throw new AssertionError("Stand must hold one input until processing finishes");
+        }
+        stand.replace(new ItemStack(Items.GOLD_INGOT), true);
+        if (!stand.extractItem(0, 1, true).is(Items.GOLD_INGOT)
+                || !stand.extractItem(0, 1, false).is(Items.GOLD_INGOT) || !stand.getStackInSlot(0).isEmpty()) {
+            throw new AssertionError("Stand must release its finished product exactly once");
+        }
+        helper.succeed();
+    }
 }

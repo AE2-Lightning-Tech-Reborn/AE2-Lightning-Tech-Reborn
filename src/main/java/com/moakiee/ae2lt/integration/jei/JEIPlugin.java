@@ -12,7 +12,7 @@ import com.moakiee.ae2lt.client.machine.LightningSimulationChamberScreen;
 import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
 import com.moakiee.ae2lt.client.machine.TeslaCoilScreen;
 import com.moakiee.ae2lt.arc.ArcRegistration;
-import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
+import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines;
 import com.moakiee.ae2lt.integration.jei.category.ArcProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
 import com.moakiee.ae2lt.integration.jei.category.FirmamentConversionCategory;
@@ -162,6 +162,13 @@ public class JEIPlugin implements IModPlugin {
         lastMap = null;
     }
 
+    public static void onArcRecipesChanged() {
+        if (activePlugin != null) {
+            activePlugin.lastMap = null;
+            activePlugin.publishIfChanged();
+        }
+    }
+
     public static void onRecipesChanged() {
         if (activePlugin != null) activePlugin.publishIfChanged();
     }
@@ -195,7 +202,7 @@ public class JEIPlugin implements IModPlugin {
             List<LightningStrikeRecipe> strike,
             List<OverloadProcessingRecipe> overload,
             List<FirmamentConversionRecipe> firmament,
-            List<ArcProcessingRecipe> arc) {
+            List<ArcProcessingDisplayLines.Page> arc) {
         static SyncedRecipes from(RecipeMap map) {
             return new SyncedRecipes(
                     byType(map, ModRecipeTypes.CRYSTAL_CATALYZER_TYPE.get()).stream()
@@ -206,7 +213,7 @@ public class JEIPlugin implements IModPlugin {
                     byType(map, ModRecipeTypes.LIGHTNING_STRIKE_TYPE.get()),
                     byType(map, ModRecipeTypes.OVERLOAD_PROCESSING_TYPE.get()),
                     byType(map, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get()),
-                    byType(map, ModRecipeTypes.ARC_PROCESSING_TYPE.get()));
+                    ArcProcessingDisplayLines.pages());
         }
 
         void register(IRecipeRegistration registration) {
