@@ -169,7 +169,8 @@ public final class PhaseResolver {
         });
         for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
             String id = PhaseProjection.family(sub.id());
-            if (normalized.containsKey(id)) actual.put(id, Boolean.toString(Boolean.parseBoolean(normalized.get(id))));
+            var toggle = normalized.get(id);
+            if ("true".equals(toggle) || "false".equals(toggle)) actual.put(id, toggle);
             for (var config : sub.getConfigs(stack)) {
                 String key = id + "/" + config.key();
                 if (!config.editable() || !normalized.containsKey(key)) continue;
@@ -210,6 +211,23 @@ public final class PhaseResolver {
             default -> Component.literal(family);
         };
         return optionKey.isEmpty() ? label : label.copy().append(" · " + optionKey + " = " + value);
+    }
+
+    static Setup snapshot(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup current) {
+        var captured = capture(registries, gear, stack, current);
+        var requirements = new LinkedHashMap<>(current.modules());
+        var active = gear.armor() ? CelestweaveArmorState.effectiveModules(stack, registries)
+                : RailgunModuleStorage.effective(stack).entries();
+        for (var module : active) {
+            if (!PhaseProjection.validDemand(gear, module.getItem(), module.getCount())) continue;
+            // A higher installed tier may already satisfy a declared lower-tier requirement.
+            if (current.modules().keySet().stream().anyMatch(key -> {
+                var location = net.minecraft.resources.ResourceLocation.tryParse(key);
+                return location != null && PhaseProjection.satisfies(module, BuiltInRegistries.ITEM.get(location));
+            })) continue;
+            requirements.put(id(module), module.getCount());
+        }
+        return new Setup(captured.tool(), requirements, captured.options(), captured.gun());
     }
 
     public static Setup capture(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup base) {

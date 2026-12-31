@@ -49,15 +49,15 @@ public final class TiangongModuleGameTests {
         station.getDeviceInventory().setItemDirect(0, tool);
         helper.assertTrue(!station.canInstallOneModule(lookup, magnet)
                 && TiangongModuleStorage.effective(tool).getCount(RailgunModuleType.MAGNET) == 1, "legacy magnet");
-        for (var module : List.of(compute, acceleration)) {
+        for (var module : List.of(compute, acceleration, ModItems.RAILGUN_MODULE_RANGE.toStack())) {
             helper.assertTrue(station.moduleMaxInstallAmount(module) == 2 && station.installOneModule(lookup, module)
                     && station.installOneModule(lookup, module) && !station.installOneModule(lookup, module), "two per type");
         }
         helper.assertTrue(station.installOneModule(lookup, execution) && !station.installOneModule(lookup, multi)
                 && !station.installOneModule(lookup, execution), "one shared execution slot");
-        helper.assertTrue(station.getModuleList(lookup).size() == 4 && station.coreLocked(lookup)
+        helper.assertTrue(station.getModuleList(lookup).size() == 5 && station.coreLocked(lookup)
                 && !station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()), "one row per physical type");
-        for (var module : List.of(ModItems.RAILGUN_MODULE_CORE, ModItems.RAILGUN_MODULE_EHV_BEAM, ModItems.RAILGUN_MODULE_RANGE)) {
+        for (var module : List.of(ModItems.RAILGUN_MODULE_CORE, ModItems.RAILGUN_MODULE_EHV_BEAM)) {
             helper.assertTrue(!station.canInstallOneModule(lookup, module.toStack()), "gun-only modules stay gun-only");
         }
         var restored = ItemStack.parse(lookup, tool.save(lookup)).orElseThrow();
@@ -90,6 +90,44 @@ public final class TiangongModuleGameTests {
         }
         helper.assertTrue(!station.coreLocked(lookup) && station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()),
                 "no hidden second inventory");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tuningProjectsPerGearWithoutMovingOriginals(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var lookup = level.registryAccess();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "SharedTuning"));
+        var bank = PhaseStorage.get(player).own(player);
+        var context = new PhaseActions(player, player.getUUID(), bank);
+        var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        var key = PhaseResolver.id(speed);
+        var targets = new java.util.EnumMap<Gear, Setup>(Gear.class);
+        for (var gear : Gear.values()) {
+            int cap = gear == Gear.HEAD ? 0 : gear.armor() ? 1 : 2;
+            helper.assertTrue(!PhaseProjection.validRequirements(gear, Map.of(key, cap + 1)), "reject excess " + gear);
+            if (cap > 0) targets.put(gear, new Setup(ToolSettings.DEFAULT, Map.of(key, cap), Map.of(), Setup.DEFAULT.gun()));
+        }
+        var preset = new PhaseProfile.Preset("Speed", Gear.TOOL, targets);
+        var demand = PhaseOrders.demand(context, List.of(preset, preset));
+        helper.assertTrue(demand.items().get(speed.getItem()) == 2, "max across gear and presets");
+        for (int count : List.of(2, 1, 2)) {
+            if (count == 1) bank.originals.getFirst().shrink(1);
+            else while (bank.allowance(speed) > 0) helper.assertTrue(bank.deposit(speed.copy()), "deposit");
+            for (var gear : Gear.values()) {
+                var device = TiangongGameTests.equippedWithCore(gear);
+                var result = PhaseResolver.resolve(lookup, gear, device, targets.getOrDefault(gear, Setup.DEFAULT),
+                        bank.originals, ItemEnchantments.EMPTY);
+                int actual = gear.armor() ? result.armor().modules().size() : result.gun().accelerationCount();
+                helper.assertTrue(actual == (gear == Gear.HEAD ? 0 : gear.armor() ? 1 : count), "count " + gear);
+                helper.assertTrue(result.missing().isEmpty() == (gear.armor() || count == 2), "shortfall " + gear);
+                PhaseResolver.publish(lookup, gear, device, result);
+                var saved = PhaseResolver.snapshot(lookup, gear, device, Setup.DEFAULT);
+                helper.assertTrue(saved.modules().getOrDefault(key, 0) == actual, "saved " + gear);
+                PhaseRuntime.clear(device);
+            }
+            helper.assertTrue(bank.originals.getFirst().getCount() == count, "preserve originals");
+        }
         helper.succeed();
     }
 

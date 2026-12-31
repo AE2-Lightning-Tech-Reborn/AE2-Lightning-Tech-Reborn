@@ -1030,8 +1030,8 @@ final class PhaseRows {
             if (!ctx.usable(gear)) return Map.of();
             var current = ctx.current(gear);
             var setup = custom && !ctx.selected(gear).isEmpty() ? ctx.custom(gear)
-                    : PhaseResolver.capture(s.player.registryAccess(), gear, ctx.equipment.get(gear), current);
-            targets.put(gear, new Setup(setup.tool(), Map.of(), setup.options(), setup.gun()));
+                    : PhaseResolver.snapshot(s.player.registryAccess(), gear, ctx.equipment.get(gear), current);
+            targets.put(gear, setup);
         }
         return targets;
     }

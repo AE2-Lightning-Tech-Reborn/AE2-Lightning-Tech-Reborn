@@ -193,6 +193,11 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
     static boolean preview(PhaseSession s, String input) {
         var bundle = parse(input);
         if (bundle == null) return false;
+        for (var preset : bundle.phases()) {
+            for (var entry : preset.targets().entrySet()) {
+                if (!PhaseProjection.validRequirements(entry.getKey(), entry.getValue().modules())) return false;
+            }
+        }
         s.preview = bundle;
         s.status = PhaseSession.tr("check_import", bundle.phases().size());
         return true;
