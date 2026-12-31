@@ -12,6 +12,7 @@ import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.item.ImportFilter;
 import com.moakiee.ae2lt.logic.interfaces.OverloadedInterfaceLogic;
+import com.moakiee.ae2lt.registry.ModItems;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -95,7 +96,7 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
     public void vacuum(int action) {
         if (isClientSide()) { sendClientAction("vacuum", action); return; }
         if (!(host instanceof OverloadedInterfaceBlockEntity be) || !isValidMenu() || !stillValid(getPlayer())
-                || getPlayer().containerMenu != this || getPlayer().isSpectator()) return;
+                || getPlayer().containerMenu != this || getPlayer().isSpectator() || !be.hasVacuum()) return;
         if (be.vacuum.action(action)) {
             be.saveChanges();
             be.markForUpdate();
@@ -489,8 +490,11 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
                 }
             }
 
-            if (stack.is(com.moakiee.ae2lt.registry.ModItems.VACUUM_CARD.get())) {
-                // Do not send spare vacuum cards into the network when the upgrade is already installed.
+            if (stack.is(ModItems.VACUUM_CARD.get())) {
+                // AE2 copies the stack to a configuration slot when no destination accepts it.
+                if (getSlots(SlotSemantics.UPGRADE).stream().noneMatch(s -> !s.hasItem() && s.mayPlace(stack))) {
+                    return ItemStack.EMPTY;
+                }
                 return super.quickMoveStack(player, idx);
             }
 
@@ -504,12 +508,12 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
             }
 
             if (slot.hasItem()) {
-                stack = slot.getItem();
+                var remaining = slot.getItem();
                 var proxy = getProxy();
                 if (proxy != null) {
-                    var key = AEItemKey.of(stack);
+                    var key = AEItemKey.of(remaining);
                     if (key != null) {
-                        long inserted = proxy.proxyInsert(key, stack.getCount(), Actionable.MODULATE);
+                        long inserted = proxy.proxyInsert(key, remaining.getCount(), Actionable.MODULATE);
                         if (inserted > 0) {
                             slot.remove((int) inserted);
                             slot.setChanged();

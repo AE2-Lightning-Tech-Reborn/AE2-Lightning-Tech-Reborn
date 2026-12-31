@@ -2,12 +2,9 @@ package com.moakiee.ae2lt.client.machine;
 
 import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
 import com.moakiee.ae2lt.client.tianshu.VacuumPanel;
-import com.moakiee.ae2lt.client.widgets.ItemIconButton;
-import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.client.widgets.PageButton;
 import com.moakiee.ae2lt.client.widgets.PageInput;
-
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +50,7 @@ public class OverloadedInterfaceScreen extends AEBaseScreen<OverloadedInterfaceM
     private final TextureToggleButton exportModeButton;
     private final TextureToggleButton importModeButton;
     private final TextureToggleButton speedButton;
+    private final TextureToggleButton vacuumButton;
     private final PageButton pageButton;
     private final List<SetAmountButton> amountButtons = new ArrayList<>();
     private final List<Slot> configSlots;
@@ -62,13 +60,6 @@ public class OverloadedInterfaceScreen extends AEBaseScreen<OverloadedInterfaceM
     public OverloadedInterfaceScreen(OverloadedInterfaceMenu menu, Inventory playerInventory,
                                      Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
-        addToLeftToolbar(new ItemIconButton(ModItems.VACUUM_CARD.get(),
-                Component.translatable("item.ae2lt.vacuum_card"), button -> {
-            if (menu.vacuumState < 0) return;
-            getMinecraft().pushGuiLayer(new VacuumPanel(menu, () -> menu.vacuumState,
-                    menu::vacuum, false));
-        }));
-
         widgets.add("upgrades", new UpgradesPanel(
                 menu.getSlots(SlotSemantics.UPGRADE), this::getCompatibleUpgrades));
         var filterSlots = menu.getSlots(Ae2ltSlotSemantics.OVERLOADED_INTERFACE_FILTER);
@@ -115,6 +106,10 @@ public class OverloadedInterfaceScreen extends AEBaseScreen<OverloadedInterfaceM
         this.speedButton.setTooltipOff(List.of(Component.translatable("ae2lt.gui.io_speed.normal")));
         addToLeftToolbar(this.speedButton);
 
+        vacuumButton = VacuumPanel.toolbarButton(menu, () -> menu.vacuumState, menu::vacuum,
+                () -> !filterSlots.isEmpty() && filterSlots.get(0).hasItem() ? "interface" : "unfiltered");
+        addToLeftToolbar(vacuumButton);
+
         widgets.addOpenPriorityButton();
 
         this.configSlots = menu.getAllConfigSlots();
@@ -150,6 +145,7 @@ public class OverloadedInterfaceScreen extends AEBaseScreen<OverloadedInterfaceM
 
         this.fuzzyMode.set(menu.getFuzzyMode());
         this.fuzzyMode.setVisibility(menu.hasUpgrade(AEItems.FUZZY_CARD));
+        vacuumButton.setVisibility(VacuumPanel.installed(menu.vacuumState));
 
         this.modeButton.setState(menu.interfaceMode == 1);
         this.exportModeButton.setState(menu.exportMode == OverloadedInterfaceBlockEntity.ExportMode.AUTO.ordinal());

@@ -1148,6 +1148,8 @@ public class AE2LightningTech {
             Upgrades.add(AEItems.FUZZY_CARD, ModItems.VOID_CELL.get(), 1);
             Upgrades.add(AEItems.INVERTER_CARD, ModItems.VOID_CELL.get(), 1);
             Upgrades.add(ModItems.VACUUM_CARD.get(), ModBlocks.OVERLOADED_INTERFACE.get(), 1);
+            Upgrades.add(ModItems.VACUUM_CARD.get(), ModBlocks.OVERLOADED_PATTERN_PROVIDER.get(), 1);
+            Upgrades.add(ModItems.VACUUM_CARD.get(), ModBlocks.EXTENDED_OVERLOADED_PATTERN_PROVIDER.get(), 1);
             Upgrades.add(AEItems.CRAFTING_CARD, ModBlocks.OVERLOADED_INTERFACE.get(), 1);
             Upgrades.add(AEItems.FUZZY_CARD, ModBlocks.OVERLOADED_INTERFACE.get(), 1);
 

@@ -76,7 +76,6 @@ import appeng.blockentity.misc.InterfaceBlockEntity;
 import appeng.block.crafting.PatternProviderBlock;
 import appeng.block.crafting.PushDirection;
 import appeng.blockentity.grid.AENetworkBlockEntity;
-import appeng.core.definitions.AEItems;
 import appeng.helpers.InterfaceLogic;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.api.inventories.InternalInventory;
@@ -1495,8 +1494,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         if (!(level instanceof ServerLevel sl)) return;
         be.frequencyBinding.serverTick();
         be.tickWirelessConnectionCleanup(sl);
-        if ((be.hasVacuum() || be.vacuum.hasPending()) && be.getMainNode().isActive())
-            be.vacuum.tick(sl, pos, be.hasVacuum(), be.getMainNode().getGrid(), be.machineSource,
+        boolean installed = be.hasVacuum();
+        if (be.vacuum.updateInstallation(installed)) be.markForUpdate();
+        if ((installed || be.vacuum.hasPending()) && be.getMainNode().isActive())
+            be.vacuum.tick(sl, pos, installed, be.getMainNode().getGrid(), be.machineSource,
                     be::vacuumAllows, ignored -> {}, be::saveChanges);
         if (!be.hasServerEnergyWork()) return;
 
@@ -2812,7 +2813,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     @Override
     protected void writeToStream(FriendlyByteBuf data) {
         super.writeToStream(data);
-        vacuum.writeOverlay(data);
+        vacuum.writeOverlay(data, hasVacuum());
         data.writeByte(interfaceMode.ordinal());
         data.writeByte(ioSpeedMode.ordinal());
         data.writeByte(exportMode.ordinal());

@@ -5,7 +5,7 @@ import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.client.widgets.PageButton;
 import com.moakiee.ae2lt.client.widgets.PageInput;
 
-
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -13,15 +13,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 import appeng.api.config.ActionItems;
+import appeng.api.upgrades.Upgrades;
 import appeng.client.gui.implementations.PatternProviderScreen;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.ActionButton;
+import appeng.core.localization.GuiText;
 import appeng.menu.SlotSemantics;
 import appeng.client.gui.widgets.UpgradesPanel;
 import com.moakiee.ae2lt.client.tianshu.VacuumPanel;
-import com.moakiee.ae2lt.client.widgets.ItemIconButton;
-import com.moakiee.ae2lt.registry.ModItems;
 
 import com.moakiee.ae2lt.api.client.PatternProviderToolbarButtonHider;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
@@ -49,6 +49,7 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
     private final TextureToggleButton autoReturnButton;
     private final ProviderBlockingModeButton blockingModeButton;
     private final TextureToggleButton adaptiveBatchButton;
+    private final TextureToggleButton vacuumButton;
     private final ActionButton advancedSettingsButton;
     private final PageButton pageButton;
 
@@ -57,17 +58,6 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
     public OverloadedPatternProviderScreen(M menu, Inventory playerInventory,
                                            Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
-        var vacuumSlot = menu.getVacuumSlot();
-        if (vacuumSlot != null) {
-            var label = Component.translatable("item.ae2lt.vacuum_card");
-            vacuumSlot.setEmptyTooltip(() -> List.of(label));
-            widgets.add("upgrades", new UpgradesPanel(List.of(vacuumSlot),
-                    () -> List.of(appeng.core.localization.GuiText.CompatibleUpgrades.text(), label)));
-            addToLeftToolbar(new ItemIconButton(ModItems.VACUUM_CARD.get(), label, button -> {
-                if (menu.vacuumState >= 0)
-                    getMinecraft().pushGuiLayer(new VacuumPanel(menu, () -> menu.vacuumState, menu::vacuum, true));
-            }));
-        }
 
         // Keep addon-owned controls out of this screen. In particular, Forge 1.20.1
         // ExtendedAE Plus injects its advanced-blocking and smart-doubling controls as
@@ -103,6 +93,21 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
         this.adaptiveBatchButton.setTooltipOn(ADAPTIVE_BATCH_TIP_ON);
         this.adaptiveBatchButton.setTooltipOff(ADAPTIVE_BATCH_TIP_OFF);
         addToLeftToolbar(this.adaptiveBatchButton);
+
+        var upgrades = menu.getProviderUpgrades();
+        if (upgrades != null) {
+            widgets.add("upgrades", new UpgradesPanel(menu.getSlots(SlotSemantics.UPGRADE), () -> {
+                var lines = new ArrayList<Component>();
+                lines.add(GuiText.CompatibleUpgrades.text());
+                lines.addAll(Upgrades.getTooltipLinesForMachine(upgrades.getUpgradableItem()));
+                return lines;
+            }));
+            vacuumButton = VacuumPanel.toolbarButton(menu, () -> menu.vacuumState, menu::vacuum,
+                    () -> menu.isFilteredImport() ? "provider" : "unfiltered");
+            addToLeftToolbar(vacuumButton);
+        } else {
+            vacuumButton = null;
+        }
 
         this.advancedSettingsButton = new ActionButton(
                 ActionItems.TERMINAL_SETTINGS,
@@ -170,6 +175,7 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
         this.autoReturnButton.setStateIndex(this.menu.getReturnModeOrdinal());
 
         this.adaptiveBatchButton.setState(this.menu.isAdaptiveBatchEnabled());
+        if (vacuumButton != null) vacuumButton.setVisibility(VacuumPanel.installed(menu.vacuumState));
         this.advancedSettingsButton.setVisibility(true);
 
         this.pageButton.setPage(this.menu.getCurrentPage(), this.menu.getTotalPages());
