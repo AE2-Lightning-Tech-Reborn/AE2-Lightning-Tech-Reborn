@@ -3,10 +3,10 @@ package com.moakiee.ae2lt.celestweave.module;
 import java.util.Arrays;
 import java.util.List;
 
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 
 public final class EquipmentTuningSubmodule extends AbstractCelestweaveArmorSubmodule {
     public static final EquipmentTuningSubmodule SPEED = new EquipmentTuningSubmodule("acceleration");
@@ -44,12 +44,13 @@ public final class EquipmentTuningSubmodule extends AbstractCelestweaveArmorSubm
         var options = getOptions(armor);
         return keys(armor).stream().map(key -> {
             var label = Component.translatable("ae2lt.celestweave.config." + key);
+            var hint = Component.translatable("ae2lt.celestweave.config." + key + ".hint");
             if (key.equals("automatic_step_height")) {
                 var choices = Arrays.stream(StepHeightOption.values()).map(value -> choice(value.toTag(),
                         Component.translatable("ae2lt.celestweave.config.value.blocks", value.label()))).toList();
-                return config(key, label, StepHeightOption.fromTag(options.get(key)).toTag(), choices, null);
+                return config(key, label, StepHeightOption.fromTag(options.get(key)).toTag(), choices, hint);
             }
-            return config(key, label, MovementSpeedOption.fromTag(options.get(key)).toTag(), multiplierChoices(), null);
+            return config(key, label, MovementSpeedOption.fromTag(options.get(key)).toTag(), multiplierChoices(), hint);
         }).toList();
     }
 

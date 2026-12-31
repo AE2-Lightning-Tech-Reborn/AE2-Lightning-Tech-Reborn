@@ -1,12 +1,14 @@
 package com.moakiee.ae2lt.integration.adastra;
 
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
-import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
-import earth.terrarium.adastra.api.events.AdAstraEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+
+import earth.terrarium.adastra.api.events.AdAstraEvents;
+
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
+import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 
 public final class AdAstraLifeSupport {
     private AdAstraLifeSupport() {}

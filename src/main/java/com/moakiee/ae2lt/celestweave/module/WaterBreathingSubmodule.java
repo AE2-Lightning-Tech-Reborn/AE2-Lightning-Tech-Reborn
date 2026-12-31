@@ -1,22 +1,24 @@
 package com.moakiee.ae2lt.celestweave.module;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+
+import net.neoforged.api.distmarker.Dist;
+
 import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.service.ArmorEnergyService;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
-import net.neoforged.fml.ModList;
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.api.distmarker.Dist;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 
 public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmodule {
 
@@ -84,7 +86,7 @@ public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmo
     public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
         var controls = new ArrayList<CelestweaveArmorSubmoduleConfig>();
         for (var key : List.of(WATER, FOOD, SATURATION, HEALING)) controls.add(toggle(armor, key));
-        if (ModList.get().isLoaded("ad_astra")) {
+        if (EquipmentIntegrations.AD_ASTRA) {
             controls.add(toggle(armor, OXYGEN));
             controls.add(toggle(armor, TEMPERATURE));
         }
@@ -108,7 +110,7 @@ public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmo
                     AE2LTCommonConfig.overloadArmorSaturationCheckIntervalTicks()));
             result.add(new DeviceCapability.PassiveDrain(ArmorOverloadRules.SATURATION_PASSIVE_DRAIN_FE));
         }
-        if (ModList.get().isLoaded("ad_astra")) {
+        if (EquipmentIntegrations.AD_ASTRA) {
             if (enabled(armor, OXYGEN)) result.add(new DeviceCapability.PassiveDrain(1_000L));
             if (enabled(armor, TEMPERATURE)) result.add(new DeviceCapability.PassiveDrain(1_000L));
         }

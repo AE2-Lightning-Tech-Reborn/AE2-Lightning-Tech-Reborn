@@ -1,12 +1,14 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import java.util.List;
+
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
@@ -60,8 +62,8 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
     }
 
     @Override
-    public java.util.List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
-        return java.util.List.of(config("dash_distance", Component.translatable("ae2lt.celestweave.config.dash_distance"),
+    public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
+        return List.of(config("dash_distance", Component.translatable("ae2lt.celestweave.config.dash_distance"),
                 MovementSpeedOption.fromTag(getOptions(armor).get("dash_distance")).toTag(),
                 EquipmentTuningSubmodule.multiplierChoices(), null));
     }
@@ -90,14 +92,6 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
         player.hurtMarked = true;
         player.resetFallDistance();
         setCooldown(armor, player, COOLDOWN_TICKS);
-    }
-
-    /**
-     * @deprecated Cooldowns are stored as expiry game ticks; use {@link #getCooldown(ItemStack, Player)}.
-     */
-    @Deprecated
-    public static int getCooldown(ItemStack armor) {
-        return 0;
     }
 
     public static int getCooldown(ItemStack armor, @Nullable Player player) {

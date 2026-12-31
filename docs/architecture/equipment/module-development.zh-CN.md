@@ -41,3 +41,16 @@
 - 激光吸收率为 100%，`shieldLaserRecoveryPercent` 控制折算 FE 的回充比例，默认 100。先充胸甲，满电后分给其余部位。
 - 视觉客户端复测通过，覆盖失明、黑暗、除雾、悬停和相位锁定。联动服务端首轮 23 项通过，包括 Ad Astra 的供氧与温控、Mekanism 的四级激光回充、满血净化和每秒单次回血。
 - 无联动的护甲与随从服务端用例共 31 项通过，锁定后冲刺只扣实际靴子 50,000 FE，冷却期间重复按键不计费。联动专用断言按模组加载状态执行。
+
+## 7. G 页与可选联动
+
+- 模块列表保留现有折叠组、开关、组合与快捷键。子项增加连接线，档位按钮固定列宽。窗口最大高度调至 308，在 1140 × 750、界面比例 2 下可同时显示头盔两组共 10 行，小窗口沿用滚动列表。交互距离按方块、实体的顺序显示额外格数。
+- 只有 Ad Astra 加载时才注册供氧和温控事件，并提供对应选项与计费。Mekanism 控制辐射与激光能力、回充配置、净化说明和享辐进度。激光 Mixin 使用 NeoForge 的 `requiredMods` 条件。
+- 同步中英日名称和提示、中英文 GuideME 与升级说明。保留原有模型和贴图，客户端的模块缺图记录只有蓄力和闪电代偿两项。
+- 无联动、仅 Mekanism、仅 Ad Astra、两者同时加载四种环境均通过 25 项服务端用例和带 JEI 的客户端检查。服务端按已装模组执行对应原生 API 断言，并核对未安装时的控件、能力和进度。客户端检查创造栏、分组、夜视开关和步行倍率，服务端回读设置。
+
+复测可将 `equipmentIntegration` 依次设置为 `none`、`mekanism`、`ad_astra`、`both`。测试世界单独保存，截图输出到 `build/reports/equipment/<组合名>/`。
+
+```powershell
+.\gradlew.bat -I scripts/equipment-integration-test.init.gradle -PequipmentIntegration=both runGameTestServer runClient --no-configuration-cache
+```

@@ -94,6 +94,8 @@ final class MekanismProtectionContractTest {
         String source = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/mixin/mekanism/TileEntityBasicLaserMixin.java"));
 
+        String metadata = Files.readString(Path.of("src/main/templates/META-INF/neoforge.mods.toml"));
+        assertTrue(metadata.replace("\r\n", "\n").contains(".mekanism.mixins.json\"\nrequiredMods = [\"mekanism\"]"));
         assertTrue(config.contains("\"required\": false"));
         assertTrue(config.contains("\"TileEntityBasicLaserMixin\""));
         assertTrue(source.contains("ILaserDissipation;getDissipationPercent()D"));

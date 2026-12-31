@@ -3,9 +3,12 @@ package com.moakiee.ae2lt.celestweave.module;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.entity.LivingEntity;
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
 import net.minecraft.world.item.ItemStack;
+
 import net.neoforged.api.distmarker.Dist;
+
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 
 public final class PurificationSubmodule extends AbstractCelestweaveArmorSubmodule {
 
@@ -26,7 +29,9 @@ public final class PurificationSubmodule extends AbstractCelestweaveArmorSubmodu
 
     @Override
     public String descriptionKey() {
-        return "ae2lt.celestweave.feature.purification.desc";
+        return EquipmentIntegrations.MEKANISM
+                ? "ae2lt.celestweave.feature.purification.mekanism"
+                : "ae2lt.celestweave.feature.purification.desc";
     }
 
     @Override

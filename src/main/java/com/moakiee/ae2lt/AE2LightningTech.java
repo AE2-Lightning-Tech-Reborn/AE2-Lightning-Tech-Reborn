@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt;
 
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
 import com.moakiee.ae2lt.blockentity.MiningFactoryBlockEntity;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -442,7 +443,7 @@ public class AE2LightningTech {
     };
 
     private void registerCapabilities(RegisterCapabilitiesEvent event) {
-        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+        if (EquipmentIntegrations.MEKANISM) {
             MekanismArmorIntegration.registerCapabilities(event);
         }
 
@@ -799,7 +800,7 @@ public class AE2LightningTech {
             ThunderboltPlanningEngine.registerLoopFallback(AutoLoopPlanning::capture);
             CraftingPlanningEngines.registerExactBackend(ThunderboltV3PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
             CraftingPlanningEngines.registerExactBackend(ThunderboltV2PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
-            if (net.neoforged.fml.ModList.get().isLoaded("ad_astra")) {
+            if (EquipmentIntegrations.AD_ASTRA) {
                 com.moakiee.ae2lt.integration.adastra.AdAstraLifeSupport.register();
             }
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();

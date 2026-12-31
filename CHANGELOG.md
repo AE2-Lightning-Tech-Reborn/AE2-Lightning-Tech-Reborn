@@ -1,5 +1,34 @@
 # AE2 Lightning Tech 变更日志
 
+## 未发布 · Unreleased
+
+### 装备模块整合
+
+**升级前请备份旧世界。** 本次不转换退役物品、已装模块和旧相位方案。请重新装配装备并保存新方案。
+
+- 天工、电磁炮和护甲共享速度、距离与闪电代偿模块。相位库按同一物品的最大需求备货，各部位独立保存开关和档位。
+- 独立电磁炮的蓄力与闪电代偿分开安装。天工炮形态内置蓄力。蓄力和闪电代偿模块暂未提供合成配方，使用默认缺失纹理。
+- 头盔整合视觉增强和生命维持，净化接管辐射处理，四级护盾均可反伤并吸收 Mekanism 激光。
+
+### Equipment modules
+
+**Back up existing worlds before upgrading.** Retired items, installed modules and old phase presets are not migrated. Refit your equipment and save new presets.
+
+- Tiangong, railguns and armor share Speed, Distance and Lightning Compensation modules. The bank stores the highest demand per item. Each piece keeps its own settings.
+- Railguns now use separate Charge and Lightning Compensation modules. Tiangong has built-in charging in Railgun form. Both new modules currently use missing textures and have no crafting recipes.
+- Helmets combine vision and life support options. Purification handles radiation. All four shields support damage reflection and Mekanism laser absorption.
+
+### 已移除的物品 ID · Removed item IDs
+
+- `ae2lt:railgun_module_core`
+- `ae2lt:module_saturation`
+- `ae2lt:module_radiation_protection`
+- `ae2lt:module_laser_protection`
+- `ae2lt:module_reflect`
+- `ae2lt:module_reach_extension`
+- `ae2lt:module_movement_assist`
+- `ae2lt:module_dash`
+
 ## 3.0.0-pre-alpha.1 — NeoForge 1.21.1
 
 ### 中文

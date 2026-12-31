@@ -671,15 +671,23 @@ public final class TiangongGameTests {
                 return new PhaseRows(session).build().stream().filter(row -> !row.moduleId().isEmpty()).toList();
             };
             var protection = options.apply(Gear.CHEST);
-            helper.assertTrue(protection.size() == 2 && protection.getFirst().optionKey().isEmpty()
-                    && protection.getLast().optionKey().equals("hit_feedback")
-                    && protection.getFirst().moduleId().equals(protection.getLast().moduleId()), "shield feedback belongs to shield");
+            helper.assertTrue(protection.size() == 3 && protection.getFirst().optionKey().isEmpty()
+                    && protection.get(1).optionKey().equals("hit_feedback")
+                    && protection.get(2).optionKey().equals("reflect")
+                    && protection.stream().allMatch(row -> row.moduleId().equals(protection.getFirst().moduleId())),
+                    "feedback and reflection belong to shield");
             var request = new PhasePackets.Request(PhasePackets.START, 0, false, "", 1);
-            helper.assertTrue(session.actions.get(protection.getLast().action()).test(request), "change shield feedback");
+            helper.assertTrue(session.actions.get(protection.get(1).action()).test(request), "change shield feedback");
             PhaseRuntime.refresh(player);
             var changed = options.apply(Gear.CHEST);
             helper.assertTrue(changed.getFirst().check() == protection.getFirst().check()
-                    && changed.getLast().check() != protection.getLast().check(), "feedback does not toggle shield");
+                    && changed.get(1).check() != protection.get(1).check()
+                    && changed.get(2).check() == protection.get(2).check(), "independent feedback");
+            helper.assertTrue(session.actions.get(changed.get(2).action()).test(request), "change reflection");
+            PhaseRuntime.refresh(player);
+            var reflected = options.apply(Gear.CHEST);
+            helper.assertTrue(reflected.get(1).check() == changed.get(1).check()
+                    && reflected.get(2).check() != changed.get(2).check(), "independent reflection");
             var movement = options.apply(Gear.LEGS);
             helper.assertTrue(movement.size() == 5 && movement.stream().allMatch(row -> row.moduleId().equals(movement.getFirst().moduleId())),
                     "phase flight contains four child options");

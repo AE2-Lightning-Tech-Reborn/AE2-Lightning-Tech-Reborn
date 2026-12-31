@@ -23,6 +23,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.ExplosionKnockbackEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
@@ -183,7 +184,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.PurificationTuning purification)) {
                 continue;
             }
-            if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            if (EquipmentIntegrations.MEKANISM) {
                 com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.tickRadiationRegeneration(player);
             }
             int period = Math.max(1, purification.periodTicks());

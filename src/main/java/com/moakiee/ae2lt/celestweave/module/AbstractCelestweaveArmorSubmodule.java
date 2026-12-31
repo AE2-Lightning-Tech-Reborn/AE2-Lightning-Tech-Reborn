@@ -137,7 +137,8 @@ public abstract class AbstractCelestweaveArmorSubmodule implements CelestweaveAr
 
     protected CelestweaveArmorSubmoduleConfig toggle(ItemStack armor, String key) {
         return config(key, Component.translatable("ae2lt.celestweave.config." + key),
-                ByteTag.valueOf(enabled(armor, key)), booleanChoices(), null);
+                ByteTag.valueOf(enabled(armor, key)), booleanChoices(),
+                Component.translatable("ae2lt.celestweave.config." + key + ".hint"));
     }
 
     protected List<CelestweaveArmorSubmoduleConfigChoice> booleanChoices() {

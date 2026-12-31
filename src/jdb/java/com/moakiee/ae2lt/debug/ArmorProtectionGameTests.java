@@ -3,30 +3,6 @@ package com.moakiee.ae2lt.debug;
 import java.util.List;
 import java.util.UUID;
 
-import appeng.api.config.Actionable;
-import appeng.api.networking.security.IActionSource;
-import appeng.api.storage.MEStorage;
-import appeng.api.storage.StorageCells;
-import appeng.blockentity.storage.DriveBlockEntity;
-import appeng.core.definitions.AEBlocks;
-import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorUndyingHandler;
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
-import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
-import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
-import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
-import com.moakiee.ae2lt.celestweave.phase.PhaseLockService;
-import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
-import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
-import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
-import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.registry.ModDataComponents;
-import com.moakiee.ae2lt.registry.ModItems;
-import com.moakiee.ae2lt.tiangong.Gear;
-import com.moakiee.ae2lt.tiangong.PhaseProfile;
-import com.moakiee.ae2lt.tiangong.PhaseResolver;
-import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
@@ -35,13 +11,16 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -49,6 +28,36 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.storage.MEStorage;
+import appeng.api.storage.StorageCells;
+import appeng.blockentity.storage.DriveBlockEntity;
+import appeng.core.definitions.AEBlocks;
+import com.mojang.authlib.GameProfile;
+
+import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorUndyingHandler;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
+import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
+import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.PurificationSubmodule;
+import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
+import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
+import com.moakiee.ae2lt.celestweave.phase.PhaseLockService;
+import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
+import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
+import com.moakiee.ae2lt.device.capability.DeviceCapability;
+import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
+import com.moakiee.ae2lt.me.key.LightningKey;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.PhaseProfile;
+import com.moakiee.ae2lt.tiangong.PhaseResolver;
 
 /** Actual registry/NBT, event bus, armor buffers and bound ME storage; debug source set only. */
 @GameTestHolder("ae2lt_protection")
@@ -448,8 +457,31 @@ public final class ArmorProtectionGameTests {
 
 
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void optionalFeaturesMatchInstalledMods(GameTestHelper h) {
+        boolean space = ModList.get().isLoaded("ad_astra");
+        boolean mek = ModList.get().isLoaded("mekanism");
+        var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var life = WaterBreathingSubmodule.INSTANCE;
+        var keys = life.getConfigs(helmet).stream().map(config -> config.key()).toList();
+        require(keys.contains("oxygen") == space && keys.contains("temperature") == space, "life support controls");
+        require(life.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(false)) == space, "oxygen accepted");
+        require(life.setConfig(helmet, "temperature", net.minecraft.nbt.ByteTag.valueOf(false)) == space, "thermal accepted");
+        var chest = ModItems.CELESTWEAVE_CORE.toStack();
+        var shield = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.get();
+        var purification = ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION.get();
+        require(shield.armorCapabilities(chest, shield.getDefaultInstance(), ResistanceSubmodule.T1).stream()
+                .anyMatch(DeviceCapability.DamageTypeImmunity.class::isInstance) == mek, "laser immunity");
+        require(purification.capabilities(purification.getDefaultInstance()).stream()
+                .anyMatch(DeviceCapability.DamageTypeImmunity.class::isInstance) == mek, "radiation immunity");
+        require(PurificationSubmodule.INSTANCE.descriptionKey().endsWith(".mekanism") == mek, "radiation hint");
+        var advancement = ResourceLocation.fromNamespaceAndPath("ae2lt", "main/radiation_assimilation");
+        require((h.getLevel().getServer().getAdvancements().get(advancement) != null) == mek, "radiation advancement");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
     public static void lifeSupportProtectsOnlyItsWearer(GameTestHelper h) {
-        if (!net.neoforged.fml.ModList.get().isLoaded("ad_astra")) {
+        if (!ModList.get().isLoaded("ad_astra")) {
             h.succeed();
             return;
         }
@@ -465,7 +497,7 @@ public final class ArmorProtectionGameTests {
         require(earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "no personal oxygen");
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.ColdTemperatureTickEvent.fire(h.getLevel(), player), "cold passed through");
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.HotTemperatureTickEvent.fire(h.getLevel(), player), "heat passed through");
-        var support = com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule.INSTANCE;
+        var support = WaterBreathingSubmodule.INSTANCE;
         support.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(false));
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "oxygen toggle");
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.ColdTemperatureTickEvent.fire(h.getLevel(), player), "independent heat");
@@ -479,7 +511,7 @@ public final class ArmorProtectionGameTests {
 
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
     public static void shieldAndPurificationExposeMekanismCapabilities(GameTestHelper h) {
-        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+        if (!ModList.get().isLoaded("mekanism")) {
             h.succeed();
             return;
         }
@@ -521,7 +553,7 @@ public final class ArmorProtectionGameTests {
 
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test", timeoutTicks = 1270)
     public static void purificationConvertsStoredDoseInCleanAir(GameTestHelper h) {
-        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+        if (!ModList.get().isLoaded("mekanism")) {
             h.succeed();
             return;
         }
