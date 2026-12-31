@@ -57,6 +57,7 @@ public class TextureToggleButton extends TextureToolbarButton {
         TESLA_COIL_MODE(texture("lightning"), texture("lightning_high_voltage")),
         // 频率配置入口。机器与无线终端共用同一图标和工具栏样式。
         FREQUENCY_BIND(texture("frequency_select")),
+        VACUUM(texture("vacuum")),
         // 天枢有线与无线样板编码终端共用的库存维持入口。
         INVENTORY_MAINTENANCE(texture("inventory_maintenance")),
         // 合成报告跳转到随身的天枢无线样板编码终端，复用终端自身图标。
