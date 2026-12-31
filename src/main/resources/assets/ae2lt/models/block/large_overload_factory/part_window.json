@@ -1,0 +1,107 @@
+{
+  "credit": "AE2 Lightning Tech Reborn",
+  "textures": {
+    "atlas": "ae2lt:block/large_overload_factory/glass"
+  },
+  "elements": [
+    {
+      "name": "blast_glass_front",
+      "from": [
+        -13,
+        0,
+        -14
+      ],
+      "to": [
+        29,
+        6,
+        -13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.25,
+            0,
+            10.75,
+            1.5
+          ],
+          "texture": "#atlas"
+        },
+        "up": {
+          "uv": [
+            0,
+            4.25,
+            10.5,
+            4.5
+          ],
+          "texture": "#atlas"
+        }
+      }
+    },
+    {
+      "name": "blast_glass_left",
+      "from": [
+        -15,
+        0,
+        -13
+      ],
+      "to": [
+        -14,
+        6,
+        4
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            10.75,
+            0,
+            15,
+            1.5
+          ],
+          "texture": "#atlas"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0.25,
+            4.25
+          ],
+          "texture": "#atlas"
+        }
+      }
+    },
+    {
+      "name": "blast_glass_right",
+      "from": [
+        30,
+        0,
+        -13
+      ],
+      "to": [
+        31,
+        6,
+        4
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            10.75,
+            0,
+            15,
+            1.5
+          ],
+          "texture": "#atlas"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0.25,
+            4.25
+          ],
+          "texture": "#atlas"
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,64 @@
 {
-  "parent": "ae2lt:block/large_overload_factory/factory_off",
-  "visibility": {
-    "screen_off": false,
-    "screen_standby": true
-  }
+  "credit": "AE2 Lightning Tech Reborn",
+  "parent": "minecraft:block/block",
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "ae2lt:block/large_overload_factory/casing"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        225,
+        0
+      ],
+      "scale": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.16,
+        0.16,
+        0.16
+      ]
+    }
+  },
+  "transform": {
+    "translation": [
+      0,
+      0,
+      1
+    ],
+    "origin": "corner"
+  },
+  "children": {
+    "body": {
+      "parent": "ae2lt:block/large_overload_factory/part_body",
+      "render_type": "cutout"
+    },
+    "emissive": {
+      "parent": "ae2lt:block/large_overload_factory/part_energy_glow",
+      "render_type": "cutout",
+      "textures": {
+        "atlas": "ae2lt:block/large_overload_factory/flux_standby"
+      }
+    },
+    "window": {
+      "parent": "ae2lt:block/large_overload_factory/part_window",
+      "render_type": "translucent"
+    }
+  },
+  "item_render_order": [
+    "body",
+    "emissive",
+    "window"
+  ]
 }
