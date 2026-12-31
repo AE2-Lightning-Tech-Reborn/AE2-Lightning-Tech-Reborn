@@ -130,7 +130,6 @@ public class OverloadedInterfaceLogic extends InterfaceLogic {
             invokeQuietly(M_ON_UPGRADES_CHANGED, this);
             if (!getUpgrades().isInstalled(AEItems.CRAFTING_CARD)) craftingRequests.reset();
             host.invalidateInductionCardCache();
-            host.vacuum.wake();
         });
         setField(F_UPGRADES, newUpgrades);
         this.ourUpgrades = newUpgrades;

@@ -2,12 +2,15 @@ package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.client.gui.widgets.AECheckbox;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.logic.VacuumArea;
 import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.registry.ModItems;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -16,18 +19,41 @@ import net.minecraft.world.item.ItemStack;
 public final class VacuumPanel extends TerminalPanel {
     private final LongSupplier state;
     private final IntConsumer send;
-    private final boolean provider;
+    private final Supplier<String> filter;
     private final PanelButton[] minus = new PanelButton[6], plus = new PanelButton[6];
     private AECheckbox itemsBox, xpBox;
     private long lastState = -1;
     private VacuumArea area = VacuumArea.DEFAULT;
 
-    public VacuumPanel(AbstractContainerMenu owner, LongSupplier state, IntConsumer send, boolean provider) {
-        super(owner, "vacuum", 286, 206);
+    public static TextureToggleButton toolbarButton(AbstractContainerMenu owner, LongSupplier state,
+                                                     IntConsumer send, Supplier<String> filter) {
+        var button = new TextureToggleButton(TextureToggleButton.ButtonType.VACUUM, ignored -> {
+            if (installed(state.getAsLong())) {
+                Minecraft.getInstance().pushGuiLayer(new VacuumPanel(owner, state, send, filter));
+            }
+        });
+        button.setVisibility(false);
+        button.setMessage(text("vacuumSettings"));
+        button.setTooltipAt(0, List.of(button.getMessage()));
+        return button;
+    }
+
+    public static boolean installed(long state) {
+        return state >= 0 && (state & VacuumCollector.INSTALLED) != 0;
+    }
+
+    private VacuumPanel(AbstractContainerMenu owner, LongSupplier state, IntConsumer send, Supplier<String> filter) {
+        super(owner, "vacuum", 286, 188);
         this.state = state;
         this.send = send;
-        this.provider = provider;
+        this.filter = filter;
         headerIcon(new ItemStack(ModItems.VACUUM_CARD.get()));
+    }
+
+    @Override
+    public void tick() {
+        if (!installed(state.getAsLong())) onClose();
+        else super.tick();
     }
 
     private boolean flag(int mask) { return (state.getAsLong() & mask) != 0; }
@@ -42,8 +68,7 @@ public final class VacuumPanel extends TerminalPanel {
         String axis = "XYZ".substring(i % 3, i % 3 + 1);
         return List.of(
                 tipTitle(Component.literal(axis + " · ").append(text(i < 3 ? "sizeAxis" : "offsetAxis"))),
-                tipInfo(text("axisHelp", axis, VacuumArea.min(i), VacuumArea.max(i))),
-                tipHint(text("areaHelp")));
+                tipInfo(text("axisHelp", VacuumArea.min(i), VacuumArea.max(i))));
     }
 
     @Override
@@ -53,28 +78,23 @@ public final class VacuumPanel extends TerminalPanel {
                 () -> text(VacuumCollector.showing(state.getAsLong()) ? "hideArea" : "showArea"),
                 () -> send.accept(VacuumCollector.SHOW))
                 .accent(() -> VacuumCollector.showing(state.getAsLong()) ? GuiSprite.COMMON_ACCENT_SKY : null)
-                .tip(() -> List.of(
-                        tipTitle(text(VacuumCollector.showing(state.getAsLong()) ? "hideArea" : "showArea")),
-                        tipInfo(text("extent", area.sizeX(), area.sizeY(), area.sizeZ()))));
+                .tip(() -> List.of(tipInfo(text("extent", area.sizeX(), area.sizeY(), area.sizeZ()))));
         button(183, 7, 75, 16, () -> text("resetArea"), () -> send.accept(VacuumCollector.RESET))
-                .tip(() -> List.of(
-                        tipTitle(text("resetArea")),
-                        tipMuted(text("extent", VacuumArea.DEFAULT.sizeX(), VacuumArea.DEFAULT.sizeY(), VacuumArea.DEFAULT.sizeZ()))));
+                .tip(() -> List.of(tipInfo(text("resetBounds", VacuumArea.DEFAULT.sizeX(),
+                        VacuumArea.DEFAULT.sizeY(), VacuumArea.DEFAULT.sizeZ()))));
 
         itemsBox = checkbox(9, 33, 84, text("items"), flag(VacuumCollector.ITEMS),
                 () -> send.accept(VacuumCollector.ITEMS));
-        widgetTip(itemsBox, () -> List.of(
-                tipTitle(text("items")),
-                tipInfo(text(provider ? "provider" : "interface"))));
+        widgetTip(itemsBox, () -> List.of(tipInfo(text("collectItems"))));
         xpBox = checkbox(99, 33, 84, text("xp"), flag(VacuumCollector.EXPERIENCE),
                 () -> send.accept(VacuumCollector.EXPERIENCE));
-        widgetTip(xpBox, () -> List.of(
-                tipTitle(text("xp")),
-                flag(VacuumCollector.ALLOWED) ? tipGood(text("pass")) : tipWarn(text("deny"))));
+        widgetTip(xpBox, () -> List.of(tipInfo(text("collectXp"))));
         button(189, 31, 88, 16,
                 () -> text("redstone" + VacuumCollector.redstone(state.getAsLong())),
                 () -> send.accept(VacuumCollector.REDSTONE))
-                .accent(() -> VacuumCollector.redstone(state.getAsLong()) == 0 ? null : GuiSprite.COMMON_ACCENT_AMBER);
+                .accent(() -> VacuumCollector.redstone(state.getAsLong()) == 0 ? null : GuiSprite.COMMON_ACCENT_AMBER)
+                .tip(() -> List.of(tipInfo(text("redstoneNext",
+                        text("redstone" + ((VacuumCollector.redstone(state.getAsLong()) + 1) % 3))))));
 
         for (int i = 0; i < 6; i++) {
             int n = i;
@@ -147,7 +167,7 @@ public final class VacuumPanel extends TerminalPanel {
             centered(g, col + 24, top + 4, boxW, Component.literal(label), valColor, false);
         }
 
-        inset(g, 9, 134, 268, 63);
+        inset(g, 9, 134, 268, 45);
         var extent = text("extent", area.sizeX(), area.sizeY(), area.sizeZ());
         var help = text("areaHelp");
         line(g, 16, 141, 110, extent, ink, false);
@@ -155,15 +175,10 @@ public final class VacuumPanel extends TerminalPanel {
         line(g, Math.max(128, 271 - helpW), 141, 146, help, INK_MUTED, false);
         divider(g, 15, 154, 256);
 
-        line(g, 16, 161, 254, text(provider ? "provider" : "interface"), INK_ACCENT, false);
-        boolean installed = flag(VacuumCollector.INSTALLED);
-        boolean allowed = flag(VacuumCollector.ALLOWED);
-        (installed ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_RED).draw(g, x + 16, y + 177, 3, 10);
-        var status = text(installed ? "installed" : "absent").copy();
-        line(g, 23, 178, 96, status, installed ? INK_GOOD : INK_BAD, false);
-        int sepX = 25 + Math.min(96, font.width(status.getString()));
-        line(g, sepX, 178, 10, Component.literal("·"), INK_MUTED, false);
-        line(g, sepX + 9, 178, 268 - (sepX + 9), text(allowed ? "pass" : "deny"),
-                allowed ? INK_GOOD : INK_WARN, false);
+        line(g, 16, 162, 158, text(filter.get()), INK_ACCENT, false);
+        if (flag(VacuumCollector.EXPERIENCE) && !flag(VacuumCollector.ALLOWED)) {
+            var denied = text("deny");
+            line(g, 271 - font.width(denied), 162, 94, denied, INK_WARN, false);
+        }
     }
 }

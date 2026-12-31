@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.client.widgets;
 
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 
@@ -16,7 +15,6 @@ public class ItemIconButton extends IconButton {
         super(onPress);
         this.item = item;
         setMessage(tooltip);
-        setTooltip(Tooltip.create(tooltip));
     }
 
     @Override
