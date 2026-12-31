@@ -11,5 +11,5 @@
 
 - [Large Overload Processing Factory API](api/large-factory.md)
 - [JEI compatibility](architecture/compat/jei-compatibility.md)
-- [Arc routing](architecture/arc/deflector.md) and [discharger energy](architecture/arc/energy.md) (Chinese)
+- [Arc routing](architecture/arc/deflector.md) and [discharger energy](architecture/arc/energy.md) · [Block media tags](architecture/arc/media.md) · [Automatic factory orders](architecture/arc/automatic-factory.md) (Chinese)
 - [Pattern provider scheduling](provider-scheduling/README.md) (Chinese)

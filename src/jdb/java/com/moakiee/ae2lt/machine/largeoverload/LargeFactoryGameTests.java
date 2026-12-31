@@ -1,5 +1,8 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
+import com.moakiee.ae2lt.arc.ArcRegistration;
+import com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity;
+import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
 import java.util.*;
 import java.util.function.Consumer;
 import appeng.api.config.Actionable;
@@ -1830,5 +1833,29 @@ public final class LargeFactoryGameTests {
                 throw failure;
             }
         });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void arcCatalogAndStand(GameTestHelper helper) {
+        var catalog = ArcRecipeIndex.get(helper.getLevel());
+        if (!catalog.byInputBlock().containsKey(ArcRegistration.PHASE_CRYSTAL_BLANK.get())
+                || catalog.orders().isEmpty() || catalog != ArcRecipeIndex.get(helper.getLevel())) {
+            throw new AssertionError("Missing or unstable arc catalog and generated factory orders");
+        }
+
+        var pos = new BlockPos(1, 1, 1);
+        helper.setBlock(pos, ArcRegistration.ARC_STAND.get());
+        var stand = (ArcStandBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(pos));
+        var input = new ItemStack(Items.IRON_INGOT, 2);
+        if (stand.insertItem(0, input, true).getCount() != 1 || !stand.getStackInSlot(0).isEmpty()
+                || stand.insertItem(0, input, false).getCount() != 1 || !stand.extractItem(0, 1, false).isEmpty()) {
+            throw new AssertionError("Stand must hold one input until processing finishes");
+        }
+        stand.replace(new ItemStack(Items.GOLD_INGOT), true);
+        if (!stand.extractItem(0, 1, true).is(Items.GOLD_INGOT)
+                || !stand.extractItem(0, 1, false).is(Items.GOLD_INGOT) || !stand.getStackInSlot(0).isEmpty()) {
+            throw new AssertionError("Stand must release its finished product exactly once");
+        }
+        helper.succeed();
     }
 }

@@ -2,10 +2,9 @@
   "type": "ae2lt:arc_processing",
   "input_block": "ae2lt:phase_core_blank",
   "output_block": "ae2lt:phase_core_block",
-  "min_length": 12,
-  "require_surge": false,
-  "min_axes": 2,
-  "allow_stepped_axes": false,
-  "cold_gap_exempt": false,
-  "product_behavior": "ionizing_catalyst"
+  "length_groups": [[12], [12]],
+  "match": "contains",
+  "factory": [
+    {"inputs": ["ae2lt:phase_core_blank"], "outputs": ["ae2lt:phase_core_block"]}
+  ]
 }

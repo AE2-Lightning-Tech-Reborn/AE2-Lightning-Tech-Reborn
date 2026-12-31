@@ -40,13 +40,13 @@ class UpstreamSync1201ContractTest {
                         "NetworkManagementSyncPacket", "SelectOmniversalPatternPacket", "OpenEntityDeviceHubPacket",
                         "EncodeUnencodedLoopPacket", "MultiblockIssueHighlightPacket", "LargeFactoryStatusPacket",
                         "ArcDeviceConfigPacket", "ArcAnalyzerQueryPacket", "ArcVisualSyncPacket",
-                        "ArcAnalyzerSnapshotPacket"),
-                packets.subList(packets.size() - 12, packets.size()));
+                        "ArcAnalyzerSnapshotPacket", "ArcCatalogPacket"),
+                packets.subList(packets.size() - 13, packets.size()));
         assertTrue(network.contains("PhasePackets.register(CHANNEL, nextPacketId)"),
                 "append Tiangong/Phase packets at the end of the packet table");
         var protocolMatcher = Pattern.compile("PROTOCOL_VERSION\\s*=\\s*\"(\\d+)\"").matcher(network);
         assertTrue(protocolMatcher.find(), "NetworkInit must declare a numeric PROTOCOL_VERSION");
-        assertTrue(Integer.parseInt(protocolMatcher.group(1)) >= 27,
+        assertTrue(Integer.parseInt(protocolMatcher.group(1)) >= 28,
                 "PROTOCOL_VERSION must reflect World Arc packets");
         assertTrue(network.contains("PROTOCOL_VERSION::equals"),
                 "reject clients with a different packet table");

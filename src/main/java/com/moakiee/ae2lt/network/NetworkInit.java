@@ -49,7 +49,8 @@ public final class NetworkInit {
     // Version 25 unifies workstation phase views, missing-parts counts, and module-grouped phase rows.
     // Version 26 adds the group editor panel to PhasePackets.View.
     // Version 27 adds World Arc Processing packets.
-    private static final String PROTOCOL_VERSION = "27";
+    // Version 28 syncs the effective arc catalog and analyzer diagnostics.
+    private static final String PROTOCOL_VERSION = "28";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -448,6 +449,11 @@ public final class NetworkInit {
                 com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::write,
                 com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::read,
                 com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextPacketId++, com.moakiee.ae2lt.arc.network.ArcCatalogPacket.class,
+                com.moakiee.ae2lt.arc.network.ArcCatalogPacket::write,
+                com.moakiee.ae2lt.arc.network.ArcCatalogPacket::read,
+                com.moakiee.ae2lt.arc.network.ArcCatalogPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 

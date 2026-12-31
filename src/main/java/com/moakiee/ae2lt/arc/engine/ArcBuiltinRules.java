@@ -27,82 +27,23 @@ public final class ArcBuiltinRules {
     public static final ResourceLocation CELESTIAL_BLOCK_ID = rl("celestial_singularity_core_block");
     public static final ResourceLocation SCORCHED_CELESTIAL_ID = rl("scorched_celestial_blank");
 
-    public static final ArcRecipeRule T1_ALLOY = new ArcRecipeRule(
-            rl("arc_processing/ionized_alloy"),
-            ALLOY_BLANK_ID,
-            ALLOY_BLOCK_ID,
-            ArcConstants.WARM_ARC_MIN_LENGTH,
-            false,
-            1,
-            false,
-            true,
-            null,
-            ArcProductBehavior.CONDUCTOR_BRIDGE
-    );
+    public static final ArcRecipeRule T1_ALLOY = load("ionized_alloy", ArcProductBehavior.CONDUCTOR_BRIDGE, true);
+    public static final ArcRecipeRule T2_CRYSTAL = load("phase_crystal", ArcProductBehavior.INSULATOR, false);
+    public static final ArcRecipeRule T3_CORE = load("phase_core", ArcProductBehavior.IONIZING_CATALYST, false);
+    public static final ArcRecipeRule T4_FIRMAMENT_ARC = load("firmament_arc_core", ArcProductBehavior.PHASE_PRISM, false);
+    public static final ArcRecipeRule T5_CELESTIAL = load("celestial_singularity_core", ArcProductBehavior.INSULATOR, false);
 
-    public static final ArcRecipeRule T2_CRYSTAL = new ArcRecipeRule(
-            rl("arc_processing/phase_crystal"),
-            CRYSTAL_BLANK_ID,
-            CRYSTAL_BLOCK_ID,
-            ArcConstants.LONG_ARC_MIN_LENGTH,
-            true,
-            1,
-            false,
-            false,
-            null,
-            ArcProductBehavior.INSULATOR
-    );
-
-    public static final ArcRecipeRule T3_CORE = new ArcRecipeRule(
-            rl("arc_processing/phase_core"),
-            CORE_BLANK_ID,
-            CORE_BLOCK_ID,
-            ArcConstants.LONG_ARC_MIN_LENGTH,
-            false,
-            2,
-            false,
-            false,
-            null,
-            ArcProductBehavior.IONIZING_CATALYST
-    );
-
-    public static final ArcRecipeRule T4_FIRMAMENT_ARC = new ArcRecipeRule(
-            rl("arc_processing/firmament_arc_core"),
-            FIRMAMENT_ARC_BLANK_ID,
-            FIRMAMENT_ARC_CORE_BLOCK_ID,
-            ArcConstants.LONG_ARC_MIN_LENGTH,
-            false,
-            1,
-            false,
-            false,
-            new ArcPreheatSpec(
-                    ArcConstants.WARM_ARC_MIN_LENGTH,
-                    ArcConstants.WARM_ARC_MAX_LENGTH,
-                    ArcConstants.DEFAULT_PREHEAT_TICKS,
-                    ArcConstants.DEFAULT_MAX_HOLD,
-                    SCORCHED_FIRMAMENT_ARC_ID
-            ),
-            ArcProductBehavior.PHASE_PRISM
-    );
-
-    public static final ArcRecipeRule T5_CELESTIAL = new ArcRecipeRule(
-            rl("arc_processing/celestial_singularity_core"),
-            CELESTIAL_BLANK_ID,
-            CELESTIAL_BLOCK_ID,
-            ArcConstants.LONG_ARC_MIN_LENGTH,
-            false,
-            3,
-            false,
-            false,
-            new ArcPreheatSpec(
-                    ArcConstants.WARM_ARC_MIN_LENGTH,
-                    ArcConstants.WARM_ARC_MAX_LENGTH,
-                    ArcConstants.DEFAULT_PREHEAT_TICKS,
-                    ArcConstants.DEFAULT_MAX_HOLD,
-                    SCORCHED_CELESTIAL_ID
-            ),
-            ArcProductBehavior.INSULATOR
-    );
+    private static ArcRecipeRule load(String name, ArcProductBehavior behavior, boolean exempt) {
+        String path = "arc_processing/" + name;
+        try (var stream = ArcBuiltinRules.class.getResourceAsStream("/data/ae2lt/recipes/" + path + ".json")) {
+            var json = com.google.gson.JsonParser.parseString(new String(java.util.Objects.requireNonNull(stream, path)
+                    .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            var program = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(com.mojang.serialization.JsonOps.INSTANCE, json).getOrThrow(false, message -> { throw new IllegalArgumentException(message); });
+            return new ArcRecipeRule(rl(path), program, behavior, exempt);
+        } catch (java.io.IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
+    }
 
     public static final List<ArcRecipeRule> ALL = List.of(
             T1_ALLOY, T2_CRYSTAL, T3_CORE, T4_FIRMAMENT_ARC, T5_CELESTIAL

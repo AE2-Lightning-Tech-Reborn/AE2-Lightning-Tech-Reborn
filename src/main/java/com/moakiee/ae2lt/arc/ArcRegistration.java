@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.arc;
 
+import com.moakiee.ae2lt.arc.block.ArcStandBlock;
+import com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.arc.block.ArcBallastBlock;
 import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
@@ -88,6 +90,9 @@ public final class ArcRegistration {
             () -> new ArcSequencerBlock(metalProps(3.0F, 8.0F)
                     .lightLevel(s -> s.getValue(ArcSequencerBlock.ACTIVE) ? 7 : 0)));
 
+    public static final RegistryObject<ArcStandBlock> ARC_STAND = registerBlock("arc_stand",
+            () -> new ArcStandBlock(metalProps(2.5F, 6.0F)));
+
     public static final RegistryObject<ArcSensorBlock> ARC_SENSOR = registerBlock("arc_sensor",
             () -> new ArcSensorBlock(metalProps(2.5F, 6.0F).noOcclusion().isRedstoneConductor((s, l, p) -> false)));
 
@@ -108,7 +113,7 @@ public final class ArcRegistration {
 
     // --- T1-T5 Blanks (arc-permeable raw materials) ---
     public static final RegistryObject<ArcBlankBlock> IONIZED_ALLOY_BLANK = registerBlock("ionized_alloy_blank",
-            () -> new ArcBlankBlock(metalProps(2.0F, 6.0F), false));
+            () -> new ArcBlankBlock(metalProps(2.0F, 6.0F), false, true));
 
     public static final RegistryObject<ArcBlankBlock> PHASE_CRYSTAL_BLANK = registerBlock("phase_crystal_blank",
             () -> new ArcBlankBlock(crystalProps(2.5F, 6.0F), false));
@@ -149,6 +154,9 @@ public final class ArcRegistration {
             () -> new ArcScorchedBlock(BlockBehaviour.Properties.of()
                     .strength(3.5F, 8.0F).sound(SoundType.BASALT).requiresCorrectToolForDrops()));
 
+    public static final RegistryObject<Item> ARC_PROCESS_CORE = ITEMS.register("large_factory_arc_process_core",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+
     // --- Handheld Tool ---
     public static final RegistryObject<ArcAnalyzerItem> ARC_ANALYZER = ITEMS.register("arc_analyzer",
             () -> new ArcAnalyzerItem(new Item.Properties()));
@@ -161,6 +169,10 @@ public final class ArcRegistration {
     public static final RegistryObject<BlockEntityType<ArcSequencerBlockEntity>> ARC_SEQUENCER_BE =
             BLOCK_ENTITIES.register("arc_sequencer",
                     () -> BlockEntityType.Builder.of(ArcSequencerBlockEntity::new, ARC_SEQUENCER.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<ArcStandBlockEntity>> ARC_STAND_BE =
+            BLOCK_ENTITIES.register("arc_stand",
+                    () -> BlockEntityType.Builder.of(ArcStandBlockEntity::new, ARC_STAND.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<ArcSensorBlockEntity>> ARC_SENSOR_BE =
             BLOCK_ENTITIES.register("arc_sensor",
@@ -181,10 +193,13 @@ public final class ArcRegistration {
         ITEMS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);
         MENUS.register(modEventBus);
+        com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.register();
     }
 
     public static void populateCreativeTab(CreativeModeTab.Output output) {
         output.accept(ARC_ANALYZER.get());
+        output.accept(ARC_PROCESS_CORE.get());
+        output.accept(ARC_STAND.get());
         output.accept(ARC_DISCHARGER.get());
         output.accept(ARC_CONDUCTOR.get());
         output.accept(ARC_POSITIVE_ELECTRODE.get());
@@ -216,7 +231,7 @@ public final class ArcRegistration {
         return List.of(
                 ARC_DISCHARGER, ARC_CONDUCTOR, ARC_POSITIVE_ELECTRODE, ARC_NEGATIVE_ELECTRODE,
                 ARC_INSULATOR, ARC_PRISM, ARC_HIGH_RESISTANCE_LATTICE, ARC_SEQUENCER,
-                ARC_SENSOR, ARC_BREAKER, BREAKDOWN_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
+                ARC_SENSOR, ARC_STAND, ARC_BREAKER, BREAKDOWN_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
                 IONIZED_ALLOY_BLANK, PHASE_CRYSTAL_BLANK, PHASE_CORE_BLANK, FIRMAMENT_ARC_BLANK, CELESTIAL_BLANK,
                 IONIZED_ALLOY_BLOCK, PHASE_CRYSTAL_BLOCK, PHASE_CORE_BLOCK, FIRMAMENT_ARC_CORE_BLOCK, CELESTIAL_SINGULARITY_CORE_BLOCK,
                 SCORCHED_FIRMAMENT_ARC_BLANK, SCORCHED_CELESTIAL_BLANK

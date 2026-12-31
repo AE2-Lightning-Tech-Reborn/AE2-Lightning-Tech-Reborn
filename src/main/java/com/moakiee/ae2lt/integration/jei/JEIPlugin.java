@@ -179,12 +179,7 @@ public class JEIPlugin implements IModPlugin {
                 LargeFactoryDisplayRecipes.collect(level.getRecipeManager()));
         registration.addRecipes(
                 ArcProcessingCategory.TYPE,
-                RecipeManagerByTypeAccess.byType(
-                                level.getRecipeManager(),
-                                com.moakiee.ae2lt.registry.ModRecipeTypes.ARC_PROCESSING_TYPE.get())
-                        .values()
-                        .stream()
-                        .toList());
+                com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines.pages());
     }
 
     @Override

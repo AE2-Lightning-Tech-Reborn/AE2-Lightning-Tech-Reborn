@@ -114,7 +114,13 @@ public final class ArcClientEvents {
     }
 
     @SubscribeEvent
+    public static void onRecipesUpdated(net.minecraftforge.client.event.RecipesUpdatedEvent event) {
+        ArcClientState.clear();
+    }
+
+    @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex.disconnect();
         ArcClientState.clear();
         lastQueriedPos = null;
         lastDimension = null;

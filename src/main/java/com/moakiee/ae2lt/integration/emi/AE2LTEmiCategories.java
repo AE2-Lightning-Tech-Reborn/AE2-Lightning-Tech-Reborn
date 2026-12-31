@@ -85,8 +85,8 @@ final class AE2LTEmiCategories {
                 });
         RecipeManagerByTypeAccess.byType(recipeManager, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get())
                 .forEach((id, recipe) -> registry.addRecipe(new EmiFirmamentConversionRecipe(id, recipe)));
-        RecipeManagerByTypeAccess.byType(recipeManager, ModRecipeTypes.ARC_PROCESSING_TYPE.get())
-                .forEach((id, recipe) -> registry.addRecipe(new EmiArcProcessingRecipe(id, recipe)));
+        com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines.pages()
+                .forEach(page -> registry.addRecipe(new EmiArcProcessingRecipe(page)));
         // Defer large-factory EMI recipe construction until all EmiPlugin#register calls have finished,
         // so AE2 and addon EmiStackConverters (e.g. Applied Mekanistics chemicals) are registered first.
         registry.addDeferredRecipes(consumer ->

@@ -1,9 +1,12 @@
 package com.moakiee.ae2lt.arc;
 
 import com.google.gson.JsonElement;
+import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
+import net.minecraft.resources.ResourceLocation;
 import com.google.gson.JsonParser;
 import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
-import com.moakiee.ae2lt.arc.engine.ArcRecipeRule;
+import com.moakiee.ae2lt.arc.engine.ArcProgram;
+import com.moakiee.ae2lt.arc.engine.ArcBuiltinRules;
 import com.moakiee.ae2lt.arc.engine.ArcRecipeRuleCodec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
@@ -35,55 +38,45 @@ class ArcRecipeCodecTest {
             Path p = RECIPE_DIR.resolve(name);
             assertTrue(Files.isRegularFile(p), "Missing recipe file: " + p);
             JsonElement json = JsonParser.parseString(Files.readString(p));
-            DataResult<ArcRecipeRule> parsed = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(JsonOps.INSTANCE, json);
+            DataResult<ArcProgram> parsed = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(JsonOps.INSTANCE, json);
             assertTrue(parsed.result().isPresent(), "Failed to parse " + name + ": " + parsed.error());
-            ArcRecipeRule r = parsed.getOrThrow(false, msg -> { throw new AssertionError(msg); });
+            ArcProgram r = parsed.getOrThrow(false, message -> { throw new AssertionError(message); });
 
-            JsonElement encoded = ArcRecipeRuleCodec.MAP_CODEC.codec().encodeStart(JsonOps.INSTANCE, r)
-                    .getOrThrow(false, msg -> { throw new AssertionError(msg); });
-            ArcRecipeRule roundTripped = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(JsonOps.INSTANCE, encoded)
-                    .getOrThrow(false, msg -> { throw new AssertionError(msg); });
+            var id = new ResourceLocation("ae2lt", "arc_processing/" + name.replace(".json", ""));
+            var loaded = new ArcProcessingRecipe.Serializer().fromJson(id, json.getAsJsonObject());
+            assertEquals(id, loaded.getId());
+            assertEquals(r, loaded.program());
+
+            // Round-trip encode -> decode equality
+            JsonElement encoded = ArcRecipeRuleCodec.MAP_CODEC.codec().encodeStart(JsonOps.INSTANCE, r).getOrThrow(false, message -> { throw new AssertionError(message); });
+            ArcProgram roundTripped = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(JsonOps.INSTANCE, encoded).getOrThrow(false, message -> { throw new AssertionError(message); });
             assertEquals(r, roundTripped, "Round-trip mismatch for " + name);
 
-            switch (name) {
-                case "ionized_alloy.json" -> {
-                    assertEquals(4, r.minLength());
-                    assertTrue(r.coldGapExempt());
-                    assertFalse(r.requireSurge());
-                    assertEquals(ArcProductBehavior.CONDUCTOR_BRIDGE, r.productBehavior());
-                    assertNull(r.preheat());
-                }
-                case "phase_crystal.json" -> {
-                    assertEquals(12, r.minLength());
-                    assertTrue(r.requireSurge());
-                    assertFalse(r.coldGapExempt());
-                    assertEquals(ArcProductBehavior.INSULATOR, r.productBehavior());
-                }
-                case "phase_core.json" -> {
-                    assertEquals(12, r.minLength());
-                    assertEquals(2, r.minAxes());
-                    assertEquals(ArcProductBehavior.IONIZING_CATALYST, r.productBehavior());
-                }
-                case "firmament_arc_core.json" -> {
-                    assertEquals(12, r.minLength());
-                    assertEquals(1, r.minAxes());
-                    assertFalse(r.allowSteppedAxes());
-                    assertNotNull(r.preheat());
-                    assertEquals(4, r.preheat().minLength());
-                    assertEquals(8, r.preheat().maxLength());
-                    assertEquals(2, r.preheat().ticks());
-                    assertEquals(2, r.preheat().maxHold());
-                    assertEquals(ArcProductBehavior.PHASE_PRISM, r.productBehavior());
-                }
-                case "celestial_singularity_core.json" -> {
-                    assertEquals(12, r.minLength());
-                    assertEquals(3, r.minAxes());
-                    assertFalse(r.allowSteppedAxes());
-                    assertNotNull(r.preheat());
-                    assertEquals(2, r.preheat().ticks());
-                    assertEquals(2, r.preheat().maxHold());
-                    assertEquals(ArcProductBehavior.INSULATOR, r.productBehavior());
-                }
+            var fixture = ArcBuiltinRules.BY_BLANK.get(r.input());
+            assertEquals(fixture.program(), r);
+            var stage = r.states().getOrDefault("excited", r.states().get(r.initial()));
+            var lock = stage.transitions().get(0);
+            assertEquals(name.equals("ionized_alloy.json") ? 4 : 12, lock.groups().get(0).min());
+            assertEquals(name.equals("phase_crystal.json"), lock.surge());
+            assertEquals(name.equals("ionized_alloy.json"), fixture.coldGapExempt());
+            assertEquals(0, lock.axisHold());
+            assertEquals(switch (name) {
+                case "phase_core.json" -> 2;
+                case "celestial_singularity_core.json" -> 3;
+                default -> 1;
+            }, lock.groups().size());
+            assertEquals(switch (name) {
+                case "ionized_alloy.json" -> ArcProductBehavior.CONDUCTOR_BRIDGE;
+                case "phase_core.json" -> ArcProductBehavior.IONIZING_CATALYST;
+                case "firmament_arc_core.json" -> ArcProductBehavior.PHASE_PRISM;
+                default -> ArcProductBehavior.INSULATOR;
+            }, fixture.productBehavior());
+            if (r.states().containsKey("excited")) {
+                var warm = com.google.common.collect.Iterables.getLast(r.states().get("cold").transitions());
+                assertEquals(4, warm.groups().get(0).min());
+                assertEquals(8, warm.groups().get(0).max());
+                assertEquals(2, warm.ticks());
+                assertEquals(2, stage.maxHold());
             }
         }
     }
@@ -123,7 +116,7 @@ class ArcRecipeCodecTest {
 
         for (String raw : invalidJsons) {
             JsonElement json = JsonParser.parseString(raw);
-            DataResult<ArcRecipeRule> parsed = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(JsonOps.INSTANCE, json);
+            DataResult<ArcProgram> parsed = ArcRecipeRuleCodec.MAP_CODEC.codec().parse(JsonOps.INSTANCE, json);
             assertTrue(parsed.error().isPresent(), "Expected codec rejection for invalid JSON: " + raw);
         }
     }

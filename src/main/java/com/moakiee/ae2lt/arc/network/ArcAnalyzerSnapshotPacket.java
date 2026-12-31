@@ -18,8 +18,22 @@ public record ArcAnalyzerSnapshotPacket(
         long arcTick,
         boolean boundMode,
         List<CircuitSnapshot> circuits,
-        @Nullable TargetBlockHint targetHint
+        @Nullable TargetBlockHint targetHint,
+        @Nullable StandHint standHint
 ) {
+
+    public record StandHint(String itemKey, boolean finished, String hits) {
+        private static void write(FriendlyByteBuf buf, StandHint hint) {
+            buf.writeUtf(hint.itemKey, 256);
+            buf.writeBoolean(hint.finished);
+            buf.writeUtf(hint.hits, 128);
+        }
+
+        private static StandHint read(FriendlyByteBuf buf) {
+            return new StandHint(buf.readUtf(256), buf.readBoolean(), buf.readUtf(128));
+        }
+    }
+
     public static final int MAX_RAYS = 64;
 
     public record RaySnapshot(
@@ -140,42 +154,48 @@ public record ArcAnalyzerSnapshotPacket(
     public record TargetBlockHint(
             BlockPos pos,
             String blockKey,
-            int heat,
-            int targetHeat,
+            int consecutiveBeats,
+            int requiredBeats,
             int idleTicks,
             int maxHold,
             int axesMask,
             boolean stepped,
             int requiredAxes,
-            int minLength,
             boolean requireSurge,
-            boolean coldGapExempt,
             String lastFailureKey,
-            int failureParamA,
-            int failureParamB,
+            int axisAge,
+            int axisHold,
             String challengeStatus,
             int challengeTick,
-            BlockPos challengePosition
+            BlockPos challengePosition,
+            String state,
+            String ranges,
+            String selection,
+            String missingItem,
+            @Nullable BlockPos stand
     ) {
         static void write(FriendlyByteBuf buf, TargetBlockHint h) {
             buf.writeBlockPos(h.pos);
             buf.writeUtf(h.blockKey, 128);
-            buf.writeVarInt(h.heat);
-            buf.writeVarInt(h.targetHeat);
+            buf.writeVarInt(h.consecutiveBeats);
+            buf.writeVarInt(h.requiredBeats);
             buf.writeVarInt(h.idleTicks);
             buf.writeVarInt(h.maxHold);
             buf.writeVarInt(h.axesMask);
             buf.writeBoolean(h.stepped);
             buf.writeVarInt(h.requiredAxes);
-            buf.writeVarInt(h.minLength);
             buf.writeBoolean(h.requireSurge);
-            buf.writeBoolean(h.coldGapExempt);
             buf.writeUtf(h.lastFailureKey, 128);
-            buf.writeVarInt(h.failureParamA);
-            buf.writeVarInt(h.failureParamB);
+            buf.writeVarInt(h.axisAge);
+            buf.writeVarInt(h.axisHold);
             buf.writeUtf(h.challengeStatus, 32);
             buf.writeVarInt(h.challengeTick);
             buf.writeBlockPos(h.challengePosition);
+            buf.writeUtf(h.state, 64);
+            buf.writeUtf(h.ranges, 64);
+            buf.writeUtf(h.selection, 96);
+            buf.writeUtf(h.missingItem, 256);
+            buf.writeNullable(h.stand, (b, pos) -> b.writeBlockPos(pos));
         }
 
         static TargetBlockHint read(FriendlyByteBuf buf) {
@@ -189,15 +209,18 @@ public record ArcAnalyzerSnapshotPacket(
                     buf.readVarInt(),
                     buf.readBoolean(),
                     buf.readVarInt(),
-                    buf.readVarInt(),
-                    buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readUtf(128),
                     buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readUtf(32),
                     buf.readVarInt(),
-                    buf.readBlockPos()
+                    buf.readBlockPos(),
+                    buf.readUtf(64),
+                    buf.readUtf(64),
+                    buf.readUtf(96),
+                    buf.readUtf(256),
+                    buf.readNullable(b -> b.readBlockPos())
             );
         }
     }
@@ -213,6 +236,7 @@ public record ArcAnalyzerSnapshotPacket(
         if (targetHint != null) {
             TargetBlockHint.write(buf, targetHint);
         }
+        buf.writeNullable(standHint, StandHint::write);
     }
 
     public static ArcAnalyzerSnapshotPacket read(FriendlyByteBuf buf) {
@@ -224,7 +248,7 @@ public record ArcAnalyzerSnapshotPacket(
             circuits.add(CircuitSnapshot.read(buf));
         }
         TargetBlockHint hint = buf.readBoolean() ? TargetBlockHint.read(buf) : null;
-        return new ArcAnalyzerSnapshotPacket(arcTick, boundMode, circuits, hint);
+        return new ArcAnalyzerSnapshotPacket(arcTick, boundMode, circuits, hint, buf.readNullable(StandHint::read));
     }
 
     public static void handle(ArcAnalyzerSnapshotPacket packet, Supplier<NetworkEvent.Context> ctxSupplier) {

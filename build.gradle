@@ -258,6 +258,8 @@ repositories {
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    compileOnly("maven.modrinth:kubejs:hVR2xUSr") { transitive = false }
+    compileOnly("maven.modrinth:rhino:uNALdylI") { transitive = false }
     compileOnly fg.deobf("cn.dancingsnow:neoecoae:20.5.12-beta")
     // ECO pattern buses implement LDLib's synchronization interfaces.
     def ldlib = providers.gradleProperty("ldlibCompileJar")

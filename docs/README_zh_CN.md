@@ -9,7 +9,7 @@
 
 ## Forge 1.20.1
 
-- [偏转器与选路](architecture/arc/deflector.md) · [放电器供能与计费](architecture/arc/energy.md)
+- [偏转器与选路](architecture/arc/deflector.md) · [放电器供能与计费](architecture/arc/energy.md) · [电弧方块介质](architecture/arc/media.md) · [大过载自动配方](architecture/arc/automatic-factory.md)
 - [大型过载处理工厂扩展 API](api/large-factory.zh-CN.md)
 - [JEI 版本兼容](architecture/compat/jei-compatibility.zh-CN.md) · [无线取料](jei-wireless-supply.md)
 - [样板供应器调度](provider-scheduling/README.md) · [天枢输入分配](timewheel-input-allocation.zh-CN.md)

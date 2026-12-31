@@ -74,7 +74,7 @@ public final class ArcAnalyzerHudOverlay implements IGuiOverlay {
             return;
         }
         ArcAnalyzerSnapshotPacket snap = ArcClientState.getAnalyzerSnapshot(mc.level.getGameTime());
-        if (snap == null || (snap.circuits().isEmpty() && snap.targetHint() == null)) {
+        if (snap == null || (snap.circuits().isEmpty() && snap.targetHint() == null && snap.standHint() == null)) {
             return;
         }
 
@@ -204,43 +204,47 @@ public final class ArcAnalyzerHudOverlay implements IGuiOverlay {
             }
         }
 
+        var stand = snap.standHint();
+        if (stand != null) {
+            items.add(new DividerRow(true));
+            String status = stand.itemKey().isEmpty() ? "empty" : stand.finished() ? "finished"
+                    : stand.hits().isEmpty() ? "waiting" : "active";
+            items.add(new SplitRow(Component.translatable("hud.ae2lt.arc.stand.name").withStyle(style -> style.withColor(COL_CYAN & 0xFFFFFF)),
+                    Component.translatable("hud.ae2lt.arc.stand." + status).withStyle(style -> style.withColor(COL_LABEL & 0xFFFFFF))));
+            if (!stand.itemKey().isEmpty()) items.add(new WrappedTextRow(
+                    Component.translatable(stand.itemKey()), COL_VALUE, colIndent));
+            if (!stand.hits().isEmpty()) items.add(new WrappedTextRow(
+                    Component.literal(stand.hits()), COL_AMBER, colIndent));
+        }
         ArcAnalyzerSnapshotPacket.TargetBlockHint hint = snap.targetHint();
         if (hint != null) {
             items.add(new DividerRow(true));
 
-            MutableComponent reqBadge = Component.translatable("hud.ae2lt.arc.analyzer.req_len", hint.minLength())
-                    .withStyle(style -> style.withColor(COL_LABEL & 0xFFFFFF));
+            MutableComponent reqBadge = Component.literal(hint.ranges()).withStyle(style -> style.withColor(COL_LABEL & 0xFFFFFF));
             if (hint.requireSurge()) {
                 reqBadge.append(Component.literal(" · ").withStyle(style -> style.withColor(COL_MUTED & 0xFFFFFF)))
                         .append(Component.translatable("hud.ae2lt.arc.analyzer.req_surge_short").withStyle(style -> style.withColor(COL_CYAN & 0xFFFFFF)));
             }
             items.add(new SplitRow(Component.translatable(hint.blockKey()).withStyle(style -> style.withColor(COL_VALUE & 0xFFFFFF)), reqBadge));
 
-            if (hint.targetHeat() > 0) {
-                if (hint.heat() >= hint.targetHeat()) {
-                    int remaining = Math.max(0, hint.maxHold() - hint.idleTicks());
-                    float holdRatio = hint.maxHold() > 0 ? net.minecraft.util.Mth.clamp((float) remaining / hint.maxHold(), 0F, 1F) : 0F;
-                    items.add(new TargetGaugeRow(
-                            Component.translatable("hud.ae2lt.arc.analyzer.hold_short"),
-                            colIndent,
-                            holdRatio,
-                            holdRatio <= 0.34F ? COL_RED : COL_AMBER,
-                            Component.literal(hint.idleTicks() + "/" + hint.maxHold()).withStyle(style -> style.withColor(COL_VALUE & 0xFFFFFF))));
-                } else {
-                    float heatRatio = net.minecraft.util.Mth.clamp((float) hint.heat() / hint.targetHeat(), 0F, 1F);
-                    MutableComponent right = Component.literal(hint.heat() + "/" + hint.targetHeat()).withStyle(style -> style.withColor(COL_VALUE & 0xFFFFFF));
-                    if (details) {
-                        right.append(Component.literal(" · ").withStyle(style -> style.withColor(COL_MUTED & 0xFFFFFF)))
-                                .append(Component.translatable("hud.ae2lt.arc.analyzer.preheat_range").withStyle(style -> style.withColor(COL_LABEL & 0xFFFFFF)));
-                    }
-                    items.add(new TargetGaugeRow(
-                            Component.translatable("hud.ae2lt.arc.analyzer.preheat_label"),
-                            colIndent,
-                            heatRatio,
-                            COL_AMBER,
-                            right));
-                }
+            items.add(new SplitRow(Component.literal(hint.state()).withStyle(style -> style.withColor(COL_CYAN & 0xFFFFFF)),
+                    Component.literal(hint.selection()).withStyle(style -> style.withColor(COL_LABEL & 0xFFFFFF))));
+            if (hint.requiredBeats() > 0) {
+                items.add(new TargetGaugeRow(Component.translatable("hud.ae2lt.arc.match.progress"), colIndent,
+                        net.minecraft.util.Mth.clamp((float) hint.consecutiveBeats() / hint.requiredBeats(), 0F, 1F), COL_AMBER,
+                        Component.literal(hint.consecutiveBeats() + "/" + hint.requiredBeats()).withStyle(style -> style.withColor(COL_VALUE & 0xFFFFFF))));
             }
+            if (hint.maxHold() > 0) {
+                int remaining = Math.max(0, hint.maxHold() - hint.idleTicks());
+                items.add(new TargetGaugeRow(Component.translatable("hud.ae2lt.arc.analyzer.hold_short"), colIndent,
+                        (float) remaining / hint.maxHold(), COL_CYAN,
+                        Component.literal(remaining + "/" + hint.maxHold()).withStyle(style -> style.withColor(COL_VALUE & 0xFFFFFF))));
+            }
+            if (hint.stepped()) items.add(new WrappedTextRow(Component.translatable("hud.ae2lt.arc.match.window",
+                    hint.axisHold() - hint.axisAge(), hint.axisHold()), COL_LABEL, colIndent));
+            if (!hint.missingItem().isEmpty()) items.add(new WrappedTextRow(
+                    Component.translatable(hint.missingItem()).append(hint.stand() == null ? "" : " @ " + compactPos(hint.stand())),
+                    COL_AMBER, colIndent));
 
             if (hint.requiredAxes() > 1) {
                 int count = ArcAxis.axisCount(hint.axesMask());
@@ -260,10 +264,9 @@ public final class ArcAnalyzerHudOverlay implements IGuiOverlay {
                 items.add(new AxesIndicatorRow(label, colIndent, hint.axesMask(), trailing));
             }
 
-            if (!hint.lastFailureKey().isEmpty()
-                    && !(hint.requiredAxes() == 3 && hint.lastFailureKey().endsWith(".missing_orthogonal_axis"))) {
+            if (!hint.lastFailureKey().isEmpty()) {
                 items.add(new WrappedTextRow(
-                        Component.translatable(hint.lastFailureKey(), hint.failureParamA(), hint.failureParamB()),
+                        Component.translatable(hint.lastFailureKey()),
                         COL_RED, 0));
             }
 
@@ -352,6 +355,11 @@ public final class ArcAnalyzerHudOverlay implements IGuiOverlay {
                         .append(Component.literal(Integer.toString(r.length())).withStyle(style -> style.withColor(COL_VALUE & 0xFFFFFF)))
                         .append(Component.literal(" · ").withStyle(style -> style.withColor(COL_MUTED & 0xFFFFFF)))
                         .append(Component.literal(compactPos(r.blockedAt())).withStyle(style -> style.withColor(COL_LABEL & 0xFFFFFF)));
+                var level = Minecraft.getInstance().level;
+                if (level != null && level.isLoaded(r.blockedAt())) {
+                    var block = level.getBlockState(r.blockedAt());
+                    if (!block.isAir()) loc.append(" ").append(block.getBlock().getName());
+                }
                 items.add(new DetailBlockedRow(
                         Component.translatable("hud.ae2lt.arc.analyzer.blocked_short"), COL_RED,
                         colIndent, reason, loc));
