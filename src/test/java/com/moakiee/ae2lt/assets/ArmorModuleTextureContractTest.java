@@ -14,6 +14,8 @@ final class ArmorModuleTextureContractTest {
     private static final List<String> MODULES = List.of(
             "module_night_vision",
             "module_water_breathing",
+            "railgun_module_charge",
+            "module_compensation",
             "railgun_module_compute",
             "railgun_module_range",
             "railgun_module_acceleration",
