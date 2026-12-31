@@ -161,7 +161,12 @@ public final class PhaseResolver {
         var actual = new LinkedHashMap<String, String>();
         var normalized = new LinkedHashMap<String, String>();
         requested.forEach((key, value) -> {
-            if (!ModuleInventory.mythicOption(key)) normalized.put(PhaseProjection.option(key), value);
+            if (ModuleInventory.mythicOption(key)) return;
+            if (stack.is(Gear.HEAD.item()) && PhaseProjection.pausedOption(key) && PhaseProjection.validPausedValue(value)) {
+                actual.put(key, value);
+            } else {
+                normalized.put(PhaseProjection.option(key), value);
+            }
         });
         for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
             String id = PhaseProjection.family(sub.id());

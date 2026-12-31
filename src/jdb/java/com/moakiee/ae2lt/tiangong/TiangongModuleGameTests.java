@@ -151,6 +151,16 @@ public final class TiangongModuleGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void lifeSupportPresetsValidateDormantSwitches(GameTestHelper helper) {
+        var valid = PhaseRows.withOption(Setup.DEFAULT, "water_breathing/oxygen", "0b");
+        var bad = PhaseRows.withOption(valid, "water_breathing/temperature", "2b");
+        helper.assertTrue(PhaseProjection.validSetup(Gear.HEAD, valid), "valid oxygen setting");
+        helper.assertTrue(!PhaseProjection.validSetup(Gear.HEAD, bad), "invalid temperature setting");
+        helper.assertTrue(!PhaseProjection.validSetup(Gear.CHEST, valid), "oxygen on the wrong piece");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void independentSpeedAndDistanceOptions(GameTestHelper helper) {
         var lookup = helper.getLevel().registryAccess();
         var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();

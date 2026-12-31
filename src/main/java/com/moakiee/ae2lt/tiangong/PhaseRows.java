@@ -1155,7 +1155,8 @@ final class PhaseRows {
             for (var entry : setup.options().entrySet()) {
                 String key = entry.getKey();
                 String value = entry.getValue();
-                if (key.equals(HandheldModules.DESTINATION) || key.equals(HandheldModules.MODE)) continue;
+                if (key.equals(HandheldModules.DESTINATION) || key.equals(HandheldModules.MODE)
+                        || PhaseProjection.pausedOption(key)) continue;
                 if (ModuleInventory.mythicOption(key)) {
                     var label = ModItems.MYTHIC_MODULE != null
                             ? MythicIntegration.optionSummary(gear, setup.tool(), key, value)

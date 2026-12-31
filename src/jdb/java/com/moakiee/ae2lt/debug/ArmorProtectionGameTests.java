@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.debug;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
@@ -53,6 +54,9 @@ import com.moakiee.ae2lt.celestweave.service.ArmorLightningService;
 import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
+import com.moakiee.ae2lt.machine.lightningassembly.LightningAssemblyChamberInventory;
+import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
+import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipeService;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -482,7 +486,36 @@ public final class ArmorProtectionGameTests {
         h.succeed();
     }
 
-
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void assemblySelectsOneRecipeForEachModule(GameTestHelper h) {
+        var level = h.getLevel();
+        var manager = level.getRecipeManager();
+        boolean mek = ModList.get().isLoaded("mekanism");
+        for (String module : List.of("railgun_module_charge", "module_compensation", "railgun_form_module",
+                "railgun_module_range", "module_water_breathing", "module_purification", "module_matrix_shield")) {
+            boolean conditional = module.equals("module_purification") || module.equals("module_matrix_shield");
+            String path = "lightning_assembly/" + module;
+            var base = ResourceLocation.fromNamespaceAndPath("ae2lt", path);
+            var fallback = base.withSuffix("_without_mekanism");
+            var selected = conditional && !mek ? fallback : base;
+            require(manager.byKey(selected.equals(base) ? fallback : base).isEmpty(), "duplicate variant for " + module);
+            var recipe = (LightningAssemblyRecipe) manager.byKey(selected).orElseThrow().value();
+            var inventory = new LightningAssemblyChamberInventory(null);
+            int slot = 0;
+            for (var input : recipe.inputs()) {
+                var choices = input.ingredient().getItems();
+                require(choices.length > 0 && !choices[0].isEmpty(), "empty input for " + selected);
+                require(inventory.insertItem(slot++, choices[0].copyWithCount(input.count()), false).isEmpty(),
+                        "input exceeds assembly slot for " + selected);
+            }
+            var match = LightningAssemblyRecipeService.findFirstProcessable(level, inventory, 1_000_000, 1_000_000);
+            require(match.isPresent() && match.get().recipe().id().equals(selected), "wrong recipe for " + selected);
+            var output = recipe.getResultStack();
+            require(output.getCount() == 1 && output.is(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                    ResourceLocation.fromNamespaceAndPath("ae2lt", module))), "wrong output for " + selected);
+        }
+        h.succeed();
+    }
 
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
     public static void optionalFeaturesMatchInstalledMods(GameTestHelper h) {
@@ -504,6 +537,28 @@ public final class ArmorProtectionGameTests {
         require(PurificationSubmodule.INSTANCE.descriptionKey().endsWith(".mekanism") == mek, "radiation hint");
         var advancement = ResourceLocation.fromNamespaceAndPath("ae2lt", "main/radiation_assimilation");
         require((h.getLevel().getServer().getAdvancements().get(advancement) != null) == mek, "radiation advancement");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void storedLifeSupportSwitchesSurviveAnOptionalModChange(GameTestHelper h) {
+        var registry = h.getLevel().registryAccess();
+        var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
+        CelestweaveArmorState.setSlot(helmet, registry, CelestweaveArmorState.SLOT_CORE, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        var module = ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.toStack();
+        var defaults = PhaseProfile.Setup.DEFAULT;
+        var settings = Map.of("water_breathing/oxygen", "0b", "water_breathing/temperature", "1b",
+                "water_breathing/food", "0b");
+        var saved = new PhaseProfile.Setup(defaults.tool(), Map.of(PhaseResolver.id(module), 1), settings, defaults.gun());
+        var result = PhaseResolver.resolve(registry, Gear.HEAD, helmet, saved, List.of(module),
+                net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        require(result.missing().isEmpty() && result.actual().options().equals(settings), "lost or blocked settings");
+        PhaseResolver.publish(registry, Gear.HEAD, helmet, result);
+        var life = WaterBreathingSubmodule.INSTANCE;
+        require(!life.supplies(helmet, "food"), "ordinary option was not applied");
+        require(life.getConfigs(helmet).stream().anyMatch(config -> config.key().equals("oxygen")
+                && config.value().equals(net.minecraft.nbt.ByteTag.valueOf(false))) == ModList.get().isLoaded("ad_astra"),
+                "disabled oxygen should only apply to Ad Astra");
         h.succeed();
     }
 

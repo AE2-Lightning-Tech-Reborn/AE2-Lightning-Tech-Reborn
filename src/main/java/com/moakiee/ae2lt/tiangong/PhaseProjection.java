@@ -6,9 +6,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -18,11 +20,17 @@ import com.moakiee.ae2lt.celestweave.ArmorMitigationRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.registry.ModItems;
 
 final class PhaseProjection {
+    private static final Set<String> LIFE_SUPPORT_OPTIONS = Set.of(
+            WaterBreathingSubmodule.INSTANCE.id() + "/" + WaterBreathingSubmodule.OXYGEN,
+            WaterBreathingSubmodule.INSTANCE.id() + "/" + WaterBreathingSubmodule.TEMPERATURE);
+
     private PhaseProjection() {}
 
     static int bankLimit(ItemStack stack) {
@@ -50,11 +58,24 @@ final class PhaseProjection {
         return functions;
     }
 
+    // Keep saved switches available for a later reinstall, without requiring Ad Astra to use the preset.
+    static boolean pausedOption(String key) {
+        return !EquipmentIntegrations.AD_ASTRA && LIFE_SUPPORT_OPTIONS.contains(key);
+    }
+
+    static boolean validPausedValue(String value) {
+        return value.equals(ByteTag.valueOf(false).toString()) || value.equals(ByteTag.valueOf(true).toString());
+    }
+
     static boolean validSetup(Gear gear, PhaseProfile.Setup setup) {
         if (!validRequirements(gear, setup.modules())) return false;
         var options = new HashMap<String, String>();
         for (var entry : setup.options().entrySet()) {
             if (ModuleInventory.mythicOption(entry.getKey())) continue;
+            if (gear == Gear.HEAD && pausedOption(entry.getKey())) {
+                if (!validPausedValue(entry.getValue())) return false;
+                continue;
+            }
             if (options.put(option(entry.getKey()), entry.getValue()) != null) return false;
         }
         if (options.isEmpty()) return true;

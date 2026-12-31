@@ -250,7 +250,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         var keys = new java.util.TreeSet<>(old.keySet());
         keys.addAll(next.keySet());
         for (var key : keys) {
-            if (!Objects.equals(old.get(key), next.get(key))) {
+            if (!PhaseProjection.pausedOption(key) && !Objects.equals(old.get(key), next.get(key))) {
                 text.append("\n" + key + " " + (old.containsKey(key) ? old.get(key) : "—")
                         + " → " + (next.containsKey(key) ? next.get(key) : "—"));
             }
