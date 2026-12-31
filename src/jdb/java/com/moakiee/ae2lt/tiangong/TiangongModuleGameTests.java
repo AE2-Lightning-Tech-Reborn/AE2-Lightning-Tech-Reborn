@@ -4,23 +4,33 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.mojang.authlib.GameProfile;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+
+import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import com.mojang.authlib.GameProfile;
+
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.celestweave.module.EquipmentTuningSubmodule;
 import com.moakiee.ae2lt.celestweave.module.MovementSpeedOption;
+import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector.ActiveCapability;
+import com.moakiee.ae2lt.celestweave.service.ArmorMovementAssistService;
+import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -68,8 +78,11 @@ public final class TiangongModuleGameTests {
         helper.assertTrue(physical.computeCount() == 2 && physical.accelerationCount() == 2 && physical.hasOverloadExecution()
                 && !physical.hasCharge(), "physical inventory works before the first refresh without the gun form");
         helper.assertTrue(station.installOneModule(lookup, ModItems.RAILGUN_FORM_MODULE.toStack()), "unlock gun form");
+        helper.assertTrue(station.installOneModule(lookup, ModItems.MODULE_COMPENSATION.toStack()), "tool compensation");
         for (var form : List.of(Form.SWORD, Form.RAILGUN, Form.PICK)) {
-            var target = Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(form));
+            var target = new Setup(ToolSettings.DEFAULT.withForm(form), Map.of(
+                    PhaseResolver.id(ModItems.MODULE_COMPENSATION.toStack()), 1,
+                    PhaseResolver.id(ModItems.RAILGUN_MODULE_RANGE.toStack()), 2), Map.of(), Setup.DEFAULT.gun());
             var result = PhaseResolver.resolve(lookup, Gear.TOOL, restored, target, ModuleInventory.installed(restored),
                     ItemEnchantments.EMPTY);
             PhaseResolver.publish(lookup, Gear.TOOL, restored, result);
@@ -77,6 +90,10 @@ public final class TiangongModuleGameTests {
             helper.assertTrue(Form.of(restored) == form && active.computeCount() == 2 && active.accelerationCount() == 2
                     && active.hasOverloadExecution() && RailgunModuleStorage.entryData(restored).entries().isEmpty(),
                     "one inventory across forms: " + form);
+            boolean gun = form == Form.RAILGUN;
+            helper.assertTrue(result.missing().isEmpty() && RailgunModuleStorage.canCharge(restored) == gun
+                    && !active.hasCharge() && active.getCount(RailgunModuleType.COMPENSATION) == (gun ? 1 : 0)
+                    && active.getCount(RailgunModuleType.RANGE) == (gun ? 2 : 0), "only active in gun form " + form);
         }
         helper.assertTrue(ItemStack.matches(station.uninstallOneModule(lookup, station.moduleTypeId(compute)), compute)
                 && TiangongModuleStorage.effective(restored).computeCount() == 1
@@ -150,6 +167,11 @@ public final class TiangongModuleGameTests {
             helper.assertTrue(functions.size() == 2 && functions.getFirst().setConfig(armor, option, value.toTag())
                     && !functions.getFirst().setConfig(armor, option, net.minecraft.nbt.StringTag.valueOf("bad")), "valid tiers only");
             var plan = PhaseResolver.snapshot(lookup, gear, armor, Setup.DEFAULT);
+            helper.assertTrue(PhaseProjection.validSetup(gear, plan), "valid setup " + gear);
+            helper.assertTrue(!PhaseProjection.validSetup(gear == Gear.LEGS ? Gear.FEET : Gear.LEGS, plan),
+                    "rejected settings for a different piece");
+            helper.assertTrue(!PhaseProjection.validSetup(gear,
+                    PhaseRows.withOption(plan, "acceleration/" + option, "bad")), "rejected invalid tier");
             var restored = TiangongGameTests.equippedWithCore(gear);
             var projection = PhaseResolver.resolve(lookup, gear, restored, plan, List.of(speed, distance), ItemEnchantments.EMPTY);
             PhaseResolver.publish(lookup, gear, restored, projection);
@@ -162,6 +184,90 @@ public final class TiangongModuleGameTests {
                 default -> "range";
             }), "distance function " + gear);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void twoPresetsSurviveStorageReloadAndRelease(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "TunePresets"));
+        var storage = PhaseStorage.get(player);
+        var bank = storage.own(player);
+        var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        helper.assertTrue(bank.deposit(speed.copy()) && bank.deposit(speed.copy()), "two shared originals");
+        var legs = TiangongGameTests.equippedWithCore(Gear.LEGS);
+        var feet = TiangongGameTests.equippedWithCore(Gear.FEET);
+        legs.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        feet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemSlot(EquipmentSlot.LEGS, legs);
+        player.setItemSlot(EquipmentSlot.FEET, feet);
+        var profile = bank.profile(player);
+        var plan = new Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(speed), 1), Map.of(), Setup.DEFAULT.gun());
+        for (boolean fast : List.of(true, false)) {
+            var walk = fast ? MovementSpeedOption.FOUR : MovementSpeedOption.HALF;
+            var swim = fast ? MovementSpeedOption.HALF : MovementSpeedOption.TWO;
+            var targets = Map.of(
+                    Gear.LEGS, PhaseRows.withOption(plan, "acceleration/walk_speed_multiplier", walk.toTag().toString()),
+                    Gear.FEET, PhaseRows.withOption(plan, "acceleration/swim_speed", swim.toTag().toString()));
+            helper.assertTrue(profile.save(new PhaseProfile.Preset(fast ? "Land" : "Sea", Gear.LEGS, targets), -1, false),
+                    "save preset");
+        }
+        var lookup = player.registryAccess();
+        var restored = PhaseStorage.load(storage.save(new CompoundTag(), lookup), lookup).own(player);
+        var actions = new PhaseActions(player, player.getUUID(), bank);
+        var tuning = EquipmentTuningSubmodule.SPEED;
+        for (int i : List.of(0, 1, 0)) {
+            var saved = restored.profile(player).presets.get(i);
+            helper.assertTrue(actions.apply(saved, false), "apply " + saved.name());
+            PhaseRuntime.refresh(player);
+            helper.assertTrue(tuning.multiplier(legs, "walk_speed_multiplier") == (i == 0 ? 4 : 0.5)
+                    && tuning.multiplier(feet, "swim_speed") == (i == 0 ? 0.5 : 2), "per-piece values");
+        }
+        legs.remove(ModDataComponents.PHASE_OWNER);
+        feet.remove(ModDataComponents.PHASE_OWNER);
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(CelestweaveArmorState.effectiveModules(legs, lookup).isEmpty()
+                && CelestweaveArmorState.effectiveModules(feet, lookup).isEmpty()
+                && bank.originals.getFirst().getCount() == 2 && restored.originals.getFirst().getCount() == 2,
+                "release projections without materializing originals");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void speedUsesOnePostureAndRemovesModifiers(GameTestHelper helper) {
+        var player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "MoveProbe")) {
+            boolean underwater;
+            @Override public boolean isInWater() { return underwater; }
+        };
+        var chest = TiangongGameTests.equippedWithCore(Gear.CHEST);
+        var legs = TiangongGameTests.equippedWithCore(Gear.LEGS);
+        var boots = TiangongGameTests.equippedWithCore(Gear.FEET);
+        var speed = EquipmentTuningSubmodule.SPEED;
+        speed.setConfig(chest, "mining_speed", MovementSpeedOption.TWO.toTag());
+        speed.setConfig(legs, "walk_speed_multiplier", MovementSpeedOption.FOUR.toTag());
+        speed.setConfig(boots, "underwater_speed", MovementSpeedOption.HALF.toTag());
+        speed.setConfig(boots, "swim_speed", MovementSpeedOption.THREE.toTag());
+        var active = List.of(chest, legs, boots).stream()
+                .map(stack -> new ActiveCapability(stack, speed.id(), new DeviceCapability.MovementAssist())).toList();
+        double base = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        ArmorMovementAssistService.tick(player, active);
+        helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) == base * 4
+                && player.getAttributeValue(Attributes.BLOCK_BREAK_SPEED) == 2, "ground and mining");
+        player.underwater = true;
+        ArmorMovementAssistService.tick(player, active);
+        helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) == base
+                && player.getAttributeValue(NeoForgeMod.SWIM_SPEED) == 0.5, "underwater only");
+        player.setSwimming(true);
+        ArmorMovementAssistService.tick(player, active);
+        helper.assertTrue(player.getAttributeValue(NeoForgeMod.SWIM_SPEED) == 3, "swimming only");
+        player.setSwimming(false);
+        player.underwater = false;
+        player.getAbilities().flying = true;
+        ArmorMovementAssistService.tick(player, active);
+        helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) == base
+                && player.getAttributeValue(NeoForgeMod.SWIM_SPEED) == 1, "flight");
+        ArmorMovementAssistService.tick(player, List.of());
+        helper.assertTrue(player.getAttributeValue(Attributes.BLOCK_BREAK_SPEED) == 1, "remove mining modifier");
         helper.succeed();
     }
 

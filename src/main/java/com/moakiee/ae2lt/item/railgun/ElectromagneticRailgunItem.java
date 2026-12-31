@@ -32,7 +32,6 @@ import com.moakiee.ae2lt.logic.railgun.RailgunChargeService;
 import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
 import com.moakiee.ae2lt.logic.railgun.RailgunFireService;
 import com.moakiee.ae2lt.menu.railgun.RailgunHost;
-import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.util.DeviceHubTooltip;
 import com.moakiee.ae2lt.util.EnergyText;
 

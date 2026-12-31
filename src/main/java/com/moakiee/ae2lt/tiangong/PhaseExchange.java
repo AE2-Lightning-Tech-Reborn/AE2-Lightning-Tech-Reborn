@@ -195,7 +195,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         if (bundle == null) return false;
         for (var preset : bundle.phases()) {
             for (var entry : preset.targets().entrySet()) {
-                if (!PhaseProjection.validRequirements(entry.getKey(), entry.getValue().modules())) return false;
+                if (!PhaseProjection.validSetup(entry.getKey(), entry.getValue())) return false;
             }
         }
         s.preview = bundle;

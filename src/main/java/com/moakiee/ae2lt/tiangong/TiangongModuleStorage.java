@@ -33,10 +33,14 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         return device.getOrDefault(ModDataComponents.TIANGONG_MODULES, TiangongModuleEntries.EMPTY);
     }
 
+    static boolean pausedInForm(ItemStack module, Form form) {
+        return form != Form.RAILGUN && (module.is(ModItems.RAILGUN_MODULE_RANGE)
+                || module.is(ModItems.MODULE_COMPENSATION) || module.is(ModItems.RAILGUN_MODULE_EHV_BEAM));
+    }
+
     static boolean activeInForm(ItemStack module, Form form) {
         if (form == Form.RAILGUN && module.is(ModItems.RAILGUN_MODULE_EHV_BEAM)) return true;
-        if (!isSharedModule(module)) return false;
-        return form == Form.RAILGUN || !module.is(ModItems.RAILGUN_MODULE_RANGE) && !module.is(ModItems.MODULE_COMPENSATION);
+        return isSharedModule(module) && !pausedInForm(module, form);
     }
 
     public static RailgunModuleEntries effective(ItemStack device) {

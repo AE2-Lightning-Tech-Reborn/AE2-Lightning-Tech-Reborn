@@ -54,3 +54,9 @@
 ```powershell
 .\gradlew.bat -I scripts/equipment-integration-test.init.gradle -PequipmentIntegration=both runGameTestServer runClient --no-configuration-cache
 ```
+
+## 8. 方案切换与移动回归
+
+- 服务端根据目标部位允许的功能和配置档位校验导入、应用和强制应用。原件暂缺时允许保留合法配置。再次保存时保留已有需求与实际生效数量中的较大值。
+- 天工离开炮形态后暂停距离、闪电代偿与极高压光束，保留相应需求，避免显示错误的缺件提示。极高压光束仍只允许相位投影到天工。
+- 天工 50 项 GameTest 通过。新增两套方案在相位数据序列化、重载、切换和解除绑定后的部位配置及原件数量检查，覆盖陆地、水下、游泳与飞行属性切换。

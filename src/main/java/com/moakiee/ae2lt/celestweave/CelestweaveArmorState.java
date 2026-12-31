@@ -239,12 +239,12 @@ public final class CelestweaveArmorState {
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, HolderLookup.Provider registries, String submoduleId) {
-        return isSubmoduleInstalled(armor, submoduleId);
+        return collectInstalledSubmoduleEntries(armor, registries).stream()
+                .anyMatch(entry -> entry.submodule().id().equals(submoduleId));
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, String submoduleId) {
-        return collectInstalledSubmoduleEntries(armor, null).stream()
-                .anyMatch(entry -> entry.submodule().id().equals(submoduleId));
+        return isSubmoduleInstalled(armor, null, submoduleId);
     }
 
     public static boolean isSubmoduleEnabled(ItemStack armor, CelestweaveArmorSubmodule submodule) {

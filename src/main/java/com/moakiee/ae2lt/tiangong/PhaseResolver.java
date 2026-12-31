@@ -121,6 +121,7 @@ public final class PhaseResolver {
             var key = net.minecraft.resources.ResourceLocation.tryParse(requiredModule);
             var item = key == null ? null : BuiltInRegistries.ITEM.get(key);
             if (item != null && item != Items.AIR) {
+                if (gear == Gear.TOOL && TiangongModuleStorage.pausedInForm(item.getDefaultInstance(), tool.form())) continue;
                 int satisfied = 0;
                 for (var mod : effectiveInstalled) {
                     if (PhaseProjection.satisfies(mod, item)) satisfied += mod.getCount();
@@ -175,17 +176,16 @@ public final class PhaseResolver {
             }
         }
         normalized.forEach((key, value) -> {
-            if (!actual.containsKey(key)) missing.add(missingOptionLabel(stack, registries, key, value));
+            if (!actual.containsKey(key)) missing.add(missingOptionLabel(stack, key, value));
         });
         return actual;
     }
 
-    private static Component missingOptionLabel(ItemStack stack, HolderLookup.Provider registries,
-                                                String key, String value) {
+    private static Component missingOptionLabel(ItemStack stack, String key, String value) {
         int split = key.indexOf('/');
         String family = split < 0 ? key : key.substring(0, split);
         String optionKey = split < 0 ? "" : key.substring(split + 1);
-        for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
+        for (var sub : PhaseProjection.supportedFunctions(stack)) {
             if (!PhaseProjection.family(sub.id()).equals(family)) continue;
             if (optionKey.isEmpty()) return sub.name();
             for (var config : sub.getConfigs(stack)) {
@@ -201,7 +201,7 @@ public final class PhaseResolver {
         }
         Component label = switch (family) {
             case "protection" -> Component.translatable("item.ae2lt.module_matrix_shield");
-            case "flight" -> Component.translatable("item.ae2lt.module_flight");
+            case "flight" -> Component.translatable("item.ae2lt.module_creative_flight");
             case "execution" -> Component.translatable("item.ae2lt.railgun_module_overload_execution");
             default -> Component.literal(family);
         };
@@ -215,6 +215,10 @@ public final class PhaseResolver {
                 : RailgunModuleStorage.effective(stack).entries();
         for (var module : active) {
             if (!PhaseProjection.validDemand(gear, module.getItem(), module.getCount())) continue;
+            if (requirements.containsKey(id(module))) {
+                requirements.merge(id(module), module.getCount(), Math::max);
+                continue;
+            }
             // A higher installed tier may already satisfy a declared lower-tier requirement.
             if (current.modules().keySet().stream().anyMatch(key -> {
                 var location = net.minecraft.resources.ResourceLocation.tryParse(key);

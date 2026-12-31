@@ -5,18 +5,19 @@ import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+
+import net.neoforged.neoforge.common.NeoForgeMod;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.celestweave.MovementAssistRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.celestweave.module.EquipmentTuningSubmodule;
-import net.neoforged.neoforge.common.NeoForgeMod;
 import com.moakiee.ae2lt.celestweave.FlightSneakMovement;
+import com.moakiee.ae2lt.celestweave.MovementAssistRules;
+import com.moakiee.ae2lt.celestweave.module.EquipmentTuningSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector.ActiveCapability;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 
@@ -27,9 +28,9 @@ public final class ArmorMovementAssistService {
     private static final ResourceLocation STEP_HEIGHT_MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID,
             "celestweave_movement_assist_step_height");
-    private static final ResourceLocation MINING = ResourceLocation.fromNamespaceAndPath("ae2lt", "module_mining");
-    private static final ResourceLocation JUMP = ResourceLocation.fromNamespaceAndPath("ae2lt", "module_jump");
-    private static final ResourceLocation SWIM = ResourceLocation.fromNamespaceAndPath("ae2lt", "module_swim");
+    private static final ResourceLocation MINING = ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "module_mining");
+    private static final ResourceLocation JUMP = ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "module_jump");
+    private static final ResourceLocation SWIM = ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "module_swim");
     private static final double EPSILON = 1.0E-6D;
 
     private ArmorMovementAssistService() {
@@ -72,8 +73,11 @@ public final class ArmorMovementAssistService {
         }
 
         updateModifier(player, Attributes.BLOCK_BREAK_SPEED, MINING, mining - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-        updateModifier(player, Attributes.JUMP_STRENGTH, JUMP, Math.sqrt(jump) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-        updateModifier(player, NeoForgeMod.SWIM_SPEED, SWIM, player.isInWater() && !player.isFallFlying() ? swim - 1 : 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        // Vertical impulse scales with the square root of the requested jump height.
+        updateModifier(player, Attributes.JUMP_STRENGTH, JUMP, Math.sqrt(jump) - 1,
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        updateModifier(player, NeoForgeMod.SWIM_SPEED, SWIM, player.isInWater() && !player.isFallFlying() ? swim - 1 : 0,
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
         updateModifier(
                 player,
                 Attributes.MOVEMENT_SPEED,

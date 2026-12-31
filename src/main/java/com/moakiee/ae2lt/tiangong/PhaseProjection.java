@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.tiangong;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,8 @@ import net.minecraft.world.item.ItemStack;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.ArmorMitigationRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
+import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -29,8 +33,50 @@ final class PhaseProjection {
     }
 
     static boolean validDemand(Gear gear, Item item, int count) {
+        // The beam can only reach Tiangong through the phase bank.
+        if (gear == Gear.TOOL && item == ModItems.RAILGUN_MODULE_EHV_BEAM.get()) return count == 1;
         return count > 0 && item instanceof OverloadDeviceModuleItem module
                 && count <= module.installLimit(item.getDefaultInstance(), gear.deviceKind());
+    }
+
+    static List<CelestweaveArmorSubmodule> supportedFunctions(ItemStack armor) {
+        var part = CelestweaveArmorState.armorPart(armor);
+        var functions = new ArrayList<CelestweaveArmorSubmodule>();
+        for (var holder : ModItems.ITEMS.getEntries()) {
+            if (holder.get() instanceof ArmorFunctions module) {
+                module.collectSubmodules(part, holder.get().getDefaultInstance(), functions::add);
+            }
+        }
+        return functions;
+    }
+
+    static boolean validSetup(Gear gear, PhaseProfile.Setup setup) {
+        if (!validRequirements(gear, setup.modules())) return false;
+        var options = new HashMap<String, String>();
+        for (var entry : setup.options().entrySet()) {
+            if (ModuleInventory.mythicOption(entry.getKey())) continue;
+            if (options.put(option(entry.getKey()), entry.getValue()) != null) return false;
+        }
+        if (options.isEmpty()) return true;
+        if (!gear.armor()) {
+            var paused = new HashMap<String, String>();
+            HandheldModules.retainPaused(setup, paused);
+            return paused.equals(options);
+        }
+        // Validate the part even when its original has temporarily left the bank.
+        var armor = gear.item().getDefaultInstance();
+        for (var function : supportedFunctions(armor)) {
+            var group = family(function.id());
+            var toggle = options.remove(group);
+            if (toggle != null && !toggle.equals("true") && !toggle.equals("false")) return false;
+            for (var config : function.getConfigs(armor)) {
+                var key = group + "/" + config.key();
+                var value = options.get(key);
+                if (value != null && config.editable()
+                        && config.choices().stream().anyMatch(c -> value.equals(c.value().toString()))) options.remove(key);
+            }
+        }
+        return options.isEmpty();
     }
 
     static boolean validRequirements(Gear gear, Map<String, Integer> requirements) {
