@@ -2,7 +2,7 @@
 
 [← 文档目录](../../README_zh_CN.md) · [大过载自动配方](automatic-factory.md) · [偏转器与选路](deflector.md)
 
-在数据包 `data/ae2lt/tags/block/arc/` 下添加原生方块标签。例如 `conductor_bridge.json`：
+在数据包 `data/ae2lt/tags/blocks/arc/` 下添加原生方块标签。例如 `conductor_bridge.json`：
 
 ```json
 {"replace": false, "values": ["minecraft:purple_concrete", "example:arc_alloy"]}

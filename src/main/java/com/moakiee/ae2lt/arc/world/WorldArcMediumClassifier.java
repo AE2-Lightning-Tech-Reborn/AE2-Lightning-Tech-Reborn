@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Unified Minecraft 1.21.1 block permeability & conductivity classifier for World Arc Processing.
+ * Classifies block permeability and conductivity for world arc processing.
  * - Resolves MovingPistonBlockEntity to its moved BlockState proactively to prevent piston-transition arc leaks.
  * - Allows AE2 CableBus / Formation & Annihilation Planes to pass arcs as normal cold air (R=2, cold=1, cost=1).
  */

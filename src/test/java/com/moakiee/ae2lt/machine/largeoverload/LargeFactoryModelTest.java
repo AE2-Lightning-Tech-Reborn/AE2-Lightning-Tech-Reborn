@@ -61,6 +61,7 @@ final class LargeFactoryModelTest {
             model = JsonParser.parseString(Files.readString(path.resolveSibling("factory_off.json"))).getAsJsonObject();
         }
 
+        assertEquals("forge:composite", model.get("loader").getAsString());
         // Verify multiblock root transform aligns [-16, 32] onto the 3x3x3 footprint
         var transform = model.getAsJsonObject("transform");
         assertNotNull(transform, "Missing root transform in factory_" + state);
@@ -122,10 +123,10 @@ final class LargeFactoryModelTest {
                 if (expectEmissive) {
                     assertTrue(box.has("shade") && !box.get("shade").getAsBoolean(),
                             "Emissive element must set shade=false: " + box);
-                    var nf = box.getAsJsonObject("neoforge_data");
-                    assertNotNull(nf, "Emissive element missing neoforge_data: " + box);
-                    assertEquals(15, nf.get("block_light").getAsInt(), box::toString);
-                    assertEquals(15, nf.get("sky_light").getAsInt(), box::toString);
+                    var faceData = box.getAsJsonObject("forge_data");
+                    assertNotNull(faceData, "Emissive element missing forge_data: " + box);
+                    assertEquals(15, faceData.get("block_light").getAsInt(), box::toString);
+                    assertEquals(15, faceData.get("sky_light").getAsInt(), box::toString);
                 }
 
                 JsonArray from = box.getAsJsonArray("from"), to = box.getAsJsonArray("to");

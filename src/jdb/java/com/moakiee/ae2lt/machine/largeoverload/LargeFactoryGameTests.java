@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.machine.largeoverload;
 import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity;
 import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
+import com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders;
 import java.util.*;
 import java.util.function.Consumer;
 import appeng.api.config.Actionable;
@@ -443,7 +444,9 @@ public final class LargeFactoryGameTests {
         }
         h.assertTrue(catalog.stream().anyMatch(r -> r.process() == LargeFactoryRecipeAccess.Process.REACTION), "AdvancedAE reaction catalogue present");
         for (var recipe : catalog) {
-            String getter = switch (recipe.process()) {
+            var process = recipe.process();
+            if (process == null) continue; // API processes have no native machine cost getter.
+            String getter = switch (process) {
                 case INTEGRATED_WORKSTATION -> "energy";
                 case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER -> "energyCost";
                 default -> null;
@@ -452,7 +455,7 @@ public final class LargeFactoryGameTests {
             try {
                 var source = h.getLevel().getRecipeManager().byKey(recipe.id()).orElseThrow();
                 double nativeAE = ((Number) source.getClass().getMethod(getter).invoke(source)).doubleValue();
-                if (recipe.process() == LargeFactoryRecipeAccess.Process.INTEGRATED_WORKSTATION)
+                if (process == LargeFactoryRecipeAccess.Process.INTEGRATED_WORKSTATION)
                     nativeAE = appeng.api.config.PowerMultiplier.CONFIG.multiply(nativeAE);
                 long expectedFE = (long) Math.ceil(appeng.api.config.PowerUnits.AE.convertTo(appeng.api.config.PowerUnits.FE, nativeAE));
                 h.assertTrue(recipe.energy() == expectedFE, "native AE costs must be normalized to FE for " + recipe.id());
@@ -1841,6 +1844,13 @@ public final class LargeFactoryGameTests {
         if (!catalog.byInputBlock().containsKey(ArcRegistration.PHASE_CRYSTAL_BLANK.get())
                 || catalog.orders().isEmpty() || catalog != ArcRecipeIndex.get(helper.getLevel())) {
             throw new AssertionError("Missing or unstable arc catalog and generated factory orders");
+        }
+
+        var recipes = LargeFactoryRecipes.get(helper.getLevel().getRecipeManager()).recipes();
+        for (var order : catalog.orders()) {
+            helper.assertTrue(recipes.stream().anyMatch(recipe -> ArcFactoryOrders.PROCESS.equals(recipe.processId())
+                    && order.id().equals(recipe.id()) && order.energy() == recipe.energy()),
+                    "Missing factory order or incorrect cost for " + order.id());
         }
 
         var pos = new BlockPos(1, 1, 1);
