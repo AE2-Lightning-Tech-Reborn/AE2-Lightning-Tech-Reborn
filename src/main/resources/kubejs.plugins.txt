@@ -1,0 +1,1 @@
+com.moakiee.ae2lt.integration.kubejs.arc.ArcKubePlugin kubejs

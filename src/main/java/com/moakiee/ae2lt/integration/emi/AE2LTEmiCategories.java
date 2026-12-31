@@ -85,7 +85,7 @@ public final class AE2LTEmiCategories {
                 .map(EmiCrystalCatalyzerRecipe::new).forEach(registry::addRecipe);
         registry.getRecipeManager().recipeMap().byType(ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get()).stream()
                 .map(EmiFirmamentConversionRecipe::new).forEach(registry::addRecipe);
-        registry.getRecipeManager().recipeMap().byType(ModRecipeTypes.ARC_PROCESSING_TYPE.get()).stream()
+        com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines.pages().stream()
                 .map(EmiArcProcessingRecipe::new).forEach(registry::addRecipe);
         // Defer large-factory EMI recipe construction until all EmiPlugin#register calls have finished,
         // so AE2 and addon EmiStackConverters (e.g. Applied Mekanistics chemicals) are registered first.

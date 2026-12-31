@@ -6,6 +6,7 @@ navigation:
   icon: ae2lt:breakdown_arc_electrode
 item_ids:
   - ae2lt:arc_sensor
+  - ae2lt:arc_stand
   - ae2lt:arc_breaker
   - ae2lt:breakdown_arc_electrode
   - ae2lt:instant_discharge_matrix
@@ -50,3 +51,7 @@ item_ids:
 ## AE2 自动化
 
 细线缆、<ItemLink id="ae2:formation_plane" /> 和 <ItemLink id="ae2:annihilation_plane" /> 按空气透弧。自动化时让 T2 保持封路，等 T4 完成最后一次折射后再收料。用成品检测确认本轮完成。
+
+## 电弧聚合支架
+
+<ItemLink id="ae2lt:arc_stand" /> 手持物品右键放入一件，空手右键取回。管道可送入原料、抽取成品。只有本拍选中且已付费的弧路上的支架能供料。台面物品不改变弧路。

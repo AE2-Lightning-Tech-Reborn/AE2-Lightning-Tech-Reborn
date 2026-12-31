@@ -23,7 +23,7 @@ The implementation and performance notes below are in Chinese, with an English e
 
 | Area | Implementation and testing |
 | --- | --- |
-| Arc processing | [Discharger energy costs](architecture/arc/energy.md) · [Deflectors and path selection](architecture/arc/deflector.md) |
+| Arc processing | [Discharger energy costs](architecture/arc/energy.md) · [Deflectors and path selection](architecture/arc/deflector.md) · [Block media tags](architecture/arc/media.md) · [Automatic factory orders](architecture/arc/automatic-factory.md) |
 | Machines and multiblocks | [Large factory](architecture/machines/large-factory.md) · [Reaction Chamber reuse and derived processor recipes](architecture/machines/overload-factory-recipes.md) · [Projection and automatic construction](architecture/machines/preview-and-build.md) |
 | Tianshu terminals | [Workstations and Ctrl refill](architecture/tianshu/workstation.md) · [Upload aliases and undo](architecture/tianshu/upload-aliases.md) · [Pattern migration](architecture/tianshu/pattern-migration.md) |
 | Tianshu crafting | [Input allocation](architecture/tianshu/input-allocation.md) · [Same-tick matrix returns](architecture/tianshu/matrix-returns.md) |

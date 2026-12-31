@@ -18,8 +18,19 @@ public class ArcBlankBlock extends ArcTopologyBlock {
 
     private final boolean supportsPreheatVisual;
 
+    private final boolean coldGapExempt;
+
     public ArcBlankBlock(Properties properties, boolean supportsPreheatVisual) {
+        this(properties, supportsPreheatVisual, false);
+    }
+
+    public boolean coldGapExempt() {
+        return coldGapExempt;
+    }
+
+    public ArcBlankBlock(Properties properties, boolean supportsPreheatVisual, boolean coldGapExempt) {
         super(properties.noOcclusion(), PushReaction.PUSH_PULL);
+        this.coldGapExempt = coldGapExempt;
         this.supportsPreheatVisual = supportsPreheatVisual;
         registerDefaultState(stateDefinition.any().setValue(HEAT, 0));
     }
