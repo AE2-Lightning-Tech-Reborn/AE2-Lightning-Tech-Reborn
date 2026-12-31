@@ -30,6 +30,8 @@ import com.moakiee.ae2lt.crafting.runtime.ExecuteLoopPattern;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCopyLimitPattern;
 import com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopBatchPatternDetails;
+import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
+import com.moakiee.thunderbolt.core.crafting.pattern.FuzzyPatternInputs;
 import com.moakiee.thunderbolt.core.crafting.loop.CraftingTaskPersistenceDefinition;
 import com.moakiee.thunderbolt.core.crafting.loop.ISeedPreservingCraftingTask;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftCore;
@@ -409,7 +411,15 @@ public final class TianshuDeferredReturnsGameTests {
 
     private static <T> T proxy(Class<T> type, Map<String, Object> values) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> values.containsKey(method.getName())
-                        ? values.get(method.getName()) : defaultValue(method.getReturnType())));
+                (proxy, method, args) -> {
+                    if (type == IGrid.class && method.getName().equals("getMachines")) {
+                        // This grid only contains the active ports. Other machine types have an empty set.
+                        var active = (Set<?>) values.getOrDefault("getActiveMachines", Set.of());
+                        return active.stream().filter(((Class<?>) args[0])::isInstance)
+                                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    }
+                    return values.containsKey(method.getName())
+                            ? values.get(method.getName()) : defaultValue(method.getReturnType());
+                }));
     }
 }

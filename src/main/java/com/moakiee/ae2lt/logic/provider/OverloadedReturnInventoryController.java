@@ -15,6 +15,9 @@ final class OverloadedReturnInventoryController {
     private final GenericStack[] pageSnapshot =
             new GenericStack[RETURN_SLOTS_PER_PAGE];
     private final int totalPages;
+    private final Runnable changeListener;
+    private int returnBatchDepth;
+    private boolean returnBatchNotified;
     private boolean syncing;
     private int currentPage;
 
@@ -25,15 +28,39 @@ final class OverloadedReturnInventoryController {
         totalPages = Math.max(1,
                 (patternCapacity + PATTERNS_PER_PAGE - 1) / PATTERNS_PER_PAGE);
         int fullSlots = totalPages * RETURN_SLOTS_PER_PAGE;
+        this.changeListener = changeListener;
         full = fullSlots > RETURN_SLOTS_PER_PAGE
-                ? UnlimitedReturnInventory.create(changeListener, filter, fullSlots)
-                : UnlimitedReturnInventory.create(changeListener, filter);
+                ? UnlimitedReturnInventory.create(this::onFullChanged, filter, fullSlots)
+                : UnlimitedReturnInventory.create(this::onFullChanged, filter);
         pageView = UnlimitedReturnInventory.create(() -> {
             if (!syncing) {
                 copyPageToFull();
                 changeListener.run();
             }
         }, filter);
+    }
+
+    // Keep the first wakeup and dirty mark synchronous. Later writes in the
+    // same dispatch need neither another grid reschedule nor another save.
+    // GenericStackInv's own batch may already be held by a capability user.
+    void beginReturnBatch() {
+        returnBatchDepth++;
+    }
+
+    void endReturnBatch() {
+        if (--returnBatchDepth == 0) {
+            returnBatchNotified = false;
+        }
+    }
+
+    private void onFullChanged() {
+        if (returnBatchDepth > 0) {
+            if (returnBatchNotified) {
+                return;
+            }
+            returnBatchNotified = true;
+        }
+        changeListener.run();
     }
 
     UnlimitedReturnInventory full() {

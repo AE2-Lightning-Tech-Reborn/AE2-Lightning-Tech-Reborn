@@ -25,6 +25,9 @@ public final class AlphaPortTestMod {
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
         add("arc_catalog_and_stand", "arc", 100, AlphaPortTestMod::arcCatalogAndStand);
+        add("adaptive_grid_card", "provider_grid", 100, ProviderOrderedInputGameTests::adaptiveSwitchAndCardOnlyInvalidateTheirOwnGrid);
+        add("adaptive_grid_merge_split", "provider_grid", 140, ProviderOrderedInputGameTests::adaptiveSwitchFollowsLiveGridMergeAndSplit);
+        add("wireless_budget_retry", "provider_grid", 160, ProviderOrderedInputGameTests::exhaustedWirelessBudgetDefersWithoutTakingInputs);
         add("adjacent_single", "ordered", 160, ProviderOrderedInputGameTests::adjacentSingle);
         add("adjacent_batch", "ordered", 160, ProviderOrderedInputGameTests::adjacentBatch);
         add("wireless_single", "ordered", 160, ProviderOrderedInputGameTests::wirelessSingle);

@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
  * Small lazy-invalidating due-time queue.
  *
  * <p>Each key has at most one live deadline. Rescheduling appends a new entry
- * and invalidates the previous one through a monotonically increasing token.
+ * and replaces the live entry in the index. Only that exact entry can fire.
  * Stale entries are discarded at the head and the heap is compacted when
  * rescheduling churn grows materially beyond the live-key count.</p>
  */
@@ -19,26 +19,22 @@ final class DueTaskQueue<K> {
     private static final int MIN_COMPACTION_SIZE = 64;
     private static final int COMPACTION_MULTIPLIER = 4;
 
-    private record Schedule(long dueTick, long token) {
+    private record Entry<K>(K key, long dueTick, long sequence) {
     }
 
-    private record Entry<K>(K key, long dueTick, long token, long sequence) {
-    }
-
-    private final Map<K, Schedule> schedules = new HashMap<>();
+    private final Map<K, Entry<K>> schedules = new HashMap<>();
     private final PriorityQueue<Entry<K>> entries = new PriorityQueue<>((left, right) -> {
         int dueComparison = Long.compare(left.dueTick(), right.dueTick());
         return dueComparison != 0
                 ? dueComparison
                 : Long.compare(left.sequence(), right.sequence());
     });
-    private long nextToken;
     private long nextSequence;
 
     void schedule(K key, long dueTick) {
-        long token = ++nextToken;
-        schedules.put(key, new Schedule(dueTick, token));
-        entries.add(new Entry<>(key, dueTick, token, nextSequence++));
+        var entry = new Entry<>(key, dueTick, nextSequence++);
+        schedules.put(key, entry);
+        entries.add(entry);
         compactIfNeeded();
     }
 
@@ -47,7 +43,7 @@ final class DueTaskQueue<K> {
     }
 
     void remove(K key) {
-        schedules.remove(key);
+        if (schedules.remove(key) != null) compactIfNeeded();
     }
 
     void retainAll(Set<K> retainedKeys) {
@@ -89,10 +85,7 @@ final class DueTaskQueue<K> {
     }
 
     private boolean isLive(Entry<K> entry) {
-        var schedule = schedules.get(entry.key());
-        return schedule != null
-                && schedule.token() == entry.token()
-                && schedule.dueTick() == entry.dueTick();
+        return schedules.get(entry.key()) == entry;
     }
 
     private void compactIfNeeded() {
@@ -102,11 +95,8 @@ final class DueTaskQueue<K> {
             return;
         }
 
-        entries.clear();
-        for (var scheduled : schedules.entrySet()) {
-            var value = scheduled.getValue();
-            entries.add(new Entry<>(
-                    scheduled.getKey(), value.dueTick(), value.token(), nextSequence++));
-        }
+        // PriorityQueue bulk removal heapifies once. Keep the original sequence and key
+        // instance even when an equal key was rescheduled at the same deadline.
+        entries.removeIf(entry -> !isLive(entry));
     }
 }
