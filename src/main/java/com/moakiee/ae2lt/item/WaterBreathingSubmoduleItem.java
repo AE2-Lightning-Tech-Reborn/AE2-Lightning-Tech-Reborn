@@ -2,12 +2,12 @@ package com.moakiee.ae2lt.item;
 
 import java.util.List;
 
+import net.minecraft.world.item.ItemStack;
+
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
-import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
+import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
 import com.moakiee.ae2lt.celestweave.ArmorPart;
 import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
-
-import net.minecraft.world.effect.MobEffects;
 
 public final class WaterBreathingSubmoduleItem extends AbstractSingleArmorSubmoduleItem {
 
@@ -16,8 +16,11 @@ public final class WaterBreathingSubmoduleItem extends AbstractSingleArmorSubmod
                 properties,
                 ArmorPart.HEAD,
                 WaterBreathingSubmodule.INSTANCE,
-                stack -> List.of(
-                        new DeviceCapability.StatusEffectGrant(MobEffects.WATER_BREATHING, 0),
-                        new DeviceCapability.PassiveDrain(ArmorOverloadRules.WATER_BREATHING_PASSIVE_DRAIN_FE)));
+                stack -> List.of());
+    }
+
+    @Override
+    public List<DeviceCapability> armorCapabilities(ItemStack armor, ItemStack module, CelestweaveArmorSubmodule function) {
+        return WaterBreathingSubmodule.INSTANCE.capabilities(armor);
     }
 }

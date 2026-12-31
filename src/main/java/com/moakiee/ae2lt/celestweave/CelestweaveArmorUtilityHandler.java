@@ -26,7 +26,8 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.SaturationSubmodule;
+import com.moakiee.ae2lt.celestweave.module.HelmetEffects;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector.ActiveCapability;
 import com.moakiee.ae2lt.celestweave.service.ArmorInteractionRangeService;
@@ -164,6 +165,7 @@ public final class CelestweaveArmorUtilityHandler {
     @SubscribeEvent
     public static void onMobEffectApplicable(MobEffectEvent.Applicable event) {
         LivingEntity player = event.getEntity();
+        if (!player.level().isClientSide()) HelmetEffects.yieldToExternalEffect(player, event.getEffectInstance());
         if (!ArmorWearer.canRun(player)
                 || !PurificationEffectRules.canPurify(event.getEffectInstance())) {
             return;
@@ -214,7 +216,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.FoodSustain foodSustain)) {
                 continue;
             }
-            if (SaturationSubmodule.getCooldown(active.armor(), player) > 0) {
+            if (WaterBreathingSubmodule.getCooldown(active.armor(), player) > 0) {
                 continue;
             }
             int intervalTicks = Math.max(1, foodSustain.checkIntervalTicks());
@@ -224,7 +226,7 @@ public final class CelestweaveArmorUtilityHandler {
             int currentFood = foodData.getFoodLevel();
             float currentSaturation = foodData.getSaturationLevel();
             if (currentFood >= targetFood && currentSaturation >= targetSaturation) {
-                SaturationSubmodule.setCooldown(active.armor(), player, intervalTicks);
+                WaterBreathingSubmodule.setCooldown(active.armor(), player, intervalTicks);
                 return;
             }
             if (currentFood < targetFood) {
@@ -233,7 +235,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (currentSaturation < targetSaturation) {
                 foodData.setSaturation(Math.max(currentSaturation, targetSaturation));
             }
-            SaturationSubmodule.setCooldown(active.armor(), player, intervalTicks);
+            WaterBreathingSubmodule.setCooldown(active.armor(), player, intervalTicks);
             return;
         }
     }

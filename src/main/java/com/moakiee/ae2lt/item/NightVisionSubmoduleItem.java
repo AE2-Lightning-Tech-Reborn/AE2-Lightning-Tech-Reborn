@@ -2,6 +2,8 @@ package com.moakiee.ae2lt.item;
 
 import java.util.List;
 
+import net.minecraft.world.item.ItemStack;
+
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
 import com.moakiee.ae2lt.celestweave.ArmorPart;
@@ -19,5 +21,14 @@ public final class NightVisionSubmoduleItem extends AbstractSingleArmorSubmodule
                 stack -> List.of(
                         new DeviceCapability.StatusEffectGrant(MobEffects.NIGHT_VISION, 0),
                         new DeviceCapability.PassiveDrain(ArmorOverloadRules.NIGHT_VISION_PASSIVE_DRAIN_FE)));
+    }
+
+    @Override
+    public List<DeviceCapability> armorCapabilities(ItemStack armor, ItemStack module,
+            com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule function) {
+        if (NightVisionSubmodule.grantsNightVision(armor)) return capabilities(module);
+        return NightVisionSubmodule.isFogRemovalEnabled(armor)
+                ? List.of(new DeviceCapability.PassiveDrain(ArmorOverloadRules.NIGHT_VISION_PASSIVE_DRAIN_FE))
+                : List.of();
     }
 }

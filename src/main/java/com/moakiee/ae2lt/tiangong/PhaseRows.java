@@ -27,7 +27,7 @@ import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleOptionUi;
 import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
-import com.moakiee.ae2lt.celestweave.module.SaturationSubmodule;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.item.railgun.RailgunEnergyRules;
 import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
@@ -308,7 +308,7 @@ final class PhaseRows {
                             appendRow(details, sub.name().copy().append(" · ").append(option.label()), option.value());
                     }
                     int cooldown = sub == DashSubmodule.INSTANCE ? DashSubmodule.getCooldown(stack, s.player)
-                            : sub == SaturationSubmodule.INSTANCE ? SaturationSubmodule.getCooldown(stack, s.player) : -1;
+                            : sub == WaterBreathingSubmodule.INSTANCE ? WaterBreathingSubmodule.getCooldown(stack, s.player) : -1;
                     if (cooldown >= 0) appendRow(details, sub.name(), tr("module_cooldown", Math.ceilDiv(cooldown, 20)));
                 }
             } else {

@@ -322,7 +322,6 @@ public class AE2LightningTech {
                         // 苍穹织雷头部模块
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_SATURATION);
 
                         // 苍穹织雷胸部模块
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
@@ -803,6 +802,9 @@ public class AE2LightningTech {
             ThunderboltPlanningEngine.registerLoopFallback(AutoLoopPlanning::capture);
             CraftingPlanningEngines.registerExactBackend(ThunderboltV3PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
             CraftingPlanningEngines.registerExactBackend(ThunderboltV2PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
+            if (net.neoforged.fml.ModList.get().isLoaded("ad_astra")) {
+                com.moakiee.ae2lt.integration.adastra.AdAstraLifeSupport.register();
+            }
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();
             appeng.api.networking.GridServices.register(
                     com.moakiee.ae2lt.logic.management.NetworkDeviceIndex.class,

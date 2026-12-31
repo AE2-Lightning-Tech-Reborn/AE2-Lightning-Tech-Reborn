@@ -24,6 +24,7 @@ import com.moakiee.ae2lt.network.FlightInertiaSyncPacket;
 import com.moakiee.ae2lt.network.PhaseLockProtectionSyncPacket;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightMode;
 import com.moakiee.ae2lt.celestweave.module.PhaseLockSubmodule;
@@ -433,7 +434,18 @@ public final class CelestweaveArmorState {
             List<InstalledSubmodule> installedSubmodules,
             HolderLookup.Provider registries) {
         UUID id = ensureArmorId(armor);
-        pruneRemovedRuntime(id, installedSubmoduleIds(installedSubmodules));
+        var installed = installedSubmoduleIds(installedSubmodules);
+        if (player != null && !player.level().isClientSide() && armorPart(armor) == ArmorPart.HEAD) {
+            for (var effect : List.of(NightVisionSubmodule.INSTANCE, WaterBreathingSubmodule.INSTANCE)) {
+                if (!installed.contains(effect.id()) && isSubmoduleRuntimeActive(armor, effect.id())) {
+                    effect.onDeactivated(player, Dist.DEDICATED_SERVER, armor);
+                    if (effect == NightVisionSubmodule.INSTANCE && player instanceof ServerPlayer server) {
+                        syncNightVisionSettingsToClient(server, armor);
+                    }
+                }
+            }
+        }
+        pruneRemovedRuntime(id, installed);
         return snapshot(player, armor, registries, true);
     }
 
@@ -671,7 +683,8 @@ public final class CelestweaveArmorState {
         PacketDistributor.sendToPlayer(player, new CelestweaveSubmoduleActivePacket(
                 ensureArmorId(armor),
                 NightVisionSubmodule.INSTANCE.id(),
-                isSubmoduleRuntimeActive(armor, NightVisionSubmodule.INSTANCE.id())
+                NightVisionSubmodule.INSTANCE.isInstalled(armor, player.registryAccess())
+                        && isSubmoduleRuntimeActive(armor, NightVisionSubmodule.INSTANCE.id())
                         && NightVisionSubmodule.isFogRemovalEnabled(armor)));
     }
 

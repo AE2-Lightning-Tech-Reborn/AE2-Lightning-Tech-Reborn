@@ -130,6 +130,16 @@ public abstract class AbstractCelestweaveArmorSubmodule implements CelestweaveAr
         return new CelestweaveArmorSubmoduleConfigChoice(value, label);
     }
 
+    protected boolean enabled(ItemStack armor, String key) {
+        var options = getOptions(armor);
+        return !options.contains(key, Tag.TAG_BYTE) || options.getBoolean(key);
+    }
+
+    protected CelestweaveArmorSubmoduleConfig toggle(ItemStack armor, String key) {
+        return config(key, Component.translatable("ae2lt.celestweave.config." + key),
+                ByteTag.valueOf(enabled(armor, key)), booleanChoices(), null);
+    }
+
     protected List<CelestweaveArmorSubmoduleConfigChoice> booleanChoices() {
         return List.of(
                 choice(ByteTag.valueOf(false), Component.translatable("ae2lt.celestweave.screen.flag.no")),

@@ -197,6 +197,7 @@ public final class AE2LTCommonConfig {
         return VALUES.teslaCoilExtremeHighVoltageFe.get();
     }
 
+    public static int lifeSupportHealingIntervalTicks() { return VALUES.lifeSupportHealingIntervalTicks.get(); }
     public static int overloadArmorPurificationPeriodTicks() { return VALUES.overloadArmorPurificationPeriodTicks.get(); }
     public static boolean overloadArmorPurificationBeneficialEffects() { return VALUES.overloadArmorPurificationBeneficialEffects.get(); }
     public static boolean overloadArmorPurificationNeutralEffects() { return VALUES.overloadArmorPurificationNeutralEffects.get(); }
@@ -330,6 +331,7 @@ public final class AE2LTCommonConfig {
         private final ModConfigSpec.IntValue frequencyCardInvalidCleanupRequiredChecks;
         private final ModConfigSpec.IntValue frequencyCardCleanupBatchSize;
 
+        private final ModConfigSpec.IntValue lifeSupportHealingIntervalTicks;
         private final ModConfigSpec.IntValue overloadArmorPurificationPeriodTicks;
         private final ModConfigSpec.BooleanValue overloadArmorPurificationBeneficialEffects;
         private final ModConfigSpec.BooleanValue overloadArmorPurificationNeutralEffects;
@@ -598,6 +600,9 @@ public final class AE2LTCommonConfig {
             builder.pop();
 
             builder.push("utility");
+            lifeSupportHealingIntervalTicks = builder
+                    .comment("Ticks per life support heal of 1 HP for 5000 FE. Zero disables healing.")
+                    .defineInRange("lifeSupportHealingIntervalTicks", 0, 0, 72_000);
             overloadArmorSaturationCheckIntervalTicks = builder
                     .comment("Ticks between saturation sustain checks.")
                     .defineInRange("saturationCheckIntervalTicks", 20, 1, 20 * 60 * 60);

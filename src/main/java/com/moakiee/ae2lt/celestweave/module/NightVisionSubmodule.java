@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,7 +21,7 @@ public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodul
     // Client effects keep counting down while server ticks or refresh packets stall. Renew our
     // grant after 60 server ticks, leaving headroom above vanilla's 200-tick fade window.
     private static final int EFFECT_DURATION_TICKS = 1_200;
-    private static final int REFRESH_THRESHOLD_TICKS = EFFECT_DURATION_TICKS - 60;
+    public static final String NIGHT = "night_vision";
 
     private NightVisionSubmodule() {}
 
@@ -53,7 +52,7 @@ public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodul
 
     @Override
     public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
-        return List.of(config(
+        return List.of(toggle(armor, NIGHT), config(
                 REMOVE_FOG_CONFIG_KEY,
                 Component.translatable("ae2lt.celestweave.config.remove_fog"),
                 ByteTag.valueOf(isFogRemovalEnabled(armor)),
@@ -61,12 +60,8 @@ public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodul
                 Component.translatable("ae2lt.celestweave.config.remove_fog.hint")));
     }
 
-    @Override
-    public boolean setConfig(ItemStack armor, String key, @Nullable Tag value) {
-        if (!REMOVE_FOG_CONFIG_KEY.equals(key) || !(value instanceof ByteTag)) {
-            return false;
-        }
-        return super.setConfig(armor, key, value);
+    public static boolean grantsNightVision(ItemStack armor) {
+        return INSTANCE.enabled(armor, NIGHT);
     }
 
     public static boolean isFogRemovalEnabled(ItemStack armor) {
@@ -78,21 +73,21 @@ public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodul
     @Override
     public void onActivated(@Nullable LivingEntity player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER) {
-            applyEffect(player);
+            HelmetEffects.update(player, MobEffects.NIGHT_VISION, grantsNightVision(armor), EFFECT_DURATION_TICKS);
         }
     }
 
     @Override
     public void onDeactivated(@Nullable LivingEntity player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER) {
-            player.removeEffect(MobEffects.NIGHT_VISION);
+            HelmetEffects.clear(player, MobEffects.NIGHT_VISION);
         }
     }
 
     @Override
     public int tickActive(@Nullable LivingEntity player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER) {
-            applyEffect(player);
+            HelmetEffects.update(player, MobEffects.NIGHT_VISION, grantsNightVision(armor), EFFECT_DURATION_TICKS);
         }
         return 0;
     }
@@ -110,21 +105,5 @@ public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodul
     @Override
     public int tickActive(@Nullable Player player, Dist dist, ItemStack armor) {
         return tickActive((LivingEntity) player, dist, armor);
-    }
-
-    private static void applyEffect(LivingEntity player) {
-        var currentEffect = player.getEffect(MobEffects.NIGHT_VISION);
-        if (currentEffect != null && !currentEffect.endsWithin(REFRESH_THRESHOLD_TICKS)) {
-            return;
-        }
-
-        // Matching the existing amplifier lets vanilla extend stronger night vision too.
-        player.addEffect(new MobEffectInstance(
-                MobEffects.NIGHT_VISION,
-                EFFECT_DURATION_TICKS,
-                currentEffect == null ? 0 : currentEffect.getAmplifier(),
-                false,
-                false,
-                true));
     }
 }

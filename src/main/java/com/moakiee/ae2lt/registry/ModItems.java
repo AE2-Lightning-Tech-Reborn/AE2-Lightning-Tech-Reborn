@@ -32,7 +32,6 @@ import com.moakiee.ae2lt.item.ReflectSubmoduleItem;
 import com.moakiee.ae2lt.item.OverloadProtectionSubmoduleItem;
 import com.moakiee.ae2lt.item.FlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PurificationSubmoduleItem;
-import com.moakiee.ae2lt.item.SaturationSubmoduleItem;
 import com.moakiee.ae2lt.item.DigAffinitySubmoduleItem;
 import com.moakiee.ae2lt.item.MultidimensionalProtectionSubmoduleItem;
 import com.moakiee.ae2lt.item.MekanismProtectionSubmoduleItem;
@@ -399,11 +398,6 @@ public final class ModItems {
                             properties,
                             MekanismProtectionSubmodule.LASER),
                     new Item.Properties());
-
-    public static final DeferredItem<SaturationSubmoduleItem> CELESTWEAVE_SUBMODULE_SATURATION = ITEMS.registerItem(
-            "module_saturation",
-            SaturationSubmoduleItem::new,
-            new Item.Properties());
 
     public static final DeferredItem<DigAffinitySubmoduleItem> CELESTWEAVE_SUBMODULE_DIG_AFFINITY = ITEMS.registerItem(
             "module_dig_affinity",
