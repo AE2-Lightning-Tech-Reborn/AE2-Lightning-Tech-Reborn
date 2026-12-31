@@ -548,6 +548,7 @@ tasks.matching { it.name == 'runPatternMigrationClient' }.configureEach {
 }
 if (providers.gradleProperty('ae2ltPatternMigrationTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/logic/craft/migration/PatternMigrationGameTests.java',
+                                   'com/moakiee/ae2lt/logic/craft/migration/PatternAccessTerminalGameTests.java',
                                    'com/moakiee/ae2lt/logic/craft/migration/PatternMigrationDiskGameTests.java',
                                    'com/moakiee/ae2lt/debug/PatternMigrationClientProbe.java'])
 }

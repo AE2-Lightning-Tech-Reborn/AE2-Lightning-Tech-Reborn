@@ -29,6 +29,7 @@
     "CraftingCPURecordAccessor",
     "TimeWheelCraftingCPUCyclerMixin",
     "AEBaseMenuManagedSlotClickMixin",
+    "PatternAccessTermMenuMixin",
     "TianshuBlankPatternSlotMixin",
     "AnnihilationPlaneFirmamentDustMixin",
     "PatternProviderLogicAccessor",
