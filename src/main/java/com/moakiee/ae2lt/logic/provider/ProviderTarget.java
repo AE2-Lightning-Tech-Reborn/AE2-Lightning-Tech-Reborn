@@ -576,6 +576,10 @@ public class ProviderTarget extends TargetAddress {
                 int cappedCopies = (int) Math.min(remaining, SINGLE_INPUT_DIRECT_CAP);
                 var chunk = pushChunk.apply(cappedCopies);
                 if (chunk.globalAbort()) {
+                    directOwned += chunk.ownedCopies();
+                    if (chunk.ownedCopies() > 0L && !chunk.fullyInserted()) {
+                        clampNormalStateAfterOverflow(pattern, state, now);
+                    }
                     return new BatchDispatchResult(directOwned, true, false);
                 }
                 if (chunk.ownedCopies() <= 0L) {
@@ -589,6 +593,10 @@ public class ProviderTarget extends TargetAddress {
                     if (hint > 0 && hint < cappedCopies) {
                         var retry = pushChunk.apply(hint);
                         if (retry.globalAbort()) {
+                            directOwned += retry.ownedCopies();
+                            if (retry.ownedCopies() > 0L && !retry.fullyInserted()) {
+                                clampNormalStateAfterOverflow(pattern, state, now);
+                            }
                             return new BatchDispatchResult(directOwned, true, false);
                         }
                         if (retry.ownedCopies() > 0L) {
@@ -644,6 +652,10 @@ public class ProviderTarget extends TargetAddress {
             boolean requestLimited = chunkCopies < nextChunk;
             var chunk = pushChunk.apply(chunkCopies);
             if (chunk.globalAbort()) {
+                ownedCopies += chunk.ownedCopies();
+                if (chunk.ownedCopies() > 0L && !chunk.fullyInserted()) {
+                    clampNormalStateAfterOverflow(pattern, state, now);
+                }
                 return new BatchDispatchResult(ownedCopies, true, false);
             }
             if (chunk.ownedCopies() <= 0L) {
