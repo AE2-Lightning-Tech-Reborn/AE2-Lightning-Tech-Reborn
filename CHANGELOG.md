@@ -7,16 +7,18 @@
 **升级前请备份旧世界。** 本次不转换退役物品、已装模块和旧相位方案。请重新装配装备并保存新方案。
 
 - 天工、电磁炮和护甲共享速度、距离与闪电代偿模块。相位库按同一物品的最大需求备货，各部位独立保存开关和档位。
-- 独立电磁炮的蓄力与闪电代偿分开安装。天工炮形态内置蓄力。蓄力和闪电代偿模块暂未提供合成配方，使用默认缺失纹理。
-- 头盔整合视觉增强和生命维持，净化接管辐射处理，四级护盾均可反伤并吸收 Mekanism 激光。
+- 独立电磁炮的蓄力与闪电代偿分开安装。天工炮形态内置蓄力。两种模块都可在闪电装配室合成。
+- 头盔整合视觉增强和生命维持，四级护盾均可独立开关反伤。安装 Ad Astra 后可开启个人供氧和温控。移除模组后保留这两项设置，头盔方案仍可应用。
+- 安装 Mekanism 后，净化可处理辐射，四级护盾可吸收激光并回充。净化和矩阵护盾会切换到对应的联动配方。
 
 ### Equipment modules
 
 **Back up existing worlds before upgrading.** Retired items, installed modules and old phase presets are not migrated. Refit your equipment and save new presets.
 
 - Tiangong, railguns and armor share Speed, Distance and Lightning Compensation modules. The bank stores the highest demand per item. Each piece keeps its own settings.
-- Railguns now use separate Charge and Lightning Compensation modules. Tiangong has built-in charging in Railgun form. Both new modules currently use missing textures and have no crafting recipes.
-- Helmets combine vision and life support options. Purification handles radiation. All four shields support damage reflection and Mekanism laser absorption.
+- Railguns now use separate Charge and Lightning Compensation modules. Tiangong has built-in charging in Railgun form. Craft both modules in the Lightning Assembly Chamber.
+- Helmets combine vision and life support options. All four shield tiers can toggle reflection independently. Ad Astra adds personal oxygen and temperature controls. Helmet presets keep both settings and remain usable if Ad Astra is removed.
+- With Mekanism installed, Purification clears radiation and shields absorb lasers to recharge armor. Purification and Matrix Shield use their Mekanism recipes when available.
 
 ### 已移除的物品 ID · Removed item IDs
 

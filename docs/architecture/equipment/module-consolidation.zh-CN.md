@@ -1,21 +1,19 @@
-# 苍穹织雷、天工与电磁炮模块整合开发设计
+# 苍穹织雷、天工与电磁炮模块整合规范
 
-**临时开发文档，开发与验收完成后删除。**
-
-目标环境为 Minecraft 1.21.1、NeoForge 21.1.220、Java 21。现有行为以 `alpha` 的 `32f8be16` 为准。下文描述目标行为，数值待定项见文末。
+适用于 Minecraft 1.21.1、NeoForge 21.1.220、Java 21。各阶段变更与回归结果见[开发记录](module-development.zh-CN.md)。
 
 ## 1. 改动范围
 
-沿用现有装备工作站、相位库、G 配置页和战斗结算。参考 `feat/celestweave-module-consolidation` 的 `8f61e831` 移植功能，按当前六种装备重新定义模块的适用范围、数量和效果。
+沿用现有装备工作站、相位库、G 配置页和战斗结算。六种装备按目标部位确定同一模块的安装上限和效果。
 
 - **通用模块**按目标装备提供能力。速度和距离可用于手持装备与护甲，闪电代偿覆盖六种装备。
 - **护甲模块**按用途合并。一个物品可提供多个功能，各功能可分别配置，计费和事件处理按实际生效的能力执行。
-- **存档**不做本次模块改版的旧物品转换、已装模块替换或旧相位方案迁移。发布说明须列出移除的 ID，提醒旧世界升级前备份。开发验收使用新建世界和新方案。
-- **美术**保留现有贴图与沿用物品的模型引用。新增模块暂用游戏默认紫黑缺失纹理。暂不制作外观资源包，不接入方块透视。
+- **存档**升级前备份旧世界。本次改版不迁移退役物品、已装模块和旧相位方案。升级后重新装配并保存新方案。
+- **美术**蓄力和闪电代偿使用与现有模块同风格的 16 × 16 物品贴图，图案分别为递增蓄力柱和带加号的闪电。
 
 ## 2. 模块注册与配方
 
-以下 ID 均省略 `ae2lt:`。计划改名 5 种、移除 8 种、新增 2 种，净减少 6 种物品。显示名称和功能可以变化，沿用物品保留注册 ID。
+以下 ID 均省略 `ae2lt:`。改名 5 种、移除 8 种、新增 2 种，净减少 6 种物品。显示名称和功能可以变化，沿用物品保留注册 ID。
 
 | 处理 | 物品 ID | 新名称或功能去向 |
 | --- | --- | --- |
@@ -35,9 +33,7 @@
 | 新增 | `railgun_module_charge` | 蓄力模块 |
 | 新增 | `module_compensation` | 闪电代偿模块 |
 
-在 `data/ae2lt/recipe/lightning_assembly/` 删除退役物品的产出配方，为两个新模块分别提供合成途径。`railgun_form_module.json` 的过载内核原料换成蓄力模块。更新享辐进度 `advancement/main/radiation_assimilation.json` 的图标与描述，改用净化模块，保留实际辐射回血的触发条件。
-
-同步检查 `ModItems`、创造栏、JEI、装备提示、缺件提示、语言文件和中英文指南。清理指向已移除物品的配方与展示引用。新模块缺图的例外仅适用于上表两项，保留现有物品的贴图检查。
+蓄力和闪电代偿分别在闪电装配室合成，电磁炮形态使用蓄力模块作为原料。净化和矩阵护盾各有两份配方，按 Mekanism 加载状态选择其中一份。安装 Mekanism 后才加载享辐进度，图标使用净化模块，触发条件为实际通过辐射回血。
 
 ## 3. 通用模块与安装上限
 
@@ -81,7 +77,7 @@
 ### 瞳 · 视觉增强与生命维持
 
 - **视觉增强**保留当前除雾实现，增加独立夜视开关，默认两项开启。只开除雾时不授予夜视，失明和黑暗仍按原有规则遮挡视野。关闭功能时保留来自药水或其他来源的夜视。
-- **生命维持**分别控制水下呼吸、补充饥饿值、补充饱和度与常规回血。建议服务器以 tick 配置回血间隔，每次 1 点生命，默认 0 表示关闭。安装 Ad Astra 时提供个人供氧和温控开关，停机后恢复环境判定。
+- **生命维持**分别控制水下呼吸、补充饥饿值、补充饱和度与常规回血。服务器通过 `lifeSupportHealingIntervalTicks` 设置回血间隔，每次恢复 1 点生命，默认 0 表示关闭。安装 Ad Astra 后，头盔才提供个人供氧和温控。卸载后隐藏这两项，方案保留开关值，其余功能照常工作。
 
 ### 心 · 净化与防护
 
@@ -98,10 +94,10 @@
 | 过载防护 | 全额抵扣并提供免死 | 保留护盾与免死共用窗口、死亡递增费用 |
 | 多维防护 | 全额抵扣并提供免死 | 防护和免死无需 FE 与闪电 |
 
-四级均内置以下两项独立能力。
+四级防护均支持反伤，安装 Mekanism 后还可吸收激光。
 
 - **反伤**在 G 页独立开关。沿用符合条件的攻击来源、30% 比例、每点反伤 5,000 FE 与防递归规则。一次攻击最多反伤一次，反伤支付失败不撤销已生效的防护。
-- **激光吸收**在 Mekanism 光束命中阶段吸收全部激光，按实际吸收的焦耳换算 FE，再乘服务器配置的回充效率，建议默认 100%。先充胸甲，再分给其他部位。满电时溢出耗散，同一束光不重复触发伤害回调充电。
+- **激光吸收**在光束命中阶段吸收全部激光，按实际吸收的焦耳换算 FE，再乘服务器配置 `shieldLaserRecoveryPercent` 指定的回充比例，四级共用，默认 100%。先充胸甲，再分给其他部位。满电时溢出耗散，同一束光不重复触发伤害回调充电。
 
 ### 径、阶与胸甲的移动配置
 
@@ -114,20 +110,20 @@
 
 保留护腿飞行互斥组、鞘翅开关、悬停、推进与相位飞行模式。靴子挖掘适应分别处理水下和空中惩罚，可与胸甲基础挖掘速度叠加。停机、卸下装备或切换方案后移除对应属性修饰符。相位锁定时，冲刺扣费与冷却写入实际护甲。
 
-## 6. 分步实施与代码入口
+## 6. 代码入口
 
-Java 类均位于 `com.moakiee.ae2lt` 及其子包。按以下顺序拆分改动，每步同步更新相关测试。
+以下类均位于 `com.moakiee.ae2lt` 及其子包。
 
 | 步骤 | 主要入口 | 实现要点 |
 | --- | --- | --- |
 | 1. 统一装配判断 | `device/module/OverloadDeviceModuleItem`、`CelestweaveArmorState`、`RailgunModuleStorage`、`TiangongModuleStorage` | 明确设备、槽位与数量参数，区分单件装备上限和库内上限。避免用默认胸甲推断所有设备的能力 |
 | 2. 接入投影与配置 | `tiangong/PhaseProjection`、`PhaseStorage`、`PhaseResolver`、`OrderDemand`、`PhaseRows` | 保留需求取最大值的逻辑，分别校验库容量和单件需求。校验 G 页配置、互斥组、投影降级与缺件提示 |
-| 3. 拆分内核 | `RailgunModuleEntries`、`RailgunChargeService`、`RailgunFireService`、`RailgunPayment`、`ArmorLightningService` | 结构检查保留 `RailgunStructuralCore.hasCore`。分别判断形态可用、允许蓄力和代偿比例，替换形态投影时注入旧内核的做法 |
+| 3. 拆分内核 | `RailgunModuleEntries`、`RailgunChargeService`、`RailgunFireService`、`RailgunPayment`、`ArmorLightningService` | 结构检查保留 `RailgunStructuralCore.hasCore`。分别判断形态可用、允许蓄力和代偿比例，炮形态直接提供蓄力能力 |
 | 4. 接入速度与距离 | `RailgunModuleItem`、`ArmorMovementAssistService`、`DashSubmodule`、`DashPacket` | 保留天工共享模块识别。按部位选择属性、设置与费用，通过 `CelestweaveEquipmentAccess` 取实际装备 |
 | 5. 合并护甲能力 | `ArmorCapabilityCollector`、`ArmorEnergyService`、`CelestweaveArmorUtilityHandler`、`CelestweaveArmorDamageHandler`、`ArmorMitigationRules` | 为每个生效功能收集其自身能力。统一处理被动费用、触发费用和按次效果 |
-| 6. 联动与资源收尾 | `MekanismArmorIntegration`、`AE2LTCommonConfig`、`AE2LightningTech`、`ModItems` | 按模组加载状态注册联动，优先使用公开 API 与现有事件。核对配方、进度、展示、资源与测试引用 |
+| 6. 联动与资源收尾 | `MekanismArmorIntegration`、`AE2LTCommonConfig`、`AE2LightningTech`、`ModItems` | 通过 `EquipmentIntegrations` 控制事件、能力和配置，使用 NeoForge 加载条件筛选配方、进度与激光 Mixin |
 
-**避免重复结算。** 当前 `ArmorCapabilityCollector` 会在遍历每个激活子模块时读取整件物品的能力列表。合并后应让每项能力归属明确的功能或共享费用，关闭其中一项只移除对应效果。不要按物品 ID 全局去重，否则会丢失第二枚手持速度模块或其他护甲部位的效果。能力收集和耗能服务必须使用相同的生效条件。
+护甲能力收集和耗能服务使用相同的部位、开关与穿戴者条件。夜视和除雾共用一笔费用，补食和饱和共用另一笔费用。同一模块跨部位独立生效，闪电代偿按整套护甲汇总一次。
 
 ## 7. 验收用例
 
@@ -141,26 +137,29 @@ Java 类均位于 `com.moakiee.ae2lt` 及其子包。按以下顺序拆分改动
 | 护盾 | 逐级验证撞墙、火焰、普通与硬伤害。相位护盾受 2,048 点普通伤害时剩余约 204.8 点，计费基数为 1,024。验证连击窗口、免死、反伤开关及双方反伤不递归 |
 | 激光 | 测试空电、胸甲满电、全套满电与回充效率为 0 的场景。吸收率保持 100%，总回充不超过折算后的可用能量 |
 | 移动与锁定 | 验证陆地、水下、游泳、飞行切换，叠加挖掘适应。锁定护甲后冲刺一次只扣 50,000 FE，冷却期间再次触发不扣费 |
-| 资源与联动 | 新建世界检查 JEI、配方、进度、创造栏及缺件名称。仅两个新增模块允许紫黑占位。分别在无联动、带 Mekanism、带 Ad Astra 的环境验证客户端和专用服务端 |
+| 资源与联动 | 新建世界检查 JEI、配方、进度、创造栏及缺件名称。检查新模块贴图、配方互斥和联动选项。分别验证无联动、仅 Mekanism、仅 Ad Astra、双联动的客户端和专用服务端 |
 
 ### 测试入口
 
-在仓库根目录运行。先更新 `OverloadCoreModuleTest`、`TiangongSharedModuleTest`、`PhaseOrdersTest`、`PhaseConfigurationTest`、`ArmorMitigationRulesTest`、`MekanismProtectionContractTest`、`ArmorModuleTextureContractTest` 及旧配方断言，保留对新行为的等价覆盖。
+在仓库根目录运行。联动检查将 `equipmentIntegration` 分别设为 `none`、`mekanism`、`ad_astra`、`both`。客户端截图输出到 `build/reports/equipment/<组合名>/`。
 
 ```powershell
 .\gradlew.bat test
 .\gradlew.bat runTiangongGameTestServer
 .\gradlew.bat -I scripts/railgun-beam-test.init.gradle runGameTestServer
 .\gradlew.bat -I scripts/owned-entity-armor-test.init.gradle runGameTestServer
+.\gradlew.bat -I scripts/vision-flight-options-test.init.gradle runGameTestServer
+.\gradlew.bat -I scripts/equipment-integration-test.init.gradle -PequipmentIntegration=both runGameTestServer runClient --no-configuration-cache
 ```
 
-两个隔离脚本会筛选运行时依赖。另用加载对应模组的环境验证辐射、激光、供氧和温控，并在客户端核对 G 页和视觉效果。
+## 8. 护甲运行费用
 
-## 8. 实施前待定项
-
-| 项目 | 建议起点 | 需要决定的内容 |
+| 功能 | 消耗 | 计费条件 |
 | --- | --- | --- |
-| 配方成本 | 蓄力和代偿分别合成，合并模块沿用主物品配方起步 | 原过载内核成本如何分配，净化、生命维持和防护配方是否提价，未装 Mekanism 时保留基础配方 |
-| 生命维持能耗 | 水下呼吸和饱和沿用现有费用，常规回血默认关闭 | 补食和补饱和是否共用一次费用，额外回血、供氧与温控的 FE 成本 |
-| 激光回充 | 四级先共用 100% 默认值 | 是否分级配置回充效率，防护吸收率保持 100% |
-| 冲刺手感 | 沿用倍率档和 1 倍基础冲量 | 实测 4 倍冲刺在狭窄空间、相位飞行与服务端移动校验下的表现，再定最高档 |
+| 夜视和除雾 | 2,000 FE/t | 至少一项启用 |
+| 水下呼吸 | 2,000 FE/t | 功能启用 |
+| 补食和饱和 | 1,200 FE/t | 玩家处于生存或冒险模式，至少一项启用 |
+| 常规回血 | 5,000 FE/次 | 间隔大于 0 且实际回血 |
+| 个人供氧与温控 | 各 1,000 FE/t | 已安装 Ad Astra，按开关独立计费 |
+| 反伤 | 5,000 FE/点 | 按反弹伤害计费 |
+| 冲刺 | 50,000 FE/次 | 冷却结束后触发，基础水平冲量为 1.8，乘以所选距离倍率 |
