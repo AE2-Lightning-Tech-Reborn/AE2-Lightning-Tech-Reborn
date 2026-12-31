@@ -1,0 +1,12 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:polished_granite",
+  "state_machine": {
+    "initial": "cold",
+    "states": {
+      "cold": {"transitions": [{"length_groups": [[4]], "next": "done", "on_commit": "ae2lt:arc_repair"}]},
+      "repair": {"transitions": [{"length_groups": [[4]], "next": "done"}]}
+    },
+    "results": {"done": "minecraft:gold_block"}
+  }
+}

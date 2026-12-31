@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc;
 
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
+import com.moakiee.ae2lt.arc.engine.ArcFactoryPlanner;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
@@ -17,6 +18,10 @@ public final class ArcProcessingConfig {
     private static ModConfigSpec.BooleanValue enableArcEntityDamage;
     private static ModConfigSpec.DoubleValue arcEntityDamageAmount;
     private static ModConfigSpec.IntValue visualSyncRangeBlocks;
+    private static ModConfigSpec.IntValue maxFactoryOrders;
+    private static ModConfigSpec.IntValue maxFactoryRecords;
+    private static ModConfigSpec.IntValue maxFactoryTransitions;
+    private static ModConfigSpec.IntValue maxFactoryTrials;
 
     private ArcProcessingConfig() {
     }
@@ -53,7 +58,19 @@ public final class ArcProcessingConfig {
         visualSyncRangeBlocks = builder
                 .comment("Range in blocks within which players receive active arc polyline visual packets.")
                 .defineInRange("visualSyncRangeBlocks", 64, 16, 256);
+        builder.push("automaticFactory");
+        maxFactoryOrders = builder.defineInRange("ordersPerRecipe", 32, 1, 1024);
+        maxFactoryRecords = builder.defineInRange("recordsPerState", 32, 1, 1024);
+        maxFactoryTransitions = builder.defineInRange("transitionAttempts", 16384, 1, 1000000);
+        maxFactoryTrials = builder.defineInRange("trialSteps", 65536, 1, 10000000);
         builder.pop();
+        builder.pop();
+    }
+
+    public static ArcFactoryPlanner.Limits factoryLimits() {
+        if (maxFactoryOrders == null) return ArcFactoryPlanner.Limits.DEFAULT;
+        return new ArcFactoryPlanner.Limits(maxFactoryOrders.get(), maxFactoryRecords.get(),
+                maxFactoryTransitions.get(), maxFactoryTrials.get());
     }
 
     /** Enforces the hard spec invariant: even integer >= 4 gt. */

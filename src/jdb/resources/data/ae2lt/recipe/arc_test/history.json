@@ -1,0 +1,16 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:cracked_stone_bricks",
+  "state_machine": {
+    "initial": "active",
+    "states": {
+      "active": {
+        "transitions": [
+          {"length_groups": [[6,6]], "next": "active", "on_commit": "ae2lt:arc_history"},
+          {"fallback": true, "next": "active", "on_commit": "ae2lt:arc_history"},
+          {"idle": true, "next": "active", "on_commit": "ae2lt:arc_history"}
+        ]
+      }
+    }
+  }
+}

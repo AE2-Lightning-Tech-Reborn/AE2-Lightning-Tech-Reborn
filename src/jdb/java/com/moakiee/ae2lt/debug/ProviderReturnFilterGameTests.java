@@ -17,6 +17,7 @@ import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.Provid
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.logic.VacuumArea;
 import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.blockentity.ExtendedOverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.item.ExtendedOverloadedPatternProviderUpgradeItem;
@@ -106,13 +107,36 @@ public final class ProviderReturnFilterGameTests {
     }
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 60)
+    public static void sharedProviderUpgradeSlots(GameTestHelper h) {
+        h.setBlock(POS, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get());
+        OverloadedPatternProviderBlockEntity provider = h.getBlockEntity(POS);
+        var registries = h.getLevel().registryAccess();
+        var induction = com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard();
+        if (induction != null) {
+            h.assertTrue(provider.getUpgrades().addItems(new ItemStack(induction)).isEmpty(), "install induction");
+        }
+        var card = new ItemStack(ModItems.VACUUM_CARD.get());
+        var upgrades = provider.getUpgrades();
+        h.assertTrue(upgrades.size() == OverloadedPatternProviderBlockEntity.UPGRADE_SLOTS, "shared upgrade slots");
+        h.assertTrue(upgrades.insertItem(1, card.copy(), false).isEmpty(), "install vacuum card");
+        var saved = provider.saveWithFullMetadata(registries);
+        upgrades.clear();
+        provider.loadWithComponents(saved, registries);
+        h.assertTrue(ItemStack.matches(card, upgrades.getStackInSlot(1)), "vacuum card retained");
+        h.assertTrue(induction == null || upgrades.isInstalled(induction), "induction card retained");
+        h.assertTrue(provider.hasVacuum() && !upgrades.isItemValid(2, card), "no duplicate vacuum cards");
+        h.assertTrue(saved.contains("upgrades"), "standard upgrades persisted");
+        h.succeed();
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 60)
     public static void vacuumSlotSurvivesProviderUpgrade(GameTestHelper h) {
         h.setBlock(POS, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get());
         var level = h.getLevel();
         OverloadedPatternProviderBlockEntity provider = h.getBlockEntity(POS);
         var card = new ItemStack(ModItems.VACUUM_CARD.get());
         card.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("slot"));
-        h.assertTrue(provider.getVacuumCardInventory().addItems(card.copy()).isEmpty(), "card placement");
+        h.assertTrue(provider.getUpgrades().insertItem(3, card.copy(), false).isEmpty(), "card placement");
         provider.vacuum.action(VacuumCollector.SHOW);
         provider.vacuum.action(VacuumCollector.step(5, -5));
         long expected = provider.vacuum.status(false, false);
@@ -150,7 +174,7 @@ public final class ProviderReturnFilterGameTests {
         };
         h.runAfterDelay(30,()->{
             h.assertTrue(!provider.vacuumAllows(item),"empty provider filter");
-            var cards=provider.getVacuumCardInventory();
+            var cards=provider.getUpgrades();
             h.assertTrue(!cards.isItemValid(0,new ItemStack(Items.DIRT)),"reject non-card");
             var extra=cards.addItems(new ItemStack(ModItems.VACUUM_CARD.get(),2));
             h.assertTrue(provider.hasVacuum() && extra.getCount()==1,"one vacuum card per provider");
@@ -163,7 +187,9 @@ public final class ProviderReturnFilterGameTests {
             ((com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor)logic).invokeOnPushPatternSuccess(logic.getAvailablePatterns().getFirst());
             h.assertTrue(logic.getUnlockStack().amount()==8 && provider.vacuumAllows(item),"waiting for eight");
             h.assertTrue(!provider.vacuumAllows(AEItemKey.of(Items.DIRT)),"reject other items");
-            provider.vacuum.configure(3|2<<2|2<<6);
+            for (int axis = 0; axis < 3; axis++) {
+                provider.vacuum.action(VacuumCollector.step(axis, 5 - VacuumArea.DEFAULT.value(axis)));
+            }
             drop.accept(3);
         });
         h.runAfterDelay(64,()->{

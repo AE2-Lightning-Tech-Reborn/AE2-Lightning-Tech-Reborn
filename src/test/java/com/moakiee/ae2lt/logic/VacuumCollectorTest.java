@@ -64,12 +64,9 @@ class VacuumCollectorTest {
         assertEquals(expected, restored.status(false, false));
         assertFalse(restored.hasPending());
 
-        // Legacy int format
-        var legacy = new CompoundTag();
-        legacy.putInt("vacuum", 3 | (4 << 2) | (3 << 6) | (2 << 10));
-        restored.loadSettings(legacy);
-        assertEquals(new VacuumArea(9, 7, 9, 0, 0, 0), VacuumCollector.area(restored.status(false, false)));
-        assertEquals(2, VacuumCollector.redstone(restored.status(false, false)));
+        tag.putInt("vacuum", 3);
+        restored.loadSettings(tag);
+        assertEquals(expected, restored.status(false, false));
 
         // Corrupt long (bad redstone 3 or out-of-range bits) is ignored
         long before = restored.status(false, false);
@@ -80,5 +77,16 @@ class VacuumCollectorTest {
         corrupt.putLong("vacuum", -1L);
         restored.loadSettings(corrupt);
         assertEquals(before, restored.status(false, false));
+    }
+
+    @Test
+    void updateOverlayOnCardChangesOnlyWhenShowingArea() {
+        var collector = new VacuumCollector();
+        assertFalse(collector.updateInstallation(true));
+        collector.action(VacuumCollector.SHOW);
+        assertFalse(collector.updateInstallation(true));
+        assertTrue(collector.updateInstallation(false));
+        assertFalse(collector.updateInstallation(false));
+        assertTrue(collector.updateInstallation(true));
     }
 }

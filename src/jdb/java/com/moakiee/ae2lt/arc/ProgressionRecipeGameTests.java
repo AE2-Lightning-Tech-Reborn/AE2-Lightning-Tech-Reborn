@@ -128,8 +128,8 @@ public final class ProgressionRecipeGameTests {
             for (String blank : new String[]{"ionized_alloy", "phase_crystal", "phase_core", "firmament_arc", "celestial"}) {
                 String input = "ae2lt:" + blank + "_blank";
                 helper.assertTrue(stock.contains(input), "Unreachable " + input);
-                var arc = recipes.stream().filter(r -> r.inputBlockId().toString().equals(input)).findFirst().orElseThrow();
-                helper.assertTrue(stock.add(arc.outputBlockId().toString()), "Bypassed " + input);
+                var arc = recipes.stream().filter(r -> r.program().input().toString().equals(input)).findFirst().orElseThrow();
+                helper.assertTrue(stock.add(arc.program().results().get("formed").toString()), "Bypassed " + input);
                 expand(helper, stock, lattice);
                 switch (blank) {
                     case "ionized_alloy" -> helper.assertTrue(stock.contains("ae2lt:arc_sensor"), "Missing arc unlock arc_sensor");

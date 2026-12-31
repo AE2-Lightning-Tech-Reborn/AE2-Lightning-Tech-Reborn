@@ -21,7 +21,7 @@
 
 | 模块 | 实现与验证 |
 | --- | --- |
-| 世界电弧加工 | [放电器供能与计费](architecture/arc/energy.md) · [偏转器与选路](architecture/arc/deflector.md) |
+| 世界电弧加工 | [放电器供能与计费](architecture/arc/energy.md) · [偏转器与选路](architecture/arc/deflector.md) · [电弧方块介质](architecture/arc/media.md) · [大过载自动配方](architecture/arc/automatic-factory.md) |
 | 工厂与多方块 | [大型过载处理工厂](architecture/machines/large-factory.md) · [反应仓配方复用与处理器配方推导](architecture/machines/overload-factory-recipes.md) · [投影与自动搭建](architecture/machines/preview-and-build.md) |
 | 天枢终端 | [工作台与 Ctrl 补料](architecture/tianshu/workstation.md) · [上传别名与撤回](architecture/tianshu/upload-aliases.md) · [样板迁移](architecture/tianshu/pattern-migration.md) |
 | 天枢合成 | [动态输入分配](architecture/tianshu/input-allocation.md) · [矩阵同 tick 回传](architecture/tianshu/matrix-returns.md) |

@@ -27,6 +27,9 @@ import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.upgrades.IUpgradeInventory;
+import appeng.api.upgrades.IUpgradeableObject;
+import appeng.api.upgrades.UpgradeInventories;
 import appeng.api.util.AECableType;
 import appeng.blockentity.crafting.PatternProviderBlockEntity;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
@@ -34,7 +37,6 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuHostLocator;
-import appeng.util.inv.AppEngInternalInventory;
 import com.moakiee.ae2lt.crafting.runtime.BatchProviderSettings;
 import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -63,7 +65,7 @@ import com.moakiee.ae2lt.api.patternprovider.WirelessPatternProviderHost;
  * wireless dispatch or auto-return — those use wireless connector records instead.
  */
 public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEntity
-        implements FrequencyBindingHost, WirelessPatternProviderHost {
+        implements FrequencyBindingHost, WirelessPatternProviderHost, IUpgradeableObject {
 
     /** Pattern slots displayed per GUI page. */
     public static final int SLOTS_PER_PAGE =
@@ -163,23 +165,23 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
 
     public final VacuumCollector vacuum = new VacuumCollector();
 
-    // Applied Flux owns a separate induction slot in PatternProviderLogic.
-    private final AppEngInternalInventory vacuumCard = new AppEngInternalInventory(null, 1, 1) {
-        @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.is(ModItems.VACUUM_CARD.get());
-        }
+    public static final int UPGRADE_SLOTS = 4;
+    private static final String TAG_UPGRADES = "upgrades";
 
-        @Override protected void onContentsChanged(int slot) {
-            if (level instanceof ServerLevel) {
-                vacuum.wake();
-                saveChanges();
-            }
-        }
-    };
+    // Applied Flux persists and drops the upgrades owned by its provider logic.
+    private final boolean ownsUpgrades = !(getLogic() instanceof IUpgradeableObject);
+    private final IUpgradeInventory upgrades = ownsUpgrades
+            ? UpgradeInventories.forMachine(getTerminalIcon().getItem(), UPGRADE_SLOTS, this::saveChanges)
+            : ((IUpgradeableObject) getLogic()).getUpgrades();
 
-    public InternalInventory getVacuumCardInventory() { return vacuumCard; }
+    @Override
+    public IUpgradeInventory getUpgrades() {
+        return upgrades;
+    }
 
-    public boolean hasVacuum() { return vacuumCard.getStackInSlot(0).is(ModItems.VACUUM_CARD.get()); }
+    public boolean hasVacuum() {
+        return upgrades.isInstalled(ModItems.VACUUM_CARD.get());
+    }
 
     public boolean vacuumAllows(appeng.api.stacks.AEKey key) {
         var logic = getOverloadedLogic();
@@ -188,12 +190,16 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
 
     @Override public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         super.addAdditionalDrops(level, pos, drops);
-        if (hasVacuum()) drops.add(vacuumCard.getStackInSlot(0).copy());
+        if (ownsUpgrades) {
+            for (var stack : upgrades) {
+                if (!stack.isEmpty()) drops.add(stack.copy());
+            }
+        }
     }
 
     @Override public void clearContent() {
         super.clearContent();
-        vacuumCard.clear();
+        if (ownsUpgrades) upgrades.clear();
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, OverloadedPatternProviderBlockEntity be) {
@@ -208,8 +214,10 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
                 // Check the O(1) due time from the BE ticker so AE2's adaptive
                 // grid-tick SLOWER modulation cannot delay an already-due retry.
                 logic.tickOverflowRetries();
-                if ((be.hasVacuum() || be.vacuum.hasPending()) && be.getMainNode().isActive())
-                    be.vacuum.tick((ServerLevel) level, pos, be.hasVacuum(), be.getMainNode().getGrid(),
+                boolean installed = be.hasVacuum();
+                if (be.vacuum.updateInstallation(installed)) be.markForUpdate();
+                if ((installed || be.vacuum.hasPending()) && be.getMainNode().isActive())
+                    be.vacuum.tick((ServerLevel) level, pos, installed, be.getMainNode().getGrid(),
                             appeng.api.networking.security.IActionSource.ofMachine(be),
                             logic::vacuumAllows, logic::handleOverloadUnlockOnReturnedStack, be::saveChanges);
             }
@@ -605,7 +613,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     @Override
     protected void writeToStream(RegistryFriendlyByteBuf data) {
         super.writeToStream(data);
-        vacuum.writeOverlay(data);
+        vacuum.writeOverlay(data, hasVacuum());
         data.writeByte(providerMode.ordinal());
         data.writeByte(returnMode.ordinal());
         data.writeByte(wirelessDispatchMode.ordinal());
@@ -701,7 +709,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     public void saveAdditional(CompoundTag data, HolderLookup.Provider registries) {
         super.saveAdditional(data, registries);
         vacuum.save(data);
-        if (hasVacuum()) data.put("vacuumCard", vacuumCard.getStackInSlot(0).save(registries));
+        if (ownsUpgrades) upgrades.writeToNBT(data, TAG_UPGRADES, registries);
         data.putString(TAG_PROVIDER_MODE, providerMode.name());
         data.putString(TAG_RETURN_MODE, returnMode.name());
         data.putString(TAG_WIRELESS_DISPATCH_MODE, wirelessDispatchMode.name());
@@ -720,9 +728,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     public void loadTag(CompoundTag data, HolderLookup.Provider registries) {
         super.loadTag(data, registries);
         vacuum.load(data);
-        var card = ItemStack.parseOptional(registries, data.getCompound("vacuumCard"));
-        if (!card.isEmpty() || !vacuumCard.isEmpty())
-            vacuumCard.setItemDirect(0, vacuumCard.isItemValid(0, card) ? card.copyWithCount(1) : ItemStack.EMPTY);
+        if (ownsUpgrades) upgrades.readFromNBT(data, TAG_UPGRADES, registries);
         if (data.contains(TAG_PROVIDER_MODE)) {
             try {
                 providerMode = ProviderMode.valueOf(data.getString(TAG_PROVIDER_MODE));

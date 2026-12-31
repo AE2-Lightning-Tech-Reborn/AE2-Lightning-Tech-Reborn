@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.menu;
 
+import java.util.List;
+
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
@@ -8,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
+import appeng.api.upgrades.IUpgradeInventory;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.AppEngSlot;
@@ -25,7 +28,6 @@ import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.Return
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessSpeedMode;
 import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
-import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.registry.LiquidExperience;
 
 public class OverloadedPatternProviderMenu extends PatternProviderMenu implements FrequencyBindingMenu {
@@ -91,15 +93,15 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
     private final PatternProviderLogicHost host;
     private final PatternSlotPages patternPages;
 
-    private final AppEngSlot vacuumSlot;
+    private final IUpgradeInventory providerUpgrades;
 
-    public AppEngSlot getVacuumSlot() { return vacuumSlot; }
+    public IUpgradeInventory getProviderUpgrades() { return providerUpgrades; }
 
     @GuiSync(22013) public long vacuumState = -1;
     public void vacuum(int action) {
         if (isClientSide()) { sendClientAction("vacuum", action); return; }
         if (!(host instanceof OverloadedPatternProviderBlockEntity be) || !isValidMenu() || !stillValid(getPlayer())
-                || getPlayer().containerMenu != this || getPlayer().isSpectator()) return;
+                || getPlayer().containerMenu != this || getPlayer().isSpectator() || !be.hasVacuum()) return;
         if (be.vacuum.action(action)) {
             be.saveChanges();
             be.markForUpdate();
@@ -117,12 +119,14 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
         super(menuType, id, playerInventory, host);
         this.host = host;
         if (host instanceof OverloadedPatternProviderBlockEntity device) {
-            vacuumSlot = new AppEngSlot(device.getVacuumCardInventory(), 0);
-            vacuumSlot.setNotDraggable();
-            addSlot(vacuumSlot, SlotSemantics.UPGRADE);
+            providerUpgrades = device.getUpgrades();
+            if (getSlots(SlotSemantics.UPGRADE).stream().noneMatch(
+                    slot -> slot instanceof AppEngSlot aeSlot && aeSlot.getInventory() == providerUpgrades)) {
+                setupUpgrades(providerUpgrades);
+            }
             registerClientAction("vacuum", Integer.class, this::vacuum);
         } else {
-            vacuumSlot = null;
+            providerUpgrades = null;
         }
 
         registerClientAction("toggleMode", this::toggleMode);
@@ -142,11 +146,13 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
     }
 
     @Override
-    protected boolean isValidQuickMoveDestination(Slot slot, ItemStack stack, boolean fromPlayer) {
-        // The return inventory accepts any item and precedes upgrade slots in AE2's slot order.
-        if (fromPlayer && vacuumSlot != null && stack.is(ModItems.VACUUM_CARD.get()) && slot != vacuumSlot)
-            return false;
-        return super.isValidQuickMoveDestination(slot, stack, fromPlayer);
+    protected List<Slot> getQuickMoveDestinationSlots(ItemStack stack, boolean fromPlayer) {
+        // Keep spare cards out of the return inventory even when all upgrade slots are full.
+        if (fromPlayer && providerUpgrades != null && providerUpgrades.getMaxInstalled(stack.getItem()) > 0) {
+            return getSlots(SlotSemantics.UPGRADE).stream()
+                    .filter(slot -> isValidQuickMoveDestination(slot, stack, true)).toList();
+        }
+        return super.getQuickMoveDestinationSlots(stack, fromPlayer);
     }
 
     public void showPage(int page) {

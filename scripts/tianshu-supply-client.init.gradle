@@ -3,14 +3,17 @@
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/TianshuSupplyClientProbe.java'])
+        def withFlux = providers.gradleProperty('ae2ltSupplyAppFlux').getOrElse('false').toBoolean()
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
-                    'top.theillusivec4.curios', 'de.mari_023'])
+                    'top.theillusivec4.curios', 'de.mari_023']
+                    || (withFlux && dep.name in ['applied-flux-965012', 'glodium-957920']))
         }
         def dir = project.file('build/tianshu-supply-client')
         neoForge.runs.client {
             gameDirectory = dir
             systemProperty 'ae2lt.supplyProbe', 'true'
+            systemProperty 'ae2lt.vacuumOnly', providers.gradleProperty('ae2ltVacuumOnly').getOrElse('false')
             programArguments.addAll '--username', 'SupplyQA', '--quickPlaySingleplayer', 'SupplyQA'
         }
         tasks.matching { it.name == 'runClient' }.configureEach {
