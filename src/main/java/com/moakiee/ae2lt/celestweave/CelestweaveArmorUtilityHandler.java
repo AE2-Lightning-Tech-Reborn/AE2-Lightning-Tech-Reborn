@@ -183,6 +183,9 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.PurificationTuning purification)) {
                 continue;
             }
+            if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+                com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.tickRadiationRegeneration(player);
+            }
             int period = Math.max(1, purification.periodTicks());
             if (player.tickCount % period != 0) {
                 continue;
@@ -192,7 +195,7 @@ public final class CelestweaveArmorUtilityHandler {
         }
     }
 
-    private static int purifyEffects(LivingEntity player, int maxEffects) {
+    public static int purifyEffects(LivingEntity player, int maxEffects) {
         int removed = 0;
         for (var effect : List.copyOf(player.getActiveEffects())) {
             if (removed >= maxEffects) {
@@ -247,7 +250,8 @@ public final class CelestweaveArmorUtilityHandler {
             return;
         }
         for (var active : capabilities) {
-            if (active.capability() instanceof DeviceCapability.StagedMitigation staged
+            if (active.capability() instanceof DeviceCapability.PurificationTuning
+                    || active.capability() instanceof DeviceCapability.StagedMitigation staged
                     && ArmorMitigationRules.extinguishesFire(staged.stage())) {
                 player.clearFire();
                 player.setRemainingFireTicks(0);

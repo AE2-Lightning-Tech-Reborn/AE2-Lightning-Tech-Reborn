@@ -197,6 +197,7 @@ public final class AE2LTCommonConfig {
         return VALUES.teslaCoilExtremeHighVoltageFe.get();
     }
 
+    public static int shieldLaserRecoveryPercent() { return VALUES.shieldLaserRecoveryPercent.get(); }
     public static int lifeSupportHealingIntervalTicks() { return VALUES.lifeSupportHealingIntervalTicks.get(); }
     public static int overloadArmorPurificationPeriodTicks() { return VALUES.overloadArmorPurificationPeriodTicks.get(); }
     public static boolean overloadArmorPurificationBeneficialEffects() { return VALUES.overloadArmorPurificationBeneficialEffects.get(); }
@@ -331,6 +332,7 @@ public final class AE2LTCommonConfig {
         private final ModConfigSpec.IntValue frequencyCardInvalidCleanupRequiredChecks;
         private final ModConfigSpec.IntValue frequencyCardCleanupBatchSize;
 
+        private final ModConfigSpec.IntValue shieldLaserRecoveryPercent;
         private final ModConfigSpec.IntValue lifeSupportHealingIntervalTicks;
         private final ModConfigSpec.IntValue overloadArmorPurificationPeriodTicks;
         private final ModConfigSpec.BooleanValue overloadArmorPurificationBeneficialEffects;
@@ -585,6 +587,9 @@ public final class AE2LTCommonConfig {
             builder.pop();
 
             builder.push("defense");
+            shieldLaserRecoveryPercent = builder
+                    .comment("Percentage of absorbed Mekanism laser energy returned to armor buffers.")
+                    .defineInRange("shieldLaserRecoveryPercent", 100, 0, 100);
             overloadArmorPurificationPeriodTicks = builder
                     .comment("Ticks between automatic status effect purification attempts.")
                     .defineInRange("purificationPeriodTicks", 40, 1, 20 * 60 * 60);

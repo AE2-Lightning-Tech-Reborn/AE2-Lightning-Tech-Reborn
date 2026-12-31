@@ -28,13 +28,11 @@ import com.moakiee.ae2lt.item.TianshuWirelessPatternEncodingTerminalItem;
 import com.moakiee.ae2lt.item.NightVisionSubmoduleItem;
 import com.moakiee.ae2lt.item.WaterBreathingSubmoduleItem;
 import com.moakiee.ae2lt.item.ResistanceSubmoduleItem;
-import com.moakiee.ae2lt.item.ReflectSubmoduleItem;
 import com.moakiee.ae2lt.item.OverloadProtectionSubmoduleItem;
 import com.moakiee.ae2lt.item.FlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PurificationSubmoduleItem;
 import com.moakiee.ae2lt.item.DigAffinitySubmoduleItem;
 import com.moakiee.ae2lt.item.MultidimensionalProtectionSubmoduleItem;
-import com.moakiee.ae2lt.item.MekanismProtectionSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseFlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.item.PhaseLockSubmoduleItem;
@@ -47,7 +45,6 @@ import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyRules;
 import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
-import com.moakiee.ae2lt.celestweave.module.MekanismProtectionSubmodule;
 import com.moakiee.ae2lt.part.OverloadedCablePart;
 import com.moakiee.ae2lt.part.TianshuPatternEncodingTerminalPart;
 import com.moakiee.ae2lt.integration.ae2wtlib.Ae2wtlibIntegration;
@@ -357,11 +354,6 @@ public final class ModItems {
                     ResistanceSubmodule.T2),
             new Item.Properties());
 
-    public static final DeferredItem<ReflectSubmoduleItem> CELESTWEAVE_SUBMODULE_REFLECT = ITEMS.registerItem(
-            "module_reflect",
-            ReflectSubmoduleItem::new,
-            new Item.Properties());
-
     public static final DeferredItem<OverloadProtectionSubmoduleItem> CELESTWEAVE_SUBMODULE_OVERLOAD_PROTECTION = ITEMS.registerItem(
             "module_overload_protection",
             OverloadProtectionSubmoduleItem::new,
@@ -382,22 +374,6 @@ public final class ModItems {
             "module_purification",
             PurificationSubmoduleItem::new,
             new Item.Properties());
-
-    public static final DeferredItem<MekanismProtectionSubmoduleItem> CELESTWEAVE_SUBMODULE_RADIATION_PROTECTION =
-            ITEMS.registerItem(
-                    "module_radiation_protection",
-                    properties -> new MekanismProtectionSubmoduleItem(
-                            properties,
-                            MekanismProtectionSubmodule.RADIATION),
-                    new Item.Properties());
-
-    public static final DeferredItem<MekanismProtectionSubmoduleItem> CELESTWEAVE_SUBMODULE_LASER_PROTECTION =
-            ITEMS.registerItem(
-                    "module_laser_protection",
-                    properties -> new MekanismProtectionSubmoduleItem(
-                            properties,
-                            MekanismProtectionSubmodule.LASER),
-                    new Item.Properties());
 
     public static final DeferredItem<DigAffinitySubmoduleItem> CELESTWEAVE_SUBMODULE_DIG_AFFINITY = ITEMS.registerItem(
             "module_dig_affinity",

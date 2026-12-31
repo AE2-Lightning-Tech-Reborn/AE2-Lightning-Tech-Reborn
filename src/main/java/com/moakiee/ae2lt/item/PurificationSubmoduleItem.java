@@ -6,6 +6,7 @@ import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
 import com.moakiee.ae2lt.celestweave.ArmorPart;
+import com.moakiee.ae2lt.celestweave.MekanismProtectionRules;
 import com.moakiee.ae2lt.celestweave.module.PurificationSubmodule;
 
 public final class PurificationSubmoduleItem extends AbstractSingleArmorSubmoduleItem {
@@ -16,6 +17,7 @@ public final class PurificationSubmoduleItem extends AbstractSingleArmorSubmodul
                 ArmorPart.CHEST,
                 PurificationSubmodule.INSTANCE,
                 stack -> List.of(
+                        new DeviceCapability.DamageTypeImmunity(MekanismProtectionRules.RADIATION),
                         new DeviceCapability.PurificationTuning(
                                 AE2LTCommonConfig.overloadArmorPurificationPeriodTicks(),
                                 Integer.MAX_VALUE),

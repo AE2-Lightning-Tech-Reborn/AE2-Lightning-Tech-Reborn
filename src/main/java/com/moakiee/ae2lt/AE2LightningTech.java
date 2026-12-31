@@ -326,12 +326,9 @@ public class AE2LightningTech {
                         // 苍穹织雷胸部模块
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_REFLECT);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_OVERLOAD_PROTECTION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_RADIATION_PROTECTION);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_LASER_PROTECTION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_LOCK);
 
                         // 苍穹织雷腿部模块

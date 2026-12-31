@@ -1,7 +1,16 @@
 package com.moakiee.ae2lt.celestweave;
 
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageType;
+
 /** Pure conversion and cadence rules shared by the optional Mekanism armor integration. */
 public final class MekanismProtectionRules {
+    public static final ResourceKey<DamageType> RADIATION = ResourceKey.create(
+            Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("mekanism", "radiation"));
+    public static final ResourceKey<DamageType> LASER = ResourceKey.create(
+            Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("mekanism", "laser"));
     public static final int RADIATION_REGEN_INTERVAL_TICKS = 20;
     public static final float MIN_RADIATION_HEALING = 2.0F;
     public static final float MAX_RADIATION_HEALING = 10.0F;
@@ -32,6 +41,17 @@ public final class MekanismProtectionRules {
                 : 0.0D;
         return (float) (MIN_RADIATION_HEALING
                 + (MAX_RADIATION_HEALING - MIN_RADIATION_HEALING) * severity);
+    }
+
+    public static double remainingDose(double dose, double baseline, int pulsesLeft) {
+        if (pulsesLeft <= 1 || dose <= baseline) return baseline;
+        double next = dose - (dose - baseline) / pulsesLeft;
+        return Math.max(baseline, next == dose ? Math.nextDown(dose) : next);
+    }
+
+    public static long recoveredEnergy(long converted, int efficiency) {
+        int percent = Math.clamp(efficiency, 0, 100);
+        return converted <= 0 ? 0 : converted / 100 * percent + converted % 100 * percent / 100;
     }
 
     public static long absorbedJoules(long availableJoules, double dissipationPercent) {

@@ -14,6 +14,9 @@ import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorUndyingHandler;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
 import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
+import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
+import com.moakiee.ae2lt.celestweave.phase.PhaseLockService;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
 import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
@@ -198,6 +201,7 @@ public final class ArmorProtectionGameTests {
         network(h, armor, 2048);
         h.runAtTickTime(40, () -> {
             var fire = hit(player, 2048, player.damageSources().onFire());
+            require(hit(player, 2048, player.damageSources().flyIntoWall()).isCanceled(), "wall collision not environmental");
             require(fire.isCanceled(), "phase let environmental overflow through");
             require(ArmorEnergyBuffer.read(armor) == CAP - 20_480_000 && ehv(player, armor) == 0,
                     "phase environmental hit must bill exactly 1024 points");
@@ -442,6 +446,174 @@ public final class ArmorProtectionGameTests {
     }
 
 
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void lifeSupportProtectsOnlyItsWearer(GameTestHelper h) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("ad_astra")) {
+            h.succeed();
+            return;
+        }
+        var player = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.randomUUID(), "LifeTest"));
+        var registries = h.getLevel().registryAccess();
+        var helmet = new ItemStack(ModItems.CELESTWEAVE_OCULUS.get());
+        CelestweaveArmorState.setSlot(helmet, registries, CelestweaveArmorState.SLOT_CORE,
+                new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
+        require(CelestweaveArmorState.installOneModule(helmet, registries,
+                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.get())), "life support refused");
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        CelestweaveArmorState.syncSubmoduleActiveState(player, helmet, registries, true, Dist.DEDICATED_SERVER);
+        require(earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "no personal oxygen");
+        require(!earth.terrarium.adastra.api.events.AdAstraEvents.ColdTemperatureTickEvent.fire(h.getLevel(), player), "cold passed through");
+        require(!earth.terrarium.adastra.api.events.AdAstraEvents.HotTemperatureTickEvent.fire(h.getLevel(), player), "heat passed through");
+        var support = com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule.INSTANCE;
+        support.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(false));
+        require(!earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "oxygen toggle");
+        require(!earth.terrarium.adastra.api.events.AdAstraEvents.ColdTemperatureTickEvent.fire(h.getLevel(), player), "independent heat");
+        support.setConfig(helmet, "temperature", net.minecraft.nbt.ByteTag.valueOf(false));
+        require(earth.terrarium.adastra.api.events.AdAstraEvents.HotTemperatureTickEvent.fire(h.getLevel(), player), "temperature toggle");
+        support.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(true));
+        CelestweaveArmorState.syncSubmoduleActiveState(player, helmet, registries, false, Dist.DEDICATED_SERVER);
+        require(!earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "oxygen persisted");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void shieldAndPurificationExposeMekanismCapabilities(GameTestHelper h) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            h.succeed();
+            return;
+        }
+        for (Item tier : List.of(ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.get(),
+                ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.get(),
+                ModItems.CELESTWEAVE_SUBMODULE_OVERLOAD_PROTECTION.get(),
+                ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION.get())) {
+            checkLaser(h, tier);
+        }
+        var purify = armor(h, ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION.get());
+        equip(h, purify);
+        var radiation = purify.getCapability(mekanism.common.capabilities.Capabilities.RADIATION_SHIELDING);
+        require(radiation != null && radiation.getRadiationShielding() == 1.0, "purification failed to shield radiation");
+        h.succeed();
+    }
+
+    private static void checkLaser(GameTestHelper h, Item tier) {
+        var shield = armor(h, tier);
+        var player = equip(h, shield);
+        var laser = shield.getCapability(mekanism.common.capabilities.Capabilities.LASER_DISSIPATION);
+        require(laser != null && laser.getDissipationPercent() == 1.0, "phase failed to absorb full beam");
+        ArmorEnergyBuffer.write(shield, h.getLevel().registryAccess(), 0L);
+        com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.absorbLaserEnergy(laser, player, 10000, 1);
+        long charge = ArmorEnergyBuffer.read(shield);
+        require(charge > 0L, "absorbed laser did not charge armor");
+        var boots = ModItems.CELESTWEAVE_STRIDE.toStack();
+        var lookup = h.getLevel().registryAccess();
+        CelestweaveArmorState.setSlot(boots, lookup, 0, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        CelestweaveArmorState.installOneModule(boots, lookup, ModItems.ENERGY_MODULE_T3.toStack());
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        ArmorEnergyBuffer.write(shield, lookup, CAP - 1);
+        ArmorEnergyBuffer.write(boots, lookup, 0L);
+        com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.absorbLaserEnergy(laser, player, 10000, 1);
+        require(ArmorEnergyBuffer.read(shield) == CAP && ArmorEnergyBuffer.read(boots) == charge - 1, "chest first");
+        ArmorEnergyBuffer.write(boots, lookup, CAP);
+        com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.absorbLaserEnergy(laser, player, 10000, 1);
+        require(ArmorEnergyBuffer.read(shield) == CAP && ArmorEnergyBuffer.read(boots) == CAP, "full buffers");
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test", timeoutTicks = 1270)
+    public static void purificationConvertsStoredDoseInCleanAir(GameTestHelper h) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            h.succeed();
+            return;
+        }
+        var chest = armor(h, ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION.get());
+        var player = equip(h, chest);
+        var manager = mekanism.api.radiation.IRadiationManager.INSTANCE;
+        require(manager.getRadiationLevel(player) < manager.minRadiationMagnitude(), "test requires clean air");
+        var initialBody = player.getCapability(mekanism.common.capabilities.Capabilities.RADIATION_ENTITY);
+        require(initialBody != null, "missing native entity radiation capability");
+        double baseline = manager.baselineRadiation();
+        double initial = baseline + 60.0;
+        initialBody.set(initial);
+        player.setHealth(2);
+        player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        long first = h.getLevel().getGameTime();
+        h.onEachTick(() -> {
+            long now = h.getLevel().getGameTime();
+            if (now % 20 != 0) return;
+            var body = player.getCapability(mekanism.common.capabilities.Capabilities.RADIATION_ENTITY);
+            long pulse = (now - first) / 20;
+            if (pulse == 1) player.setItemSlot(EquipmentSlot.CHEST, chest);
+            com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler.tickEntityUtilities(player);
+            if (pulse == 0) {
+                require(body.getRadiation() == initial && player.getHealth() == 2, "unprotected wearer processed dose");
+            } else if (pulse == 1) {
+                require(body.getRadiation() < initial && player.getHealth() > 2, "stored dose did not heal in clean air");
+                double afterDose = body.getRadiation();
+                float afterHealth = player.getHealth();
+                com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler.tickEntityUtilities(player);
+                require(body.getRadiation() == afterDose && player.getHealth() == afterHealth, "duplicate pulse");
+                player.setHealth(player.getMaxHealth());
+            } else if (pulse == 59) {
+                require(body.getRadiation() > baseline && body.getRadiation() < baseline + 1.01,
+                        "full-health cleansing did not progress gradually: " + body.getRadiation());
+            } else if (pulse == 60) {
+                require(body.getRadiation() == baseline, "dose remained after 60 pulses");
+                player.setHealth(2);
+            } else if (pulse == 61) {
+                require(body.getRadiation() == baseline && player.getHealth() == 2, "clean wearer received healing");
+                h.succeed();
+            }
+        });
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void reflectionIsIndependentAndPaidOnce(GameTestHelper h) {
+        var shield = armor(h, ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION.get());
+        var player = equip(h, shield);
+        var other = armor(h, ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION.get());
+        var attacker = equip(h, other);
+        var source = player.damageSources().playerAttack(attacker);
+        require(hit(player, 10, source).isCanceled(), "shield failed");
+        require(ArmorEnergyBuffer.read(shield) == CAP - 15_000 && ArmorEnergyBuffer.read(other) == CAP, "recursive or duplicate reflection");
+        var control = CelestweaveArmorState.collectSubmodules(shield, player.registryAccess()).getFirst();
+        require(control.setConfig(shield, "reflect", net.minecraft.nbt.ByteTag.valueOf(false)), "missing toggle");
+        require(hit(player, 10, source).isCanceled() && ArmorEnergyBuffer.read(shield) == CAP - 15_000, "disabled reflection");
+        control.setConfig(shield, "reflect", net.minecraft.nbt.ByteTag.valueOf(true));
+        ArmorEnergyBuffer.write(shield, 100);
+        require(hit(player, 10, source).isCanceled() && ArmorEnergyBuffer.read(shield) == 100, "failed reflection must preserve shield");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void phaseLockedDashDebitsOnlyRealBoots(GameTestHelper h) {
+        var lookup = h.getLevel().registryAccess();
+        var chest = armor(h, ModItems.CELESTWEAVE_SUBMODULE_PHASE_LOCK.get());
+        var player = equip(h, chest);
+        var boots = ModItems.CELESTWEAVE_STRIDE.toStack();
+        CelestweaveArmorState.setSlot(boots, lookup, 0, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        for (var module : List.of(ModItems.ENERGY_MODULE_T3.toStack(), ModItems.RAILGUN_MODULE_RANGE.toStack())) {
+            require(CelestweaveArmorState.installOneModule(boots, lookup, module), "boot module");
+        }
+        ArmorEnergyBuffer.write(boots, CAP);
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        PhaseLockService.tick(player);
+        var actual = CelestweaveEquipmentAccess.findArmor(player, EquipmentSlot.FEET);
+        require(!actual.isEmpty() && actual != player.getItemBySlot(EquipmentSlot.FEET), "real boots must be in vault");
+        ArmorTickService.tickEquipped(player, actual, true, lookup, Dist.DEDICATED_SERVER);
+        var dash = DashSubmodule.INSTANCE;
+        require(dash.setConfig(actual, "dash_distance", net.minecraft.nbt.StringTag.valueOf("FOUR")), "distance");
+        long before = ArmorEnergyBuffer.read(actual);
+        player.setXRot(0);
+        player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        DashSubmodule.applyDash(player, actual);
+        require(Math.abs(player.getDeltaMovement().horizontalDistance() - 7.2) < 0.001, "dash distance");
+        DashSubmodule.applyDash(player, actual);
+        require(ArmorEnergyBuffer.read(actual) == before - 50_000 && DashSubmodule.getCooldown(actual, player) == 40,
+                "cooldown or double debit");
+        PhaseLockService.release(player);
+        require(DashSubmodule.getCooldown(player.getItemBySlot(EquipmentSlot.FEET), player) == 40, "lost cooldown");
+        h.succeed();
+    }
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new net.minecraft.gametest.framework.GameTestAssertException(message);

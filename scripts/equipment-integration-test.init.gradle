@@ -1,0 +1,27 @@
+// ./gradlew -I scripts/equipment-integration-test.init.gradle runGameTestServer
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/ArmorProtectionGameTests.java', '**/NightVisionArmorGameTests.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'de.mari_023', 'top.theillusivec4.curios']
+                    || dep.name in ['applied-flux-965012', 'glodium-957920', 'mekanism-268560'])
+        }
+        repositories.exclusiveContent {
+            forRepository { project.repositories.maven { url = 'https://api.modrinth.com/maven' } }
+            filter {
+                ['resourceful-lib', 'resourceful-config', 'common-storage-lib'].each {
+                    includeModule 'maven.modrinth', it
+                }
+            }
+        }
+        dependencies.add('runtimeOnly', 'curse.maven:ad-astra-635042:8833401')
+        ['resourceful-lib:x99nCLTm', 'resourceful-config:lSbyRD6v', 'common-storage-lib:SCkdlli6'].each {
+            dependencies.add('runtimeOnly', "maven.modrinth:${it}") { transitive = false }
+        }
+        neoForge.runs.gameTestServer {
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt,ae2lt_protection'
+            gameDirectory = layout.buildDirectory.dir('equipment-integration-gametest').get().asFile
+        }
+    }
+}

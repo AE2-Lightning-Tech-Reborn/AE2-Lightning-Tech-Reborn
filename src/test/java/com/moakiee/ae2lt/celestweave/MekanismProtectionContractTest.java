@@ -9,7 +9,6 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
-import com.moakiee.ae2lt.celestweave.module.MekanismProtectionSubmodule;
 
 final class MekanismProtectionContractTest {
 
@@ -17,10 +16,10 @@ final class MekanismProtectionContractTest {
     void protectionModulesTargetMekanismsExactDamageTypes() {
         assertEquals(
                 "mekanism:radiation",
-                MekanismProtectionSubmodule.RADIATION.damageType().location().toString());
+                MekanismProtectionRules.RADIATION.location().toString());
         assertEquals(
                 "mekanism:laser",
-                MekanismProtectionSubmodule.LASER.damageType().location().toString());
+                MekanismProtectionRules.LASER.location().toString());
     }
 
     @Test
@@ -38,15 +37,17 @@ final class MekanismProtectionContractTest {
     }
 
     @Test
-    void mekanismRecipesAreConditionedOnMekanism() throws Exception {
-        for (String module : new String[]{"radiation", "laser"}) {
-            String recipe = Files.readString(Path.of(
-                    "src/main/resources/data/ae2lt/recipe/lightning_assembly/module_"
-                            + module
-                            + "_protection.json"));
-            assertTrue(recipe.contains("\"type\": \"neoforge:mod_loaded\""));
-            assertTrue(recipe.contains("\"modid\": \"mekanism\""));
+    void doseIsRecomputedFromTheRemainingBodyBurden() {
+        double baseline = 1e-7;
+        double dose = baseline + 6;
+        for (int left = 60; left > 0; left--) {
+            if (left == 30) dose = baseline + 1.5;
+            double next = MekanismProtectionRules.remainingDose(dose, baseline, left);
+            assertEquals(left > 30 ? 0.1 : 0.05, dose - next, 1e-12);
+            dose = next;
         }
+        assertEquals(baseline, dose);
+        assertEquals(baseline, MekanismProtectionRules.remainingDose(Math.nextUp(baseline), baseline, 60));
     }
 
     @Test
@@ -78,6 +79,9 @@ final class MekanismProtectionContractTest {
 
     @Test
     void laserConversionUsesActualAbsorbedJoulesAndConfiguredRatio() {
+        assertEquals(0L, MekanismProtectionRules.recoveredEnergy(400, 0));
+        assertEquals(133L, MekanismProtectionRules.recoveredEnergy(405, 33));
+        assertEquals(Long.MAX_VALUE, MekanismProtectionRules.recoveredEnergy(Long.MAX_VALUE, 100));
         assertEquals(1_000L, MekanismProtectionRules.absorbedJoules(1_000L, 1.0D));
         assertEquals(250L, MekanismProtectionRules.absorbedJoules(1_000L, 0.25D));
         assertEquals(400L, MekanismProtectionRules.joulesToForgeEnergy(1_000L, 2.5D));

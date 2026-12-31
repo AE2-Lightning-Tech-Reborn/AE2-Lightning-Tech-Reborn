@@ -140,15 +140,13 @@ public final class VisionFlightOptionsClientProbe {
                 assertFog(false);
                 onServer(() -> {
                     serverPlayer().removeEffect(MobEffects.DARKNESS);
-                    CelestweaveArmorState.setSubmoduleEnabled(serverPlayer().getItemBySlot(EquipmentSlot.HEAD),
-                            NightVisionSubmodule.INSTANCE, false);
+                    new DeviceHubMenu(0, serverPlayer().getInventory(), DeviceHubMenu.TAB_HELMET).toggleModule(0);
                 });
                 phase++;
             } else if (phase == 7) {
                 if (CelestweaveArmorState.isClientFogRemovalActive() || mc.player.hasEffect(MobEffects.NIGHT_VISION)) return;
                 assertFog(false);
-                onServer(() -> CelestweaveArmorState.setSubmoduleEnabled(serverPlayer().getItemBySlot(EquipmentSlot.HEAD),
-                        NightVisionSubmodule.INSTANCE, true));
+                onServer(() -> new DeviceHubMenu(0, serverPlayer().getInventory(), DeviceHubMenu.TAB_HELMET).toggleModule(0));
                 phase++;
             } else if (phase == 8) {
                 if (!CelestweaveArmorState.isClientFogRemovalActive()) return;
