@@ -84,10 +84,9 @@ final class PhaseProjection {
     }
 
     static void install(HolderLookup.Provider registries, Gear gear, ItemStack projected,
-                                         List<ItemStack> stock) {
-        boolean toolOnly = gear == Gear.TOOL && !RailgunModuleStorage.entryData(projected).hasCore();
+                        List<ItemStack> stock, Form form) {
         var candidates = stock.stream().filter(item -> item.getItem() instanceof OverloadDeviceModuleItem)
-                .filter(item -> !toolOnly || TiangongModuleStorage.isSharedModule(item))
+                .filter(item -> gear != Gear.TOOL || TiangongModuleStorage.activeInForm(item, form))
                 .sorted(Comparator.comparingLong(PhaseProjection::priority).reversed().thenComparing(PhaseResolver::id))
                 .toList();
         for (var original : candidates) {

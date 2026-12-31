@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
 import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
@@ -124,9 +125,14 @@ public record DeviceStatusModel(
         boolean execution = settings.executionMode() != RailgunExecutionMode.OFF;
         boolean hasStructuralCore = RailgunStructuralCore.hasCore(railgun);
         List<ModuleInfo> modules = new ArrayList<>();
-        if (entries.hasCore()) {
-            modules.add(new ModuleInfo("ae2lt.device_hub.module.railgun.core", 1, true));
+        if (RailgunModuleStorage.canCharge(railgun)) {
+            modules.add(new ModuleInfo("item.ae2lt.railgun_module_charge", 1, true));
         }
+        if (entries.getCount(RailgunModuleType.COMPENSATION) > 0) {
+            modules.add(new ModuleInfo("item.ae2lt.module_compensation", 1, true));
+        }
+        int range = entries.getCount(RailgunModuleType.RANGE);
+        if (range > 0) modules.add(new ModuleInfo("item.ae2lt.railgun_module_range", range, true));
         if (entries.computeCount() > 0) {
             modules.add(new ModuleInfo(
                     "ae2lt.device_hub.module.railgun.compute",

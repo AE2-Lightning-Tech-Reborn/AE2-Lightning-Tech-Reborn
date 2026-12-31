@@ -33,6 +33,12 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         return device.getOrDefault(ModDataComponents.TIANGONG_MODULES, TiangongModuleEntries.EMPTY);
     }
 
+    static boolean activeInForm(ItemStack module, Form form) {
+        if (form == Form.RAILGUN && module.is(ModItems.RAILGUN_MODULE_EHV_BEAM)) return true;
+        if (!isSharedModule(module)) return false;
+        return form == Form.RAILGUN || !module.is(ModItems.RAILGUN_MODULE_RANGE) && !module.is(ModItems.MODULE_COMPENSATION);
+    }
+
     public static RailgunModuleEntries effective(ItemStack device) {
         if (!Gear.TOOL.hasCore(device) || !device.is(ModItems.TIANGONG)) return RailgunModuleEntries.EMPTY;
         var projection = device.get(ModDataComponents.PHASE_GUN);
@@ -40,7 +46,8 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         if (device.has(ModDataComponents.PHASE_OWNER)) return RailgunModuleEntries.EMPTY;
         var entries = physical(device).entries();
         if (entries.isEmpty()) return RailgunModuleEntries.EMPTY;
-        return new RailgunModuleEntries(entries.stream().filter(TiangongModuleStorage::isSharedModule).toList());
+        var form = Form.of(device);
+        return new RailgunModuleEntries(entries.stream().filter(module -> activeInForm(module, form)).toList());
     }
 
     @Override

@@ -21,7 +21,7 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
     private static final Set<DeviceKind> TUNING = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG,
             DeviceKind.CELESTWEAVE_CORE, DeviceKind.CELESTWEAVE_CONDUIT, DeviceKind.CELESTWEAVE_STRIDE);
-    private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(DeviceKind.RAILGUN, DeviceKind.CELESTWEAVE_CORE);
+    private static final Set<DeviceKind> ALL_DEVICES = Set.of(DeviceKind.values());
 
     private final RailgunModuleType type;
 
@@ -40,7 +40,7 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
+            case CHARGE, COMPENSATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
             case COMPUTE, ACCELERATION, RANGE -> 2;
         };
     }
@@ -53,9 +53,9 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     private static Set<DeviceKind> devices(RailgunModuleType type) {
         return switch (type) {
             case COMPUTE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
-            case CORE -> CORE_ACCEPTS;
+            case COMPENSATION -> ALL_DEVICES;
             case ACCELERATION, RANGE -> TUNING;
-            case EHV_BEAM -> RAILGUN_ONLY;
+            case CHARGE, EHV_BEAM -> RAILGUN_ONLY;
         };
     }
 
@@ -66,7 +66,8 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     private static DeviceSlotType slot(RailgunModuleType type) {
         return switch (type) {
-            case CORE -> DeviceSlotType.CORE;
+            case CHARGE -> DeviceSlotType.CHARGE;
+            case COMPENSATION -> DeviceSlotType.COMPENSATION;
             case COMPUTE -> DeviceSlotType.COMPUTE;
             case ACCELERATION -> DeviceSlotType.ACCELERATION;
             case RANGE -> DeviceSlotType.RANGE;
@@ -109,7 +110,8 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
         // Per-stack contribution. Aggregation (count of N modules) is done by services
         // iterating the resolver output — the same way the legacy *Count() helpers worked.
         return switch (type) {
-            case CORE -> List.of(new DeviceCapability.LightningCompensation(
+            case CHARGE -> List.of();
+            case COMPENSATION -> List.of(new DeviceCapability.LightningCompensation(
                     LightningCompensationPolicy.DEFAULT_HIGH_VOLTAGE_PER_EXTREME_HIGH_VOLTAGE));
             case COMPUTE -> List.of(
                     new DeviceCapability.ChainTuning(2, 1, 0),
@@ -131,7 +133,9 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
             tooltip.add(Component.translatable("ae2lt.phase.melee.execution",
                     type == RailgunModuleType.OVERLOAD_EXECUTION ? MeleeSettings.OVERLOAD_BASE_DAMAGE : "∞"));
         }
-        if (type == RailgunModuleType.MAGNET) {
+        if (type == RailgunModuleType.CHARGE || type == RailgunModuleType.COMPENSATION || type == RailgunModuleType.RANGE) {
+            tooltip.add(Component.translatable("ae2lt.railgun." + type.getSerializedName() + ".tooltip"));
+        } else if (type == RailgunModuleType.MAGNET) {
             tooltip.add(Component.translatable("ae2lt.phase.magnet_hint"));
         } else if (type == RailgunModuleType.EHV_BEAM) {
             tooltip.add(Component.translatable("ae2lt.railgun.ehv_beam.tooltip"));

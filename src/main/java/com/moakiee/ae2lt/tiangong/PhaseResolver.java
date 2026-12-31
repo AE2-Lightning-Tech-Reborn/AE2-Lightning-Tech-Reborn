@@ -110,13 +110,8 @@ public final class PhaseResolver {
         projected.remove(ModDataComponents.PHASE_ARMOR);
         projected.remove(ModDataComponents.PHASE_GUN);
         projected.remove(ModDataComponents.PHASE_OWNER);
-        if (gear == Gear.TOOL) {
-            projected.remove(ModDataComponents.RAILGUN_MODULE_ENTRIES);
-            if (stock.stream().anyMatch(s -> s.is(ModItems.RAILGUN_FORM_MODULE))) {
-                RailgunModuleStorage.INSTANCE.installOne(projected, ModItems.RAILGUN_MODULE_CORE.toStack());
-            }
-        }
-        PhaseProjection.install(registries, gear, projected, stock);
+        if (gear == Gear.TOOL) projected.remove(ModDataComponents.RAILGUN_MODULE_ENTRIES);
+        PhaseProjection.install(registries, gear, projected, stock, tool.form());
         var effectiveInstalled = gear.armor()
                 ? CelestweaveArmorState.loadModuleStacks(projected, registries)
                 : RailgunModuleStorage.entryData(projected).entries();

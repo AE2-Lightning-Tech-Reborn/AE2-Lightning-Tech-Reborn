@@ -585,8 +585,8 @@ final class PhaseRows {
                     || s.gear == Gear.TOOL && !TiangongModuleStorage.isSharedModule(item)
                     && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
-        if (s.gear == Gear.GUN && !projection.gun().hasCore()) {
-            line(page, "projected", ModItems.RAILGUN_MODULE_CORE.get(), RailgunModuleStorage.missingCoreModuleMessage(stack)).state(-1).add();
+        if (s.gear == Gear.GUN && !projection.gun().hasCharge()) {
+            line(page, "projected", ModItems.RAILGUN_MODULE_CHARGE.get(), RailgunModuleStorage.missingChargeMessage(stack)).state(-1).add();
         } else if (modules.isEmpty()) line(page, "projected", Items.CHEST, tr("empty")).add();
         for (var item : modules) {
             line(page, "projected", item.getItem(), item.getHoverName().copy().append(" ×" + item.getCount()))

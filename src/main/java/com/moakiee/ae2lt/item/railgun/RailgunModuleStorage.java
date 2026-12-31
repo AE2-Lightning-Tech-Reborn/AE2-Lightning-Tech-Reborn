@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.Form;
 import com.moakiee.ae2lt.tiangong.TiangongItem;
 import com.moakiee.ae2lt.tiangong.TiangongModuleStorage;
 
@@ -150,10 +151,18 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
         return device.getOrDefault(ModDataComponents.PHASE_GUN, entryData(device));
     }
 
-    public static Component missingCoreModuleMessage(ItemStack device) {
+    public static boolean canCharge(ItemStack device) {
+        if (device.getItem() instanceof TiangongItem) {
+            return Form.of(device) == Form.RAILGUN && (device.has(ModDataComponents.PHASE_GUN)
+                    || TiangongModuleStorage.INSTANCE.listEntries(device).stream().anyMatch(s -> s.is(ModItems.RAILGUN_FORM_MODULE)));
+        }
+        return effective(device).hasCharge();
+    }
+
+    public static Component missingChargeMessage(ItemStack device) {
         return device.has(ModDataComponents.PHASE_OWNER)
-                ? Component.translatable("ae2lt.phase.gun_core_missing", ModItems.RAILGUN_MODULE_CORE.get().getDescription())
-                : Component.translatable("ae2lt.railgun.core_required");
+                ? Component.translatable("ae2lt.phase.gun_charge_missing", ModItems.RAILGUN_MODULE_CHARGE.get().getDescription())
+                : Component.translatable("ae2lt.railgun.charge_required");
     }
 
     public static RailgunModuleEntries entryData(ItemStack device) {

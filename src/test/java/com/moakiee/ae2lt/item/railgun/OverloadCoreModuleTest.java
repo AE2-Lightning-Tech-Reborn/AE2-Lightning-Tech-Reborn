@@ -12,27 +12,20 @@ import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 
 class OverloadCoreModuleTest {
     @Test
-    void installsInTheRailgunCoreSlotOrChestplateModuleSlot() {
-        assertTrue(RailgunModuleItem.accepts(
-                RailgunModuleType.CORE,
-                DeviceKind.RAILGUN,
-                DeviceSlotType.CORE));
-        assertTrue(RailgunModuleItem.accepts(
-                RailgunModuleType.CORE,
-                DeviceKind.CELESTWEAVE_CORE,
-                DeviceSlotType.CHEST_MODULE));
-        assertFalse(RailgunModuleItem.accepts(
-                RailgunModuleType.CORE,
-                DeviceKind.CELESTWEAVE_OCULUS,
-                DeviceSlotType.HEAD_MODULE));
-        assertEquals(1, RailgunModuleItem.maxInstallAmount(RailgunModuleType.CORE));
-    }
-
-    @Test
-    void declaresTheSharedSixteenToOneLightningCompensationCapability() {
-        assertEquals(
-                16,
-                LightningCompensationPolicy.bestRatio(
-                        RailgunModuleItem.capabilitiesFor(RailgunModuleType.CORE)));
+    void chargeIsExclusiveToTheGunAndIndependentOfCompensation() {
+        for (var kind : DeviceKind.values()) {
+            assertEquals(kind == DeviceKind.RAILGUN ? 1 : 0, RailgunModuleItem.limit(RailgunModuleType.CHARGE, kind));
+            assertEquals(1, RailgunModuleItem.limit(RailgunModuleType.COMPENSATION, kind));
+            assertFalse(RailgunModuleItem.accepts(RailgunModuleType.CHARGE, kind, DeviceSlotType.CORE));
+        }
+        assertEquals(0, LightningCompensationPolicy.bestRatio(RailgunModuleItem.capabilitiesFor(RailgunModuleType.CHARGE)));
+        var capabilities = RailgunModuleItem.capabilitiesFor(RailgunModuleType.COMPENSATION);
+        int ratio = LightningCompensationPolicy.bestRatio(java.util.Collections.nCopies(4, capabilities.getFirst()));
+        assertEquals(16, ratio);
+        var payment = LightningCompensationPolicy.plan(0, 5, 32, 3, ratio);
+        assertTrue(payment.canPay());
+        assertEquals(3, payment.extremeHighVoltageToConsume());
+        assertEquals(32, payment.highVoltageToConsume());
+        assertFalse(LightningCompensationPolicy.plan(0, 5, 31, 3, ratio).canPay());
     }
 }

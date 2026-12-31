@@ -357,7 +357,8 @@ public class AE2LightningTech {
                         output.accept(ModItems.MACE_FORM_MODULE);
                         output.accept(ModItems.RAILGUN_FORM_MODULE);
                         output.accept(ModItems.ELECTROMAGNETIC_RAILGUN);
-                        output.accept(ModItems.RAILGUN_MODULE_CORE);
+                        output.accept(ModItems.RAILGUN_MODULE_CHARGE);
+                        output.accept(ModItems.MODULE_COMPENSATION);
                         output.accept(ModItems.RAILGUN_MODULE_COMPUTE);
                         output.accept(ModItems.RAILGUN_MODULE_ACCELERATION);
                         output.accept(ModItems.RAILGUN_MODULE_RANGE);

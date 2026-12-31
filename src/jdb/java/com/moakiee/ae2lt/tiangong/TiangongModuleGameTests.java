@@ -57,14 +57,14 @@ public final class TiangongModuleGameTests {
                 && !station.installOneModule(lookup, execution), "one shared execution slot");
         helper.assertTrue(station.getModuleList(lookup).size() == 5 && station.coreLocked(lookup)
                 && !station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()), "one row per physical type");
-        for (var module : List.of(ModItems.RAILGUN_MODULE_CORE, ModItems.RAILGUN_MODULE_EHV_BEAM)) {
+        for (var module : List.of(ModItems.RAILGUN_MODULE_CHARGE, ModItems.RAILGUN_MODULE_EHV_BEAM)) {
             helper.assertTrue(!station.canInstallOneModule(lookup, module.toStack()), "gun-only modules stay gun-only");
         }
         var restored = ItemStack.parse(lookup, tool.save(lookup)).orElseThrow();
         station.getDeviceInventory().setItemDirect(0, restored);
         var physical = TiangongModuleStorage.effective(restored);
         helper.assertTrue(physical.computeCount() == 2 && physical.accelerationCount() == 2 && physical.hasOverloadExecution()
-                && !physical.hasCore(), "physical inventory works before the first refresh without the gun form");
+                && !physical.hasCharge(), "physical inventory works before the first refresh without the gun form");
         helper.assertTrue(station.installOneModule(lookup, ModItems.RAILGUN_FORM_MODULE.toStack()), "unlock gun form");
         for (var form : List.of(Form.SWORD, Form.RAILGUN, Form.PICK)) {
             var target = Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(form));
@@ -144,7 +144,7 @@ public final class TiangongModuleGameTests {
             helper.assertTrue(bank.deposit(module.copy()) && bank.deposit(module.copy()) && !bank.deposit(module.copy()),
                     "two originals per type");
         }
-        for (var module : List.of(execution, multi, ModItems.MAGNET_MODULE.toStack(), ModItems.RAILGUN_MODULE_CORE.toStack(),
+        for (var module : List.of(execution, multi, ModItems.MAGNET_MODULE.toStack(), ModItems.RAILGUN_MODULE_CHARGE.toStack(),
                 ModItems.RAILGUN_MODULE_EHV_BEAM.toStack(), ModItems.RAILGUN_MODULE_RANGE.toStack())) {
             helper.assertTrue(bank.deposit(module.copy()), "store original");
         }
@@ -162,7 +162,7 @@ public final class TiangongModuleGameTests {
         var active = TiangongModuleStorage.effective(tool);
         helper.assertTrue(active.computeCount() == 2 && active.accelerationCount() == 2 && active.hasMultidimensionalExecution()
                 && !active.hasOverloadExecution() && active.getCount(RailgunModuleType.MAGNET) == 1
-                && !active.hasCore() && !active.hasEhvBeam() && active.getCount(RailgunModuleType.RANGE) == 0,
+                && !active.hasCharge() && !active.hasEhvBeam() && active.getCount(RailgunModuleType.RANGE) == 0,
                 "only shared modules project, highest execution tier wins");
         helper.assertTrue(ModuleInventory.installed(tool).isEmpty() && !TiangongModuleStorage.INSTANCE.installOne(tool, compute)
                 && TiangongModuleStorage.INSTANCE.uninstallAll(tool, PhaseResolver.id(compute)).isEmpty()
@@ -170,7 +170,7 @@ public final class TiangongModuleGameTests {
         var gun = TiangongGameTests.equippedWithCore(Gear.GUN);
         var gunView = PhaseResolver.resolve(level.registryAccess(), Gear.GUN, gun, Setup.DEFAULT, bank.originals,
                 ItemEnchantments.EMPTY).gun();
-        helper.assertTrue(gunView.hasCore() && gunView.hasEhvBeam() && gunView.getCount(RailgunModuleType.RANGE) == 1
+        helper.assertTrue(gunView.hasCharge() && gunView.hasEhvBeam() && gunView.getCount(RailgunModuleType.RANGE) == 1
                 && gunView.computeCount() == 2, "the standalone gun keeps its original projection");
         helper.assertTrue(bank.withdraw(player, 3) && bank.withdraw(player, 0), "withdraw higher tier and compute");
         PhaseRuntime.refresh(player);

@@ -14,6 +14,7 @@ class TiangongSharedModuleTest {
     @Test
     void onlySharedModulesAcceptTheirMatchingTiangongSlot() {
         var slots = Map.of(
+                RailgunModuleType.COMPENSATION, DeviceSlotType.COMPENSATION,
                 RailgunModuleType.RANGE, DeviceSlotType.RANGE,
                 RailgunModuleType.COMPUTE, DeviceSlotType.COMPUTE,
                 RailgunModuleType.ACCELERATION, DeviceSlotType.ACCELERATION,

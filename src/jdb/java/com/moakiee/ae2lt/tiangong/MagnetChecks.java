@@ -244,7 +244,7 @@ final class MagnetChecks {
         gun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         PhaseRuntime.refresh(player);
         helper.assertTrue(MagnetDrops.installed(tool) && MagnetDrops.installed(gun)
-                && !RailgunModuleStorage.effective(tool).hasCore(), "one shared magnet, no railgun form required");
+                && !RailgunModuleStorage.canCharge(tool), "one shared magnet, no railgun form required");
         var session = new PhaseSession(player, null, false);
         session.context = new PhaseActions(player, player.getUUID(), bank);
         session.gear = Gear.TOOL;

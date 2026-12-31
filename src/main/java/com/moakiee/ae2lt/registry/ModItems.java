@@ -519,11 +519,17 @@ public final class ModItems {
             ElectromagneticRailgunItem::new,
             new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_CORE = ITEMS.register(
-            "railgun_module_core",
+    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_CHARGE = ITEMS.register(
+            "railgun_module_charge",
             () -> new RailgunModuleItem(
                     new Item.Properties().stacksTo(16).rarity(Rarity.RARE),
-                    RailgunModuleType.CORE));
+                    RailgunModuleType.CHARGE));
+
+    public static final DeferredItem<RailgunModuleItem> MODULE_COMPENSATION = ITEMS.register(
+            "module_compensation",
+            () -> new RailgunModuleItem(
+                    new Item.Properties().stacksTo(16).rarity(Rarity.RARE),
+                    RailgunModuleType.COMPENSATION));
 
     public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_COMPUTE = ITEMS.register(
             "railgun_module_compute",

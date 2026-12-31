@@ -248,7 +248,7 @@ public final class TiangongGameTests {
         var store = PhaseStorage.get(player);
         var owner = store.station(station);
         var bank = store.banks.get(owner);
-        bank.deposit(ModItems.RAILGUN_MODULE_CORE.toStack());
+        bank.deposit(ModItems.RAILGUN_MODULE_CHARGE.toStack());
         bank.deposit(ModItems.ENERGY_MODULE_T1.toStack());
         bank.deposit(ModItems.MACE_FORM_MODULE.toStack());
         var core = ModItems.ULTIMATE_OVERLOAD_CORE.toStack();
@@ -296,8 +296,8 @@ public final class TiangongGameTests {
                     var result = PhaseResolver.resolve(lookup, gear, device, target, bank.originals, ItemEnchantments.EMPTY);
                     PhaseResolver.publish(lookup, gear, device, result);
                     boolean effective = switch (gear) {
-                        case TOOL -> Form.of(device) == Form.MACE && !RailgunModuleStorage.effective(device).hasCore();
-                        case GUN -> RailgunModuleStorage.effective(device).hasCore();
+                        case TOOL -> Form.of(device) == Form.MACE && !RailgunModuleStorage.effective(device).hasCharge();
+                        case GUN -> RailgunModuleStorage.effective(device).hasCharge();
                         default -> device.get(ModDataComponents.PHASE_ARMOR).modules().stream()
                                 .anyMatch(item -> item.is(ModItems.ENERGY_MODULE_T1));
                     };
@@ -500,7 +500,7 @@ public final class TiangongGameTests {
         var store = PhaseStorage.get(player);
         var owner = store.station(station);
         var bank = store.banks.get(owner);
-        bank.deposit(ModItems.RAILGUN_MODULE_CORE.toStack());
+        bank.deposit(ModItems.RAILGUN_MODULE_CHARGE.toStack());
         gun.set(ModDataComponents.PHASE_OWNER, owner);
         PhaseResolver.publish(level.registryAccess(), Gear.GUN, gun, PhaseResolver.resolve(level.registryAccess(),
                 Gear.GUN, gun, PhaseProfile.Setup.DEFAULT, bank.originals, ItemEnchantments.EMPTY));
@@ -508,7 +508,7 @@ public final class TiangongGameTests {
         player.containerMenu = ordinary;
         helper.assertTrue(ordinary.moduleTypeCount == 1 && ordinary.getInstalledModuleList().getFirst().is(ModItems.PHASE_MODULE)
                 && gun.has(ModDataComponents.PHASE_OWNER) && !RailgunStructuralCore.hasCore(gun)
-                && !RailgunModuleStorage.effective(gun).hasCore() && !ordinary.getSlot(1).hasItem()
+                && !RailgunModuleStorage.effective(gun).hasCharge() && !ordinary.getSlot(1).hasItem()
                 && ordinary.getSlot(1).mayPlace(ModItems.ULTIMATE_OVERLOAD_CORE.toStack()),
                 "legacy binding without a core is inactive and allows repair or removal");
         uninstallPhase(ordinary, true);
@@ -518,7 +518,7 @@ public final class TiangongGameTests {
                 && !plain.canInstallOneModule(level.registryAccess(), ModItems.PHASE_MODULE.toStack())
                 && plain.phaseBankOrNull() == null && bank.originals.size() == 1
                 && player.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1
-                && player.getInventory().countItem(ModItems.RAILGUN_MODULE_CORE.get()) == 0,
+                && player.getInventory().countItem(ModItems.RAILGUN_MODULE_CHARGE.get()) == 0,
                 "ordinary removal returns just the phase module and does not create a bank");
         player.getInventory().clearContent();
         plain.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
@@ -533,7 +533,7 @@ public final class TiangongGameTests {
         session.context = new PhaseActions(player, owner, bank, false);
         session.context.stationDevice(Gear.GUN, gun);
         var preview = new PhaseRows(session).build().stream().filter(row -> row.page() == PhasePackets.Page.EQUIPMENT).toList();
-        helper.assertTrue(preview.stream().anyMatch(row -> row.icon() == ModItems.RAILGUN_MODULE_CORE.get())
+        helper.assertTrue(preview.stream().anyMatch(row -> row.icon() == ModItems.RAILGUN_MODULE_CHARGE.get())
                 && preview.stream().allMatch(row -> row.action() < 0 && row.buttons().isEmpty()),
                 "equipment tab previews projections without attachment actions");
         var menu = new OverloadDeviceWorkbenchMenu(2, player.getInventory(), station);
@@ -567,7 +567,7 @@ public final class TiangongGameTests {
         helper.assertTrue(!gun.has(ModDataComponents.PHASE_OWNER) && !gun.has(ModDataComponents.PHASE_GUN)
                 && !gun.has(ModDataComponents.PHASE_ENCHANTMENTS) && RailgunStructuralCore.hasCore(gun)
                 && player.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1
-                && player.getInventory().countItem(ModItems.RAILGUN_MODULE_CORE.get()) == 0 && bank.originals.size() == 1,
+                && player.getInventory().countItem(ModItems.RAILGUN_MODULE_CHARGE.get()) == 0 && bank.originals.size() == 1,
                 "shift removal returns one legacy module and clears only the projection");
         helper.succeed();
     }
@@ -1500,7 +1500,7 @@ public final class TiangongGameTests {
         var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
         gun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemInHand(InteractionHand.MAIN_HAND, gun);
-        helper.assertTrue(bank.deposit(ModItems.RAILGUN_MODULE_CORE.toStack()), "stock the firing module");
+        helper.assertTrue(bank.deposit(ModItems.RAILGUN_MODULE_CHARGE.toStack()), "stock the firing module");
         var hand = InteractionHand.MAIN_HAND;
         PhaseRuntime.refresh(player);
         helper.assertTrue(!gun.has(ModDataComponents.PHASE_GUN) && !gun.use(level, player, hand).getResult().consumesAction(),
@@ -1513,7 +1513,7 @@ public final class TiangongGameTests {
         helper.assertTrue(bank.withdraw(player, 0), "withdraw the bank's original");
         PhaseRuntime.refresh(player);
         helper.assertTrue(!gun.use(level, player, hand).getResult().consumesAction() && !player.isUsingItem()
-                && RailgunStructuralCore.hasCore(gun) && !RailgunModuleStorage.effective(gun).hasCore(),
+                && RailgunStructuralCore.hasCore(gun) && !RailgunModuleStorage.effective(gun).hasCharge(),
                 "withdrawing the firing module disables charging but keeps the structural core");
         helper.succeed();
     }
@@ -1665,16 +1665,16 @@ public final class TiangongGameTests {
         var lookup = helper.getLevel().registryAccess();
         var gun = equippedWithCore(Gear.GUN);
         gun.set(ModDataComponents.PHASE_OWNER, UUID.randomUUID());
-        var stock = List.of(ModItems.RAILGUN_MODULE_CORE.toStack(), ModItems.RAILGUN_MODULE_COMPUTE.toStack(),
+        var stock = List.of(ModItems.RAILGUN_MODULE_CHARGE.toStack(), ModItems.RAILGUN_MODULE_COMPUTE.toStack(),
                 ModItems.RAILGUN_MODULE_COMPUTE.toStack(), ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack(),
                 ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack());
         var result = PhaseResolver.resolve(lookup, Gear.GUN, gun, PhaseProfile.Setup.DEFAULT, stock, ItemEnchantments.EMPTY);
         PhaseResolver.publish(lookup, Gear.GUN, gun, result);
-        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && RailgunModuleStorage.effective(gun).hasCore()
+        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && RailgunModuleStorage.effective(gun).hasCharge()
                 && RailgunModuleStorage.entryData(gun).entries().isEmpty() && result.gun().hasMultidimensionalExecution()
                 && !result.gun().hasOverloadExecution(), "gun uses the highest tier without installing the projected modules");
         PhaseRuntime.clear(gun);
-        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && !RailgunModuleStorage.effective(gun).hasCore(),
+        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && !RailgunModuleStorage.effective(gun).hasCharge(),
                 "suspending the projection leaves only the structural core");
         var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "BookChoices"));
         var tool = equippedWithCore(Gear.TOOL);
@@ -1726,8 +1726,8 @@ public final class TiangongGameTests {
         var target = PhaseProfile.Setup.DEFAULT.tool(gun);
         var unlocked = PhaseResolver.resolve(registry, Gear.TOOL, tool, target, stock, ItemEnchantments.EMPTY);
         PhaseResolver.publish(registry, Gear.TOOL, tool, unlocked);
-        helper.assertTrue(RailgunModuleStorage.effective(tool).hasCore()
-                && RailgunModuleStorage.INSTANCE.uninstallOne(tool, "core").isEmpty(), "gun core cannot be extracted");
+        helper.assertTrue(RailgunModuleStorage.canCharge(tool)
+                && RailgunModuleStorage.INSTANCE.uninstallOne(tool, "charge").isEmpty(), "built-in charge cannot be extracted");
         var missing = PhaseResolver.resolve(registry, Gear.TOOL, tool, target, List.of(), ItemEnchantments.EMPTY);
         helper.assertTrue(missing.actual().tool().form() == Form.AUTO && !missing.missing().isEmpty()
                 && target.tool().form() == Form.RAILGUN, "lost form");
