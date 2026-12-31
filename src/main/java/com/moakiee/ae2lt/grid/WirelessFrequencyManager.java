@@ -313,7 +313,7 @@ public final class WirelessFrequencyManager extends SavedData {
 
     public void updateNode(int freqId, @Nullable IGridNode node) {
         var entry = transmitters.get(freqId);
-        if (entry != null) {
+        if (entry != null && entry.cachedNode() != node) {
             transmitters.put(freqId, new TransmitterEntry(entry.dimension(), entry.pos(), node, entry.advanced()));
         }
     }

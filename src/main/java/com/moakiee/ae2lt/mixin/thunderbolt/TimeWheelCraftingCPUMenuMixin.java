@@ -19,7 +19,9 @@ import appeng.api.config.CpuSelectionMode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
+import appeng.core.sync.BasePacket;
 import appeng.core.sync.packets.CraftingStatusPacket;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import appeng.menu.AEBaseMenu;
@@ -179,6 +181,17 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
 
         thunderbolt$queueAllItems(timeWheelCpu.getCraftingLogic());
         timeWheelCpu.getCraftingLogic().addListener(cpuChangeListener);
+    }
+
+    // AE2 15 clears unknown CPUs immediately. A virtual CPU supplies its own full snapshot on broadcast.
+    @WrapOperation(method = "setCPU", at = @At(value = "INVOKE",
+            target = "Lappeng/menu/me/crafting/CraftingCPUMenu;sendPacketToClient(Lappeng/core/sync/BasePacket;)V"))
+    private void ae2lt$clearNativeStatus(CraftingCPUMenu menu, BasePacket packet, Operation<Void> send,
+                                         ICraftingCPU selected) {
+        if (!(selected instanceof TimeWheelCraftingCPU)
+                && !(selected instanceof com.moakiee.ae2lt.crafting.big.BigCraftingCpu)) {
+            send.call(menu, packet);
+        }
     }
 
     @Inject(method = "cancelCrafting", at = @At("TAIL"))

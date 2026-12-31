@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.logic.provider;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.function.IntSupplier;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -62,23 +63,21 @@ public class UnlimitedReturnInventory extends PatternProviderReturnInventory {
     public static UnlimitedReturnInventory create(Runnable listener,
                                                   @Nullable ReturnSlotFilter filter,
                                                   int slots) {
-        // AE2 reads this global value from the super constructor. Keep the
-        // mutation window minimal and always restore it, even if construction fails.
-        UnlimitedReturnInventory inv;
-        int saved = PatternProviderReturnInventory.NUMBER_OF_SLOTS;
-        try {
-            PatternProviderReturnInventory.NUMBER_OF_SLOTS = slots;
-            inv = new UnlimitedReturnInventory(listener);
-        } finally {
-            PatternProviderReturnInventory.NUMBER_OF_SLOTS = saved;
+        return create(new SizedListener(listener, slots), filter);
+    }
+
+    // The AE2 constructor only takes a listener. Carry the requested size through
+    // that call without changing the default seen by unrelated providers.
+    private record SizedListener(Runnable listener, int slots) implements Runnable, IntSupplier {
+        @Override public int getAsInt() { return slots; }
+        @Override public void run() {
+            if (listener != null) listener.run();
         }
-        inv.slotFilter = filter;
-        return inv;
     }
 
     /**
      * Merge-insert: find an existing slot holding the same key and stack onto
-     * it; otherwise use the first empty slot. If all 18 type-slots are
+     * it; otherwise use the first empty slot. If all type-slots are
      * occupied by different keys, reject the insert.
      */
     @Override
@@ -113,8 +112,13 @@ public class UnlimitedReturnInventory extends PatternProviderReturnInventory {
                 }
             }
 
+            // A hole before an existing key is only a fallback, even if that key is saturated.
+            int firstEmpty = -1;
             for (int i = 0; i < size(); i++) {
-                if (what.equals(getKey(i))) {
+                var key = getKey(i);
+                if (key == null) {
+                    if (firstEmpty < 0) firstEmpty = i;
+                } else if (what.equals(key)) {
                     long stored = getAmount(i);
                     long accepted = Math.min(amount, Long.MAX_VALUE - stored);
                     if (accepted > 0 && mode == Actionable.MODULATE) {
@@ -123,16 +127,11 @@ public class UnlimitedReturnInventory extends PatternProviderReturnInventory {
                     return accepted;
                 }
             }
-
-            for (int i = 0; i < size(); i++) {
-                if (getKey(i) == null) {
-                    if (mode == Actionable.MODULATE) {
-                        setStack(i, new GenericStack(what, amount));
-                    }
-                    return amount;
-                }
+            if (firstEmpty < 0) return 0;
+            if (mode == Actionable.MODULATE) {
+                setStack(firstEmpty, new GenericStack(what, amount));
             }
-            return 0;
+            return amount;
         } finally {
             inserting = false;
         }

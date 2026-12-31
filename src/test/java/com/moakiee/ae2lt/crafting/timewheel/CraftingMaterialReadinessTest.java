@@ -7,25 +7,21 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.*;
 import appeng.crafting.inv.ListCraftingInventory;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraftforge.fml.loading.LoadingModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class CraftingMaterialReadinessTest {
     @BeforeAll
     static void bootstrap() {
-        if (LoadingModList.get() == null) LoadingModList.of(List.of(), List.of(), new net.minecraftforge.fml.loading.EarlyLoadingException("test", null, List.of()));
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        com.moakiee.ae2lt.testing.MinecraftTestBootstrap.bootstrap();
     }
 
     @Test
@@ -111,6 +107,74 @@ class CraftingMaterialReadinessTest {
         inventory.clear();
         for (var task : tasks) assertEquals(Set.of(iron), inventory.readiness.missing(task));
         assertEquals(3, inventory.fuzzyQueries, "inventory removal must invalidate optimistic stock too");
+    }
+
+    @Test
+    void singleDynamicSlotIsReadOncePerProbeAndNeverRemembered() {
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        var queries = new AtomicInteger();
+        var multipliers = new AtomicInteger();
+        var pattern = pattern(new IPatternDetails.IInput() {
+            public long getMultiplier() { return multipliers.incrementAndGet(); }
+            public GenericStack[] getPossibleInputs() {
+                return switch (queries.incrementAndGet()) {
+                    case 1 -> new GenericStack[] {new GenericStack(iron, 1)};
+                    case 2 -> new GenericStack[] {new GenericStack(gold, 1), new GenericStack(iron, 1)};
+                    default -> new GenericStack[0];
+                };
+            }
+            public boolean isValid(AEKey key, Level level) { throw new AssertionError(); }
+            public AEKey getRemainingKey(AEKey key) { throw new AssertionError(); }
+        });
+        var inventory = inventory();
+        inventory.insert(iron, 1, Actionable.MODULATE);
+        assertTrue(inventory.readiness.missing(pattern).isEmpty());
+        assertEquals(Set.of(iron, gold), inventory.readiness.missing(pattern));
+        assertTrue(inventory.readiness.missing(pattern).isEmpty());
+        assertEquals(3, queries.get());
+        assertEquals(3, multipliers.get());
+    }
+
+    @Test
+    void invalidChoicesNeverProveAShortageOrHideAnotherSlot() {
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        var probe = inventory().readiness;
+        var unit = new GenericStack(iron, 1);
+        assertTrue(probe.missing(pattern()).isEmpty());
+        assertTrue(probe.missing(pattern(input(1, (GenericStack) null))).isEmpty());
+        assertTrue(probe.missing(pattern(input(1, new GenericStack(iron, 0)))).isEmpty());
+        assertEquals(Set.of(gold), probe.missing(pattern(input(2, unit, null), input(0, unit),
+                input(1), input(1, new GenericStack(gold, 1)))));
+    }
+
+    @Test
+    void duplicateFamiliesUseTheirSmallestUnitAndCompeteWithFixedSlots() {
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var named = new ItemStack(Items.IRON_INGOT);
+        named.setHoverName(Component.literal("variant"));
+        var variant = AEItemKey.of(named);
+        var input = input(3, new GenericStack(iron, 7), new GenericStack(variant, 2));
+        var inventory = inventory();
+        inventory.insert(variant, 6, Actionable.MODULATE);
+        assertTrue(inventory.readiness.missing(pattern(input)).isEmpty());
+        var combined = pattern(input, input(1, new GenericStack(iron, 1)));
+        assertEquals(Set.of(iron), inventory.readiness.missing(combined));
+        inventory.insert(iron, 1, Actionable.MODULATE);
+        assertTrue(inventory.readiness.missing(combined).isEmpty());
+    }
+
+    @Test
+    void overflowingSingleDemandCannotBeSatisfiedBySaturatedStock() {
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var inventory = inventory();
+        inventory.insert(iron, Long.MAX_VALUE, Actionable.MODULATE);
+        var unit = new GenericStack(iron, 2);
+        var huge = input(Long.MAX_VALUE / 2 + 1, unit);
+        assertEquals(Set.of(iron), inventory.readiness.missing(pattern(huge)));
+        assertEquals(Set.of(iron), inventory.readiness.missing(pattern(huge, input(1))));
+        assertEquals(Set.of(iron), inventory.readiness.missing(pattern(input(Long.MAX_VALUE, unit, unit))));
     }
 
     private static CountingInventory inventory() {

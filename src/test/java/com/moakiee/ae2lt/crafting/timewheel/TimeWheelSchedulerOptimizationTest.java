@@ -47,7 +47,11 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 
+import com.moakiee.ae2lt.crafting.runtime.BatchProviderSettings;
+import com.moakiee.ae2lt.crafting.runtime.api.ScheduledCraftingProvider;
 import com.moakiee.ae2lt.mixin.thunderbolt.accessor.ElapsedTimeTrackerAccessor;
+import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
+import com.moakiee.thunderbolt.core.crafting.support.CraftingProviderRevision;
 import com.moakiee.thunderbolt.core.crafting.loop.IPrioritizedCraftingTask;
 
 /**
@@ -325,6 +329,134 @@ class TimeWheelSchedulerOptimizationTest {
             assertEquals(600L, batchAccepted[0],
                     "all 3 ticks must continue using pushBatch instead of degrading to single-copy");
             assertTrue(batchCalls[0] >= 3);
+        });
+    }
+
+    @Test
+    void busyProvidersCanOfferWakeTimesWithoutBeingOverloadedProviders() throws Exception {
+        withAe2TestRuntime(() -> {
+            var host = hostFor(emptyLevel());
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 64, Long.MAX_VALUE, true);
+            var in = new TestKey("hint_in");
+            var out = new TestKey("hint_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var logic = attachJob(pool, host, 64, out, 20, Map.of(pattern, 20L), Map.of(in, 20L)).getCraftingLogic();
+            var probes = new ArrayList<Long>();
+            long base = TickHandler.instance().getCurrentTick();
+            class Hint implements ScheduledCraftingProvider {
+                private final int delay;
+                Hint(int delay) { this.delay = delay; }
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return true; }
+                @Override public boolean pushPattern(IPatternDetails key, KeyCounter[] inputs) {
+                    throw new AssertionError("busy provider received a push");
+                }
+                @Override public int nextScheduledWirelessDelayTicks(IPatternDetails key) {
+                    assertTrue(key == pattern);
+                    if (delay == 3) probes.add(TickHandler.instance().getCurrentTick() - base);
+                    return delay;
+                }
+            }
+            var energy = infiniteEnergy();
+            var service = craftingService(Map.of(pattern, List.of(new Hint(0), new Hint(6),
+                    proxy(ICraftingProvider.class, Map.of("isBusy", true)), new Hint(3), new Hint(-1))), energy);
+            for (int tick = 1; tick <= 10; tick++) {
+                setCurrentTick(base + tick);
+                pool.tickCraftingLogic(energy, service);
+            }
+            assertEquals(List.of(1L, 4L, 7L, 10L), probes, "earliest positive hint wins");
+            assertEquals(0, logic.getWaitingFor(out));
+        });
+    }
+
+    @Test
+    void batchMissesFollowGridAndServiceEvenWithinOneTick() throws Exception {
+        withAe2TestRuntime(() -> {
+            var level = emptyLevel();
+            var energy = infiniteEnergy();
+            var in = new TestKey("eligibility_in");
+            var out = new TestKey("eligibility_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var ordinary = proxy(ICraftingProvider.class, Map.of("pushPattern", true));
+            class Service extends CraftingService implements CraftingProviderRevision {
+                long revision;
+                Service(IGrid grid) { super(grid, proxy(IStorageService.class, Map.of()), energy); }
+                @Override public long thunderbolt$getCraftingProviderRevision() { return revision; }
+                @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails key) {
+                    return key == pattern ? List.of(ordinary) : List.of();
+                }
+            }
+            class Grid {
+                final BatchProviderSettings settings = new BatchProviderSettings();
+                final IGrid grid = (IGrid) Proxy.newProxyInstance(IGrid.class.getClassLoader(),
+                        new Class<?>[] {IGrid.class}, (p, method, args) ->
+                                method.getName().equals("getService") && args[0] == BatchProviderSettings.class
+                                        ? settings : null);
+                final Service service = new Service(grid);
+            }
+            class Worker {
+                final Ae2LtTimeWheelCraftingCpuLogic logic;
+                final TickProviderDispatchSchedule schedule = new TickProviderDispatchSchedule();
+                int probes;
+                final Map<String, Object> hostValues = new HashMap<>();
+
+                Worker(Grid grid) throws Exception {
+                    hostValues.put("getGrid", grid.grid);
+                    hostValues.put("isCpuActive", true);
+                    hostValues.put("getCpuLevel", level);
+                    hostValues.put("getActionSource", proxy(IActionSource.class, Map.of()));
+                    var host = proxy(TimeWheelCraftingCpuPoolHost.class, hostValues);
+                    var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 64, Long.MAX_VALUE, true);
+                    logic = attachJob(pool, host, 64, out, 100, Map.of(pattern, 100L), Map.of(in, 100L))
+                            .getCraftingLogic();
+                }
+
+                void dispatch(Service service, int expectedProbes) {
+                    long now = TickHandler.instance().getCurrentTick();
+                    schedule.beginTick(now);
+                    var used = logic.tickCraftingLogic(energy, service, 1, 1, schedule, now,
+                            (provider, details, job) -> { probes++; return null; });
+                    assertEquals(1, used.successfulDispatches());
+                    assertEquals(expectedProbes, probes);
+                }
+            }
+            var a = new Grid();
+            var b = new Grid();
+            var first = new Worker(a);
+            var second = new Worker(a);
+            var other = new Worker(b);
+            first.dispatch(a.service, 1);
+            second.dispatch(a.service, 1);
+            other.dispatch(b.service, 1);
+            first.dispatch(a.service, 1);
+            BatchProviderSettings.changed(a.grid);
+            first.dispatch(a.service, 2);
+            second.dispatch(a.service, 2);
+            other.dispatch(b.service, 1);
+            first.logic.finishPhysicalSchedulingTick();
+            second.logic.finishPhysicalSchedulingTick();
+            other.logic.finishPhysicalSchedulingTick();
+            setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+            other.dispatch(b.service, 1);
+            first.dispatch(a.service, 2);
+            a.service.revision++;
+            first.dispatch(a.service, 3);
+            var replacement = new Service(b.grid);
+            other.dispatch(replacement, 2); // Same numeric revisions, new service.
+            var c = new Grid();
+            other.hostValues.put("getGrid", c.grid);
+            other.dispatch(replacement, 3); // Rebind the host before the service reference changes.
+            BatchProviderSettings.changed(b.grid);
+            other.dispatch(replacement, 3); // Former grid no longer owns this cache.
+            BatchProviderSettings.changed(c.grid);
+            other.dispatch(replacement, 4);
+            BatchProviderSettings.changedWithoutGrid();
+            other.dispatch(replacement, 5);
+            first.dispatch(a.service, 4);
+            second.dispatch(a.service, 3);
+            first.logic.finishPhysicalSchedulingTick();
+            second.logic.finishPhysicalSchedulingTick();
+            other.logic.finishPhysicalSchedulingTick();
         });
     }
 

@@ -77,6 +77,54 @@ class ProviderSchedulingTest {
     }
 
     @Test
+    void rebuildAfterClockRollbackKeepsLaterWheelRevolutionsInOrder() {
+        var machines = targets(5);
+        var readiness = new WirelessTargetReadiness(ignored -> false);
+        readiness.rebuild(machines, 100);
+        // A topology rebuild sees the earlier clock. A deadline left over from the
+        // old clock and two new deadlines can now share a slot across revolutions.
+        for (int i = 0; i < 3; i++) readiness.existingState(machines.get(i)).cooldownUntil = 133;
+        readiness.rebuild(machines, 65);
+        for (int i = 3; i < 5; i++) {
+            var target = machines.get(i);
+            readiness.queue.remove(target);
+            var state = readiness.existingState(target);
+            state.cooldownUntil = 69;
+            readiness.scheduleAfterFailure(target, state, false);
+        }
+        readiness.advance(69, false);
+        assertEquals(machines.subList(3, 5), new ArrayList<>(readiness.queue));
+        readiness.advance(132, false);
+        assertEquals(2, readiness.queue.size());
+        readiness.advance(133, false);
+        assertEquals(List.of(machines.get(3), machines.get(4), machines.get(0), machines.get(1), machines.get(2)),
+                new ArrayList<>(readiness.queue));
+    }
+
+    @Test
+    void simultaneousCooldownsSkipBlockedAndRemovedTargetsWithoutReordering() {
+        var machines = targets(2048);
+        var blocked = new java.util.HashSet<WirelessConnection>();
+        var readiness = new WirelessTargetReadiness(blocked::contains);
+        readiness.rebuild(machines, 10);
+        readiness.queue.clear();
+        var expected = new ArrayList<WirelessConnection>();
+        for (int i = 0; i < machines.size(); i++) {
+            var target = machines.get(i);
+            var state = readiness.existingState(target);
+            state.cooldownUntil = 19;
+            readiness.scheduleAfterFailure(target, state, true);
+            if (i % 3 == 0) readiness.remove(target);
+            else if (i % 3 == 1) blocked.add(target);
+            else expected.add(target);
+        }
+        readiness.advance(14, false);
+        assertTrue(readiness.queue.isEmpty());
+        readiness.advance(19, false);
+        assertEquals(expected, new ArrayList<>(readiness.queue));
+    }
+
+    @Test
     void longRejectionsProbeEveryPhaseWithoutBusyPolling() {
         for (var mode : WirelessDispatchMode.values())
             for (boolean fast : List.of(false, true))

@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.logic.provider;
 
+import com.moakiee.ae2lt.crafting.runtime.BatchProviderSettings;
+import com.moakiee.ae2lt.crafting.runtime.api.ScheduledCraftingProvider;
 import com.moakiee.ae2lt.logic.compat.AdvancedAECompat;
 import com.moakiee.ae2lt.logic.energy.AppFluxHelper;
 import com.moakiee.ae2lt.logic.wireless.WirelessConnectionRange;
@@ -13,12 +15,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntFunction;
 
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,6 +35,7 @@ import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -77,7 +83,7 @@ import com.moakiee.ae2lt.api.lightning.batch.LightningBatchProvider;
  * host's wireless connection list.
  */
 public class OverloadedPatternProviderLogic extends PatternProviderLogic
-        implements IBatchCraftingProvider, LightningBatchProvider {
+        implements IBatchCraftingProvider, LightningBatchProvider, ScheduledCraftingProvider {
 
     private OverloadedReturnInventoryController returnInventory;
 
@@ -227,20 +233,30 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
         accessor.getPatternInventory().setFilter(patternFilter);
 
-        Runnable returnListener = () -> {
-            gridNode.ifPresent((grid, node) ->
-                    grid.getTickManager().alertDevice(node));
-            overloadedHost.saveChanges();
-        };
         ReturnSlotFilter returnFilter = (slot, key) -> {
             var filter = getOrBuildOutputFilter();
             return !filter.isEmpty() && filter.matches(key);
         };
 
         this.returnInventory = new OverloadedReturnInventoryController(
-                capacity, returnListener, returnFilter);
+                capacity, this::onReturnInventoryChanged, returnFilter);
         this.returnInventory.setOnlineSupplier(() -> ResourceIngressPolicy.isOnline(overloadedHost, gridNode));
         accessor.setReturnInv(returnInventory.full());
+    }
+
+    private void onReturnInventoryChanged() {
+        // The stack has already changed. Preserve the caller's receipt and still
+        // try to mark the host dirty if a grid callback fails.
+        try {
+            gridNode.ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Cannot alert grid after return inventory change: %s", failure);
+        }
+        try {
+            overloadedHost.saveChanges();
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Cannot mark return inventory dirty: %s", failure);
+        }
     }
 
     protected OverloadedPatternProviderBlockEntity getOverloadedHost() {
@@ -389,8 +405,12 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 }
             }
             if (result) {
-                PowerCostUtil.consumeRaw(grid, cost);
-                alertGridTick();
+                commitAcceptedPush(
+                        List.of(),
+                        () -> {},
+                        () -> PowerCostUtil.consumeRaw(grid, cost),
+                        this::alertGridTick,
+                        1L);
             }
             return result;
         }
@@ -523,16 +543,14 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                         PatternInputAcceptance.COMPLETE_BATCH);
     }
 
-    private static final java.util.concurrent.atomic.AtomicLong ADAPTIVE_BATCH_TOGGLE_EPOCH =
-            new java.util.concurrent.atomic.AtomicLong();
-
     /** Monotonically incremented whenever any overloaded provider toggles its adaptive batch switch. */
     public static long adaptiveBatchToggleEpoch() {
-        return ADAPTIVE_BATCH_TOGGLE_EPOCH.get();
+        return BatchProviderSettings.observedToggles();
     }
 
+    /** Compatibility hook for callers that cannot identify the affected grid. */
     public static void notifyAdaptiveBatchToggled() {
-        ADAPTIVE_BATCH_TOGGLE_EPOCH.incrementAndGet();
+        BatchProviderSettings.changedWithoutGrid();
     }
 
     private boolean canUseAdaptiveBatch(IPatternDetails details) {
@@ -586,11 +604,19 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                     partialFits.keySet(),
                     maxCraft,
                     (target, share) -> {
-                        if (isTargetBlocked(target, serverLevel, patternHandle)) {
+                        try {
+                            if (isTargetBlocked(target, serverLevel, patternHandle)) {
+                                return new ProviderNormalDispatch.BatchAttemptResult(
+                                        0L, false, false);
+                            }
+                            autoReturn.beforeDispatch(serverLevel, target);
+                        } catch (RuntimeException | LinkageError failure) {
+                            appeng.core.AELog.warn(
+                                    "[ae2lt] Normal batch pre-flight failed before touching target %s: %s",
+                                    target.pos(), failure);
                             return new ProviderNormalDispatch.BatchAttemptResult(
-                                    0L, false, false);
+                                    0L, true, true);
                         }
-                        autoReturn.beforeDispatch(serverLevel, target);
                         var ramp = dispatchNormalBatchRamp(
                                 serverLevel,
                                 target,
@@ -614,8 +640,9 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                                 !accessor.getSendList().isEmpty());
                     },
                     plannedOneCopy == null ? null : target -> {
-                        if (!trySingleCopyFallback(serverLevel, target, pattern, patternHandle,
-                                plannedOneCopy, oneCopyCost, partialFits.get(target))) {
+                        if (trySingleCopyFallback(serverLevel, target, pattern, patternHandle,
+                                plannedOneCopy, oneCopyCost, partialFits.get(target))
+                                == SingleCopyFallbackOutcome.REJECTED) {
                             return false;
                         }
                         finishNormalDispatch(serverLevel, target);
@@ -627,18 +654,32 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     }
 
     private void finishNormalDispatch(ServerLevel level, ProviderTarget target) {
-        autoReturn.dispatched(level, target);
         var accessor = (PatternProviderLogicAccessor) this;
         var pending = accessor.getSendList();
         if (!pending.isEmpty()) {
             localRefillSchedule.reset();
             accessor.setSendDirection(target.boundFace().getOpposite());
-            // The first remainder was already tried. Later inputs may still be ready this tick.
-            if (pending.size() > 1) accessor.invokeSendStacksOut();
-            // A single remainder was already attempted by the committing adapter.
-            else localRefillSchedule.progress(level.getGameTime());
         }
-        alertGridTick();
+        try {
+            autoReturn.dispatched(level, target);
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Auto-return notification failed after normal dispatch: %s", failure);
+        }
+        if (!pending.isEmpty()) {
+            try {
+                // The first remainder was already tried. Later inputs may still be ready this tick.
+                if (pending.size() > 1) accessor.invokeSendStacksOut();
+                // A single remainder was already attempted by the committing adapter.
+                else localRefillSchedule.progress(level.getGameTime());
+            } catch (RuntimeException | LinkageError failure) {
+                appeng.core.AELog.warn("[ae2lt] Overflow flush failed after normal dispatch: %s", failure);
+            }
+        }
+        try {
+            alertGridTick();
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Grid alert failed after normal dispatch: %s", failure);
+        }
     }
 
     private boolean tryOrderedNormal(IPatternDetails pattern, KeyCounter[] inputs, double cost) {
@@ -654,7 +695,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         var planned = AE2NativeMachineAdapter.planOneCopy(pattern, inputs);
         for (var direction : activeNormalTargetDirections()) {
             var target = normalDispatch.target(level, overloadedHost.getBlockPos(), direction);
-            if (trySingleCopyFallback(level, target, pattern, patternHandle, planned, cost, false)) {
+            if (trySingleCopyFallback(level, target, pattern, patternHandle, planned, cost, false)
+                    != SingleCopyFallbackOutcome.REJECTED) {
                 finishNormalDispatch(level, target);
                 return true;
             }
@@ -662,27 +704,38 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         return false;
     }
 
+    private enum SingleCopyFallbackOutcome {
+        REJECTED,
+        ACCEPTED,
+        ACCEPTED_DEBIT_FAILED
+    }
+
     /** Called only after a failed dispatch, outside the adaptive capacity probes. */
-    private boolean trySingleCopyFallback(
+    private SingleCopyFallbackOutcome trySingleCopyFallback(
             ServerLevel level, ProviderTarget target, IPatternDetails pattern, IPatternDetails patternHandle,
             @Nullable AE2NativeMachineAdapter.PlannedInputs planned, double cost, boolean partialUnderOneCopy) {
-        if (planned == null || planned.isEmpty()) return false;
+        if (planned == null || planned.isEmpty()) return SingleCopyFallbackOutcome.REJECTED;
         boolean singleInput = planned.keys().length == 1;
-        if (singleInput && !partialUnderOneCopy) return false;
+        if (singleInput && !partialUnderOneCopy) return SingleCopyFallbackOutcome.REJECTED;
         var storageTarget = target.resolveOrderedStorageTarget(level, wirelessSource);
-        if (storageTarget == null || isTargetBlocked(target, level, patternHandle)) return false;
+        if (storageTarget == null || isTargetBlocked(target, level, patternHandle)) {
+            return SingleCopyFallbackOutcome.REJECTED;
+        }
         var grid = gridNode.getGrid();
         if (!PowerCostUtil.canAfford(grid, cost)) {
-            return false;
+            return SingleCopyFallbackOutcome.REJECTED;
         }
         var result = singleInput
                 ? AE2NativeMachineAdapter.pushPartialSingleInput(storageTarget, planned)
                 : AE2NativeMachineAdapter.pushOrderedCopy(
                         storageTarget, planned, ((PatternProviderLogicAccessor) this).getPatternInputs());
-        if (result.acceptedCopies() == 0) return false;
-        PowerCostUtil.consumeRaw(grid, cost);
-        acceptBatchInputs(level, target, pattern, patternHandle, result);
-        return true;
+        if (result.acceptedCopies() == 0) return SingleCopyFallbackOutcome.REJECTED;
+        boolean debitOk = commitAcceptedInputs(
+                level, target, pattern, patternHandle,
+                result.overflow(), true, grid, cost, 1L);
+        return debitOk
+                ? SingleCopyFallbackOutcome.ACCEPTED
+                : SingleCopyFallbackOutcome.ACCEPTED_DEBIT_FAILED;
     }
 
     private long pushWirelessBatch(
@@ -720,9 +773,16 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                     == OverloadedPatternProviderBlockEntity.WirelessSpeedMode.FAST;
             wirelessDispatch.prepare(valid, gameTick, fastMode);
 
-            long remaining = pushWirelessBatchTargets(
-                    pattern, patternHandle, oneCopyTemplate, maxCraft,
-                    server, gameTick, fastMode, dispatchMode);
+            var returns = returnInventory;
+            returns.beginReturnBatch();
+            long remaining;
+            try {
+                remaining = pushWirelessBatchTargets(
+                        pattern, patternHandle, oneCopyTemplate, maxCraft,
+                        server, gameTick, fastMode, dispatchMode);
+            } finally {
+                returns.endReturnBatch();
+            }
             if (remaining < maxCraft) alertGridTick();
             return remaining;
         } finally {
@@ -736,12 +796,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             IPatternDetails patternHandle,
             KeyCounter[] oneCopyTemplate,
             long maxCraft,
-            net.minecraft.server.MinecraftServer server,
+            MinecraftServer server,
             long gameTick,
             boolean fastMode,
             WirelessDispatchMode dispatchMode) {
-        double oneCopyCost = PowerCostUtil.totalCost(oneCopyTemplate);
-        var plannedOneCopy = AE2NativeMachineAdapter.planOneCopy(pattern, oneCopyTemplate);
+        var attempt = new WirelessBatchAttempt(pattern, patternHandle, oneCopyTemplate, server);
         return wirelessDispatch.dispatchBatch(
                 dispatchMode,
                 patternHandle,
@@ -750,17 +809,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 fastMode,
                 overloadedHost.isAdaptiveBatchEnabled()
                         ? overloadedHost.getMachineParallelism() : 1,
-                (connection, share, exploratoryAttempt,
-                        preserveBatchHistoryOnRejection) -> tryPushBatchToConnection(
-                                pattern,
-                                patternHandle,
-                                oneCopyTemplate,
-                                plannedOneCopy,
-                                share,
-                                oneCopyCost,
-                                preserveBatchHistoryOnRejection,
-                                connection,
-                                server),
+                attempt,
                 connection -> isConnectionAlive(connection, server),
                 connection -> connectionsDirty = true,
                 connection -> {
@@ -773,6 +822,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
      * Returns the relative ticks until the earliest sleeping wireless target for {@code pattern}
      * becomes ready, or {@code -1} when not in wireless even-distribution mode or unknown.
      */
+    @Override
     public int nextScheduledWirelessDelayTicks(IPatternDetails pattern) {
         if (overloadedHost.getProviderMode() != OverloadedPatternProviderBlockEntity.ProviderMode.WIRELESS
                 || overloadedHost.getWirelessDispatchMode() != WirelessDispatchMode.EVEN_DISTRIBUTION) {
@@ -794,72 +844,132 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         return (int) Math.max(1L, Math.min(wakeTick - now, Integer.MAX_VALUE));
     }
 
-    private ProviderWirelessDispatch.BatchAttemptResult tryPushBatchToConnection(
-            IPatternDetails pattern,
-            IPatternDetails patternHandle,
-            KeyCounter[] oneCopyTemplate,
-            @Nullable AE2NativeMachineAdapter.PlannedInputs plannedOneCopy,
-            long maxCraft,
-            double oneCopyCost,
-            boolean preserveBatchHistoryOnRejection,
-            WirelessConnection conn,
-            net.minecraft.server.MinecraftServer server) {
-        if (wirelessOverflow.contains(conn)) {
-            return BATCH_SOFT_FAIL;
+    /**
+     * One instance per dispatch, including reentrant dispatches. The scheduler
+     * visits connections serially and pushPatternStep uses both callbacks
+     * synchronously, so they can share the current target for the whole step.
+     */
+    private final class WirelessBatchAttempt implements ProviderWirelessDispatch.BatchAttempt,
+            BooleanSupplier, IntFunction<ProviderTarget.BatchChunk> {
+        private final IPatternDetails pattern;
+        private final IPatternDetails patternHandle;
+        private final KeyCounter[] oneCopyTemplate;
+        private final MinecraftServer server;
+        private final double oneCopyCost;
+        @Nullable
+        private final AE2NativeMachineAdapter.PlannedInputs plannedOneCopy;
+
+        private WirelessConnection target;
+        private ServerLevel level;
+        private boolean unbounded;
+
+        WirelessBatchAttempt(IPatternDetails pattern, IPatternDetails patternHandle,
+                KeyCounter[] oneCopyTemplate, MinecraftServer server) {
+            this.pattern = pattern;
+            this.patternHandle = patternHandle;
+            this.oneCopyTemplate = oneCopyTemplate;
+            this.server = server;
+            this.oneCopyCost = PowerCostUtil.totalCost(oneCopyTemplate);
+            this.plannedOneCopy = AE2NativeMachineAdapter.planOneCopy(pattern, oneCopyTemplate);
         }
 
-        var targetLevel = server.getLevel(conn.dimension());
-        if (targetLevel == null || conn.resolveBlockEntity(targetLevel) == null) {
-            return BATCH_HARD_FAIL;
-        }
-
-        if (!conn.canAccept(targetLevel, pattern, wirelessSource)) {
-            return BATCH_HARD_FAIL;
-        }
-        if (isTargetBlocked(conn, targetLevel, patternHandle)) {
-            return BATCH_SOFT_FAIL;
-        }
-        autoReturn.beforeDispatch(targetLevel, conn);
-        var step = dispatchWirelessBatchStep(
-                targetLevel,
-                conn,
-                pattern,
-                patternHandle,
-                oneCopyTemplate,
-                plannedOneCopy,
-                maxCraft,
-                oneCopyCost,
-                preserveBatchHistoryOnRejection);
-        if (step.ownedCopies() <= 0L) {
-            if (!step.globalAbort() && step.attemptedCopies() > 0
-                    && trySingleCopyFallback(targetLevel, conn, pattern, patternHandle,
-                            plannedOneCopy, oneCopyCost, step.partialUnderOneCopy())) {
-                autoReturn.dispatched(targetLevel, conn);
-                return new ProviderWirelessDispatch.BatchAttemptResult(
-                        1L, step.attemptedCopies(), false, step.requestLimited(),
-                        ProviderTarget.BaselineStatus.NONE, WirelessPushOutcome.SUCCESS);
+        private ProviderTarget.BatchStepResult dispatchWirelessBatchStep(
+                long maxCraft, boolean batchSupported, boolean preserveBatchHistoryOnRejection) {
+            try {
+                return target.pushPatternStep(
+                        patternHandle,
+                        Math.min(maxCraft, target.batchCopyLimit(level)),
+                        level.getGameTime(),
+                        batchSupported,
+                        preserveBatchHistoryOnRejection,
+                        unbounded,
+                        this,
+                        this);
+            } finally {
+                recordAdaptiveBatchStateDirty(target);
             }
+        }
+
+        @Override
+        public ProviderWirelessDispatch.BatchAttemptResult push(
+                WirelessConnection conn, long maxCraft, boolean exploratoryAttempt,
+                boolean preserveBatchHistoryOnRejection) {
+            if (wirelessOverflow.contains(conn)) {
+                return BATCH_SOFT_FAIL;
+            }
+            var targetLevel = server.getLevel(conn.dimension());
+            boolean batchSupported;
+            try {
+                if (targetLevel == null || conn.resolveBlockEntity(targetLevel) == null
+                        || !conn.canAccept(targetLevel, pattern, wirelessSource)) {
+                    return BATCH_HARD_FAIL;
+                }
+                target = conn;
+                level = targetLevel;
+                if (getAsBoolean()) {
+                    return BATCH_SOFT_FAIL;
+                }
+                autoReturn.beforeDispatch(targetLevel, conn);
+                batchSupported = conn.supportsBatch(targetLevel, pattern);
+                unbounded = conn.hasUnboundedInputCapacity(targetLevel, oneCopyTemplate);
+            } catch (RuntimeException | LinkageError failure) {
+                appeng.core.AELog.warn(
+                        "[ae2lt] Wireless batch pre-flight failed before touching target %s: %s",
+                        conn.pos(), failure);
+                return new ProviderWirelessDispatch.BatchAttemptResult(
+                        0L, 0, false, false,
+                        ProviderTarget.BaselineStatus.NONE,
+                        WirelessPushOutcome.GLOBAL_ABORT);
+            }
+            var step = dispatchWirelessBatchStep(maxCraft, batchSupported, preserveBatchHistoryOnRejection);
+            if (step.ownedCopies() <= 0L) {
+                if (!step.globalAbort() && step.attemptedCopies() > 0) {
+                    var fallback = trySingleCopyFallback(targetLevel, conn, pattern, patternHandle,
+                            plannedOneCopy, oneCopyCost, step.partialUnderOneCopy());
+                    if (fallback != SingleCopyFallbackOutcome.REJECTED) {
+                        notifyAutoReturnDispatchedSafely(targetLevel, conn);
+                        return new ProviderWirelessDispatch.BatchAttemptResult(
+                                1L, step.attemptedCopies(), false, step.requestLimited(),
+                                ProviderTarget.BaselineStatus.NONE,
+                                fallback == SingleCopyFallbackOutcome.ACCEPTED_DEBIT_FAILED
+                                        ? WirelessPushOutcome.GLOBAL_ABORT
+                                        : WirelessPushOutcome.SUCCESS);
+                    }
+                }
+                return new ProviderWirelessDispatch.BatchAttemptResult(
+                        0L,
+                        step.attemptedCopies(),
+                        false,
+                        step.requestLimited(),
+                        step.baselineStatus(),
+                        step.globalAbort()
+                                ? WirelessPushOutcome.GLOBAL_ABORT
+                                : WirelessPushOutcome.SOFT_FAIL);
+            }
+
+            notifyAutoReturnDispatchedSafely(targetLevel, conn);
             return new ProviderWirelessDispatch.BatchAttemptResult(
-                    0L,
+                    step.ownedCopies(),
                     step.attemptedCopies(),
-                    false,
+                    step.acceptedFullChunk(),
                     step.requestLimited(),
                     step.baselineStatus(),
                     step.globalAbort()
                             ? WirelessPushOutcome.GLOBAL_ABORT
-                            : WirelessPushOutcome.SOFT_FAIL);
+                            : WirelessPushOutcome.SUCCESS);
         }
 
-        autoReturn.dispatched(targetLevel, conn);
-        return new ProviderWirelessDispatch.BatchAttemptResult(
-                step.ownedCopies(),
-                step.attemptedCopies(),
-                step.acceptedFullChunk(),
-                step.requestLimited(),
-                step.baselineStatus(),
-                step.globalAbort()
-                        ? WirelessPushOutcome.GLOBAL_ABORT
-                        : WirelessPushOutcome.SUCCESS);
+        @Override
+        public boolean getAsBoolean() {
+            return isTargetBlocked(target, level, patternHandle);
+        }
+
+        @Override
+        public ProviderTarget.BatchChunk apply(int copies) {
+            return pushBatchChunk(level, target, pattern, patternHandle, oneCopyTemplate,
+                    plannedOneCopy, copies, unbounded, false, oneCopyCost,
+                    PatternInputAcceptance.COMPLETE_BATCH);
+        }
     }
 
     private boolean isTargetBlocked(
@@ -923,44 +1033,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
     }
 
-    private ProviderTarget.BatchStepResult dispatchWirelessBatchStep(
-            ServerLevel level,
-            ProviderTarget target,
-            IPatternDetails pattern,
-            IPatternDetails patternHandle,
-            KeyCounter[] oneCopyTemplate,
-            @Nullable AE2NativeMachineAdapter.PlannedInputs plannedOneCopy,
-            long maxCraft,
-            double oneCopyCost,
-            boolean preserveBatchHistoryOnRejection) {
-        boolean batchSupported = target.supportsBatch(level, pattern);
-        boolean unbounded = target.hasUnboundedInputCapacity(level, oneCopyTemplate);
-        try {
-            return target.pushPatternStep(
-                    patternHandle,
-                    Math.min(maxCraft, target.batchCopyLimit(level)),
-                    level.getGameTime(),
-                    batchSupported,
-                    preserveBatchHistoryOnRejection,
-                    unbounded,
-                    () -> isTargetBlocked(target, level, patternHandle),
-                    copies -> pushBatchChunk(
-                            level,
-                            target,
-                            pattern,
-                            patternHandle,
-                            oneCopyTemplate,
-                            plannedOneCopy,
-                            copies,
-                            unbounded,
-                            false,
-                            oneCopyCost,
-                            PatternInputAcceptance.COMPLETE_BATCH));
-        } finally {
-            recordAdaptiveBatchStateDirty(target);
-        }
-    }
-
     private void recordAdaptiveBatchStateDirty(ProviderTarget target) {
         if (target.consumeAdaptiveBatchHistoryDirty()) {
             pendingAdaptiveBatchSave = true;
@@ -991,13 +1063,18 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
 
         var grid = gridNode.getGrid();
-        if (unbounded || allowSingleInputPartialFit) {
-            copies = PowerCostUtil.maxAffordableCopies(grid, oneCopyCost, copies);
-            if (copies <= 0) return ProviderTarget.BatchChunk.GLOBAL_ABORT;
-        }
-        double requestedCost = oneCopyCost * copies;
-        if (!Double.isFinite(requestedCost)
-                || !PowerCostUtil.canAfford(grid, requestedCost)) {
+        try {
+            if (unbounded || allowSingleInputPartialFit) {
+                copies = PowerCostUtil.maxAffordableCopies(grid, oneCopyCost, copies);
+                if (copies <= 0) return ProviderTarget.BatchChunk.GLOBAL_ABORT;
+            }
+            double requestedCost = oneCopyCost * copies;
+            if (!Double.isFinite(requestedCost)
+                    || !PowerCostUtil.canAfford(grid, requestedCost)) {
+                return ProviderTarget.BatchChunk.GLOBAL_ABORT;
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Energy simulation failed before pushing batch chunk: %s", failure);
             return ProviderTarget.BatchChunk.GLOBAL_ABORT;
         }
 
@@ -1013,42 +1090,129 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                     result.maxFitHint(), result.partialUnderOneCopy());
         }
 
-        PowerCostUtil.consumeRaw(grid, oneCopyCost * ownedCopies);
-        acceptBatchInputs(level, target, pattern, patternHandle, result);
+        boolean debitOk = commitAcceptedInputs(
+                level, target, pattern, patternHandle,
+                result.overflow(), true, grid, oneCopyCost * ownedCopies, ownedCopies);
+        if (!debitOk) {
+            return new ProviderTarget.BatchChunk(
+                    ownedCopies, false, true, ProviderTarget.BatchChunk.UNKNOWN_HINT, false);
+        }
         return ProviderTarget.BatchChunk.fromPushResult(
                 copies, result, allowSingleInputPartialFit);
     }
 
-    private void acceptBatchInputs(
-            ServerLevel level, ProviderTarget target, IPatternDetails pattern,
-            IPatternDetails patternHandle, PushResult result) {
-        if (!result.overflow().isEmpty()) {
-            if (target instanceof WirelessConnection connection) {
-                // Aggregated amounts do not satisfy the compact bucket's
-                // one-copy shape invariant, so retain the exact list.
-                bucketOverflow(
-                        connection, pattern,
-                        result.overflow(), true);
-            } else {
-                var accessor = (PatternProviderLogicAccessor) this;
-                for (var overflow : result.overflow()) {
-                    accessor.invokeAddToSendList(
-                            overflow.what(), overflow.amount());
+    private boolean commitAcceptedInputs(
+            @Nullable ServerLevel level,
+            ProviderTarget target,
+            @Nullable IPatternDetails pattern,
+            @Nullable IPatternDetails patternHandle,
+            List<GenericStack> overflow,
+            boolean forceWirelessFallback,
+            @Nullable IGrid grid,
+            double debitCost,
+            long ownedCopies) {
+        return commitAcceptedPush(
+                overflow,
+                () -> storeAcceptedOverflow(target, pattern, overflow, forceWirelessFallback),
+                () -> PowerCostUtil.consumeRaw(grid, debitCost),
+                () -> notifyAcceptedBatch(level, target, pattern, patternHandle, !overflow.isEmpty()),
+                ownedCopies);
+    }
+
+    static boolean commitAcceptedPush(
+            List<?> overflow,
+            Runnable retainOverflow,
+            Runnable consumeEnergy,
+            Runnable notifyAccepted,
+            long ownedCopies) {
+        if (overflow != null && !overflow.isEmpty()) {
+            retainOverflow.run();
+        }
+        boolean debitSucceeded = true;
+        try {
+            consumeEnergy.run();
+        } catch (RuntimeException | LinkageError failure) {
+            debitSucceeded = false;
+            appeng.core.AELog.warn(
+                    "[ae2lt] Energy debit failed after accepting %d copies; retaining overflow and receipt: %s",
+                    ownedCopies, failure);
+        }
+        try {
+            notifyAccepted.run();
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn(
+                    "[ae2lt] Post-acceptance notification failed after accepting %d copies; retaining receipt: %s",
+                    ownedCopies, failure);
+        }
+        return debitSucceeded;
+    }
+
+    private void storeAcceptedOverflow(
+            ProviderTarget target,
+            @Nullable IPatternDetails pattern,
+            List<GenericStack> overflow,
+            boolean forceWirelessFallback) {
+        if (overflow.isEmpty()) return;
+        if (target instanceof WirelessConnection connection) {
+            // Aggregated amounts do not satisfy the compact bucket's
+            // one-copy shape invariant, so retain the exact list.
+            wirelessOverflow.store(
+                    connection, pattern, overflow, forceWirelessFallback, currentGameTick());
+        } else {
+            var accessor = (PatternProviderLogicAccessor) this;
+            for (var stack : overflow) {
+                accessor.invokeAddToSendList(stack.what(), stack.amount());
+            }
+        }
+    }
+
+    private void notifyAcceptedBatch(
+            @Nullable ServerLevel level,
+            ProviderTarget target,
+            @Nullable IPatternDetails pattern,
+            @Nullable IPatternDetails patternHandle,
+            boolean hasOverflow) {
+        if (pattern != null) {
+            try {
+                ((PatternProviderLogicAccessor) this).invokeOnPushPatternSuccess(pattern);
+            } catch (RuntimeException | LinkageError failure) {
+                appeng.core.AELog.warn("[ae2lt] Push-success callback failed after acceptance: %s", failure);
+            }
+            if (returnPolicy != null) {
+                try {
+                    syncPendingUnlockRule(pattern);
+                } catch (RuntimeException | LinkageError failure) {
+                    appeng.core.AELog.warn("[ae2lt] Unlock rule sync failed after acceptance: %s", failure);
                 }
             }
         }
-
-        recordSuccessfulBatchChunk(level, target, pattern, patternHandle);
+        if (level != null && patternHandle != null) {
+            try {
+                target.markPatternDispatched(level, patternHandle);
+            } catch (RuntimeException | LinkageError failure) {
+                appeng.core.AELog.warn("[ae2lt] Target dispatch mark failed after acceptance: %s", failure);
+            }
+        }
+        if (hasOverflow && target instanceof WirelessConnection) {
+            try {
+                alertGridTick();
+            } catch (RuntimeException | LinkageError failure) {
+                appeng.core.AELog.warn("[ae2lt] Grid alert failed after retaining wireless overflow: %s", failure);
+            }
+            try {
+                saveChanges();
+            } catch (RuntimeException | LinkageError failure) {
+                appeng.core.AELog.warn("[ae2lt] Save changes failed after retaining wireless overflow: %s", failure);
+            }
+        }
     }
 
-    private void recordSuccessfulBatchChunk(
-            ServerLevel level,
-            ProviderTarget target,
-            IPatternDetails pattern,
-            IPatternDetails patternHandle) {
-        ((PatternProviderLogicAccessor) this).invokeOnPushPatternSuccess(pattern);
-        syncPendingUnlockRule(pattern);
-        target.markPatternDispatched(level, patternHandle);
+    private void notifyAutoReturnDispatchedSafely(ServerLevel level, ProviderTarget target) {
+        try {
+            autoReturn.dispatched(level, target);
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Auto-return notification failed after dispatch: %s", failure);
+        }
     }
 
     private boolean wirelessPushPattern(IPatternDetails pattern, KeyCounter[] inputs) {
@@ -1136,45 +1300,23 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 ((PatternProviderLogicAccessor) this).getPatternInputs(),
                 wirelessSource);
         if (result.acceptedCopies() == 0) {
-            if (inputs.length < 2 || !trySingleCopyFallback(targetLevel, conn, pattern, patternHandle,
-                    AE2NativeMachineAdapter.planOneCopy(pattern, inputs), cost, false)) {
+            if (inputs.length < 2 || trySingleCopyFallback(targetLevel, conn, pattern, patternHandle,
+                    AE2NativeMachineAdapter.planOneCopy(pattern, inputs), cost, false)
+                    == SingleCopyFallbackOutcome.REJECTED) {
                 return WirelessPushOutcome.SOFT_FAIL;
             }
         } else {
-            PowerCostUtil.consumeRaw(grid, cost);
-            if (!result.overflow().isEmpty()) {
-                bucketOverflow(conn, pattern, result.overflow(), false);
-            }
-            recordSuccessfulBatchChunk(targetLevel, conn, pattern, patternHandle);
+            commitAcceptedInputs(
+                    targetLevel, conn, pattern, patternHandle,
+                    result.overflow(), false, grid, cost, 1L);
         }
-        autoReturn.dispatched(targetLevel, conn);
-        alertGridTick();
+        notifyAutoReturnDispatchedSafely(targetLevel, conn);
+        try {
+            alertGridTick();
+        } catch (RuntimeException | LinkageError failure) {
+            appeng.core.AELog.warn("[ae2lt] Grid alert failed after wireless single push: %s", failure);
+        }
         return WirelessPushOutcome.SUCCESS;
-    }
-
-    private void bucketOverflow(WirelessConnection conn, IPatternDetails pattern,
-                                List<GenericStack> overflow, boolean forceFallback) {
-        if (overflow.isEmpty()) return;
-
-        wirelessOverflow.store(
-                conn, pattern, overflow, forceFallback, currentGameTick());
-        // Dispatch observes the bucket after the push, once the leased target is settled.
-        alertGridTick();
-        saveChanges();
-    }
-
-    private void bucketRoutedOverflow(
-            WirelessConnection conn,
-            IPatternDetails pattern,
-            List<RoutedPatternOverflow.Entry> overflow) {
-        if (overflow.isEmpty()) {
-            return;
-        }
-
-        wirelessOverflow.storeRouted(
-                conn, pattern, overflow, currentGameTick());
-        alertGridTick();
-        saveChanges();
     }
 
     // ---- AdvancedAE directional push (NORMAL mode) --------------------------------
@@ -1272,6 +1414,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
         var defaultFace = conn.boundFace();
 
+        List<RoutedPatternOverflow.Entry> overflow;
         EjectModeRegistry.setBypass(true);
         try {
             var faceToTarget = buildDirectionalTargets(
@@ -1286,21 +1429,26 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             if (!simulateDirectionalAcceptance(faceToTarget, defaultFace, pattern, inputs))
                 return WirelessPushOutcome.SOFT_FAIL;
 
-            var overflow = commitDirectionalPush(
+            overflow = commitDirectionalPush(
                     pattern, inputs, faceToTarget, defaultFace);
-            PowerCostUtil.consumeRaw(grid, cost);
             if (!overflow.isEmpty()) {
-                bucketRoutedOverflow(conn, pattern, overflow);
+                wirelessOverflow.storeRouted(
+                        conn, pattern, overflow, currentGameTick());
             }
         } finally {
             EjectModeRegistry.setBypass(false);
         }
 
-        ((PatternProviderLogicAccessor) this).invokeOnPushPatternSuccess(pattern);
-        syncPendingUnlockRule(pattern);
-        conn.markPatternDispatched(targetLevel, patternHandle);
-        autoReturn.dispatched(targetLevel, conn);
-        alertGridTick();
+        commitAcceptedPush(
+                List.of(),
+                () -> {},
+                () -> PowerCostUtil.consumeRaw(grid, cost),
+                () -> {
+                    notifyAcceptedBatch(targetLevel, conn, pattern, patternHandle, !overflow.isEmpty());
+                    notifyAutoReturnDispatchedSafely(targetLevel, conn);
+                    alertGridTick();
+                },
+                1L);
         return WirelessPushOutcome.SUCCESS;
     }
 
@@ -1619,7 +1767,13 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     public void tickAutoReturn() {
         if (!hasAnyTickWork()) return;
         tickWirelessInductionEnergy();
-        autoReturn.tick();
+        var returns = returnInventory;
+        returns.beginReturnBatch();
+        try {
+            autoReturn.tick();
+        } finally {
+            returns.endReturnBatch();
+        }
     }
 
     /**

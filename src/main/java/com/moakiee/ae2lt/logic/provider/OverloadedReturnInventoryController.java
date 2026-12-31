@@ -18,6 +18,8 @@ final class OverloadedReturnInventoryController {
     private final GenericStack[] pageSnapshot =
             new GenericStack[RETURN_SLOTS_PER_PAGE];
     private final int totalPages;
+    private int returnBatchDepth;
+    private boolean returnBatchNotified;
     private boolean syncing;
     private int currentPage;
 
@@ -39,11 +41,29 @@ final class OverloadedReturnInventoryController {
         }, filter);
     }
 
+    // Keep the first wakeup and dirty mark synchronous. Later writes in the
+    // same dispatch need neither another grid reschedule nor another save.
+    // GenericStackInv's own batch may already be held by a capability user.
+    void beginReturnBatch() {
+        returnBatchDepth++;
+    }
+
+    void endReturnBatch() {
+        if (--returnBatchDepth == 0) {
+            returnBatchNotified = false;
+        }
+    }
+
     private void onFullChanged() {
         if (syncing) return;
-        // The full buffer can change between menu broadcasts. Keep a following
-        // GUI edit from replacing a newer stack or reviving a drained stack.
+        // A menu edit can follow a transfer before the next broadcast.
         if (pageView != null) copyFullToPage();
+        if (returnBatchDepth > 0) {
+            if (returnBatchNotified) {
+                return;
+            }
+            returnBatchNotified = true;
+        }
         changeListener.run();
     }
 

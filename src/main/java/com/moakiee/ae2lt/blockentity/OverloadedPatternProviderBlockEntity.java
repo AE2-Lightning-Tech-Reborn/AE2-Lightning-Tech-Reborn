@@ -35,6 +35,7 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocator;
+import com.moakiee.ae2lt.crafting.runtime.BatchProviderSettings;
 import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
@@ -444,12 +445,18 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
         return adaptiveBatchEnabled;
     }
 
-    public void setAdaptiveBatchEnabled(boolean adaptiveBatchEnabled) {
-        if (this.adaptiveBatchEnabled == adaptiveBatchEnabled) {
-            return;
+    private boolean updateAdaptiveBatchEnabled(boolean enabled) {
+        if (adaptiveBatchEnabled == enabled) return false;
+        adaptiveBatchEnabled = enabled;
+        // A detached provider has no CPU to invalidate. Its next mount changes the provider set.
+        if (level == null || !level.isClientSide()) {
+            BatchProviderSettings.changed(getMainNode().getGrid());
         }
-        this.adaptiveBatchEnabled = adaptiveBatchEnabled;
-        com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic.notifyAdaptiveBatchToggled();
+        return true;
+    }
+
+    public void setAdaptiveBatchEnabled(boolean adaptiveBatchEnabled) {
+        if (!updateAdaptiveBatchEnabled(adaptiveBatchEnabled)) return;
         notifyLogicStateChanged();
         saveChanges();
         markForUpdate();
@@ -747,7 +754,11 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
         filteredImport = data.getBoolean(TAG_FILTERED_IMPORT);
         machineAdaptationEnabled = !data.contains(TAG_MACHINE_ADAPTATION)
                 || data.getBoolean(TAG_MACHINE_ADAPTATION);
-        adaptiveBatchEnabled = data.getBoolean(TAG_ADAPTIVE_BATCH_ENABLED);
+        if (getMainNode().isReady()) {
+            updateAdaptiveBatchEnabled(data.getBoolean(TAG_ADAPTIVE_BATCH_ENABLED));
+        } else {
+            adaptiveBatchEnabled = data.getBoolean(TAG_ADAPTIVE_BATCH_ENABLED);
+        }
         machineParallelism = Math.max(1, data.getInt(TAG_MACHINE_PARALLELISM));
         WirelessConnectionLists.readTagList(
                 data, TAG_CONNECTIONS, connections, MAX_WIRELESS_CONNECTIONS, WirelessConnection::fromTag);
@@ -811,7 +822,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.ifBoolean(tag, TAG_MACHINE_ADAPTATION,
                     v -> this.machineAdaptationEnabled = v);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.ifBoolean(tag, TAG_ADAPTIVE_BATCH_ENABLED,
-                    v -> this.adaptiveBatchEnabled = v);
+                    this::updateAdaptiveBatchEnabled);
             if (tag.contains(TAG_MACHINE_PARALLELISM)) {
                 machineParallelism = Math.max(1, tag.getInt(TAG_MACHINE_PARALLELISM));
             }

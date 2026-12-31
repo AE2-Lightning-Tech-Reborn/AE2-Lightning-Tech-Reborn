@@ -10,19 +10,19 @@ import java.util.UUID;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.AbstractObject2ObjectMap.BasicEntry;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 
 final class WirelessLinkIndex {
-    private static final int MIN_TOMBSTONES_BEFORE_COMPACT = 128;
-
-    private final Map<UUID, WirelessLink> byId = new LinkedHashMap<>();
+    // The ID index is also the restore order. Removing and re-adding an ID appends it once.
+    private final Object2ObjectLinkedOpenHashMap<UUID, WirelessLink> byId =
+            new Object2ObjectLinkedOpenHashMap<>();
     private final Int2ObjectOpenHashMap<LinkedHashMap<UUID, WirelessLink>> byFrequency =
             new Int2ObjectOpenHashMap<>();
     private final Map<String, Long2ObjectOpenHashMap<LinkedHashMap<UUID, WirelessLink>>> byPosition =
             new HashMap<>();
-    private final List<UUID> orderedIds = new ArrayList<>();
-
-    private int cursor;
-    private int tombstones;
+    // Remember a key, never an iterator or table offset, across updates and rehashes.
+    private UUID lastVisited;
 
     boolean isEmpty() {
         return byId.isEmpty();
@@ -68,9 +68,7 @@ final class WirelessLinkIndex {
         byId.clear();
         byFrequency.clear();
         byPosition.clear();
-        orderedIds.clear();
-        cursor = 0;
-        tombstones = 0;
+        lastVisited = null;
     }
 
     void put(WirelessLink link) {
@@ -89,20 +87,21 @@ final class WirelessLinkIndex {
                 .computeIfAbsent(link.dimensionId(), ignored -> new Long2ObjectOpenHashMap<>())
                 .computeIfAbsent(link.posLong(), ignored -> new LinkedHashMap<>())
                 .put(link.linkId(), link);
-        if (previous == null) {
-            orderedIds.add(link.linkId());
-        }
     }
 
     WirelessLink remove(UUID linkId) {
+        if (lastVisited != null && lastVisited.equals(linkId)) {
+            // fastutil positions the iterator immediately after the supplied key.
+            var cursor = byId.keySet().iterator(lastVisited);
+            cursor.previous();
+            lastVisited = cursor.hasPrevious() ? cursor.previous() : null;
+        }
         var removed = byId.remove(linkId);
         if (removed == null) {
             return null;
         }
         removeFromFrequencyIndex(removed);
         removeFromPositionIndex(removed);
-        tombstones++;
-        compactOrderIfNeeded();
         return removed;
     }
 
@@ -142,30 +141,15 @@ final class WirelessLinkIndex {
 
         int limit = Math.min(requestedBatchSize, byId.size());
         var batch = new ArrayList<WirelessLink>(limit);
-        int scanned = 0;
-        int scanLimit = orderedIds.size();
-        while (batch.size() < limit && scanned < scanLimit && !orderedIds.isEmpty()) {
-            if (cursor >= orderedIds.size()) {
-                cursor = 0;
-            }
-            var link = byId.get(orderedIds.get(cursor++));
-            scanned++;
-            if (link != null) {
-                batch.add(link);
-            }
+        var entries = byId.object2ObjectEntrySet();
+        var cursor = lastVisited == null ? entries.fastIterator()
+                : entries.fastIterator(new BasicEntry<>(lastVisited, null));
+        // Produce a detached batch. Establishing a connection can edit any of the indexes.
+        for (int i = 0; i < limit; i++) {
+            if (!cursor.hasNext()) cursor = entries.fastIterator();
+            batch.add(cursor.next().getValue());
         }
+        lastVisited = batch.get(batch.size() - 1).linkId();
         return batch;
-    }
-
-    private void compactOrderIfNeeded() {
-        if (tombstones < MIN_TOMBSTONES_BEFORE_COMPACT || tombstones * 4 < orderedIds.size()) {
-            return;
-        }
-        orderedIds.clear();
-        orderedIds.addAll(byId.keySet());
-        if (cursor > orderedIds.size()) {
-            cursor = orderedIds.size();
-        }
-        tombstones = 0;
     }
 }

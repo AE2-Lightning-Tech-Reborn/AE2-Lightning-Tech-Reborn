@@ -1279,4 +1279,49 @@ class ProviderTargetTest {
             return 31;
         }
     }
+
+    @Test
+    void normalRampGlobalAbortRetainsAcceptedCopiesAndStopsDispatch() {
+        var pattern = new EmptyPattern();
+        var calls = new ArrayList<Integer>();
+        var result = target.pushPattern(pattern, 32, 10L, true, false, false, () -> false, copies -> {
+            calls.add(copies);
+            if (calls.size() == 1) {
+                return new ProviderTarget.BatchChunk(copies, true, false);
+            }
+            return new ProviderTarget.BatchChunk(copies, false, true);
+        });
+        assertEquals(List.of(1, 1), calls, "must stop immediately after global abort");
+        assertEquals(2L, result.ownedCopies(), "must retain accepted copies from aborting chunk");
+        assertTrue(result.globalAbort());
+    }
+
+    @Test
+    void singleInputDirectGlobalAbortRetainsAcceptedCopiesAndStopsDispatch() {
+        var pattern = new EmptyPattern();
+        var calls = new ArrayList<Integer>();
+        var result = target.pushPattern(pattern, 16, 10L, true, false, true, () -> false, copies -> {
+            calls.add(copies);
+            return new ProviderTarget.BatchChunk(8, false, true);
+        });
+        assertEquals(List.of(16), calls, "must stop immediately after global abort");
+        assertEquals(8L, result.ownedCopies(), "must retain accepted copies from aborting direct chunk");
+        assertTrue(result.globalAbort());
+    }
+
+    @Test
+    void wirelessStepGlobalAbortRetainsAcceptedCopiesAndStopsDispatch() {
+        var pattern = new EmptyPattern();
+        var calls = new ArrayList<Integer>();
+        var result = target.pushPatternStep(pattern, 32, 10L, true, false, false, () -> false, copies -> {
+            calls.add(copies);
+            if (calls.size() == 1) {
+                return new ProviderTarget.BatchChunk(copies, true, false);
+            }
+            return new ProviderTarget.BatchChunk(copies, false, true);
+        });
+        assertEquals(List.of(1, 1), calls, "must stop immediately after wireless global abort");
+        assertEquals(2L, result.ownedCopies(), "must retain accepted copies from aborting wireless chunk");
+        assertTrue(result.globalAbort());
+    }
 }

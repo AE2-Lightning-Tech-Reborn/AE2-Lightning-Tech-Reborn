@@ -39,6 +39,8 @@ import appeng.block.crafting.PushDirection;
 import appeng.blockentity.crafting.PatternProviderBlockEntity;
 import appeng.capabilities.Capabilities;
 import appeng.core.definitions.AEBlocks;
+import appeng.util.SettingsFrom;
+import com.moakiee.ae2lt.crafting.runtime.BatchProviderSettings;
 
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ProviderMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
@@ -289,7 +291,17 @@ public final class ProviderOrderedInputGameTests {
         return machine;
     }
 
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", batch = "ordered_input_cold_budget", timeoutTicks = 160)
+    public static void exhaustedWirelessBudgetDefersWithoutTakingInputs(GameTestHelper helper) {
+        check(helper, true, true, 0, 1, true);
+    }
+
     private static void check(GameTestHelper helper, boolean wireless, boolean batch, int beforeA, int delay) {
+        check(helper, wireless, batch, beforeA, delay, false);
+    }
+
+    private static void check(GameTestHelper helper, boolean wireless, boolean batch, int beforeA, int delay,
+            boolean exhaustFirstTick) {
         var pos = new BlockPos(2, 2, 2);
         var machinePos = pos.south(wireless ? 3 : 1);
         var machine = placeMachine(helper, machinePos, beforeA, delay);
@@ -323,12 +335,28 @@ public final class ProviderOrderedInputGameTests {
             });
         }
         var logic = (OverloadedPatternProviderLogic) provider.getLogic();
+        if (exhaustFirstTick) {
+            helper.runAfterDelay(39, () -> {
+                helper.assertTrue(provider.getMainNode().isActive(), "provider offline before budget check");
+                var server = helper.getLevel().getServer();
+                var otherProvider = new ProviderDispatchBudget();
+                otherProvider.begin(server);
+                otherProvider.charge(server.tickRateManager().nanosecondsPerTick());
+                helper.assertTrue(otherProvider.exhaustedBurst(), "expected a cold-start budget");
+                var pattern = logic.getAvailablePatterns().getFirst();
+                helper.assertTrue(logic.pushBatch(pattern, machine.inputs(), 64L) == 64L
+                        && machine.first == 0 && machine.second == 0 && machine.attempts == 0,
+                        "exhausted budget took inputs before retry");
+            });
+        }
         helper.runAfterDelay(40, () -> {
             helper.assertTrue(provider.getMainNode().isActive(), "provider offline");
             var pattern = logic.getAvailablePatterns().get(0);
             var inputs = machine.inputs();
             if (batch) {
-                helper.assertTrue(logic.pushBatch(pattern, inputs, 64L) == 63L, "must own exactly one copy");
+                long remaining = logic.pushBatch(pattern, inputs, 64L);
+                helper.assertTrue(remaining == 63L, "must own exactly one copy, remaining=" + remaining
+                        + ", received=" + machine.first + "/" + machine.second);
                 if (delay > 0) helper.assertTrue(logic.pushBatch(pattern, inputs, 63L) == 63L, "A was sent again");
             } else {
                 helper.assertTrue(logic.pushPattern(pattern, inputs), "single copy rejected");
@@ -573,5 +601,75 @@ public final class ProviderOrderedInputGameTests {
         public Component getDescription() {
             return Component.literal("Ordered input test");
         }
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void adaptiveSwitchAndCardOnlyInvalidateTheirOwnGrid(GameTestHelper helper) {
+        var a = placeProvider(helper, new BlockPos(2, 2, 2));
+        var b = placeProvider(helper, new BlockPos(7, 2, 2));
+        helper.runAfterDelay(40, () -> {
+            var first = BatchProviderSettings.get(a.getMainNode().getGrid());
+            var second = BatchProviderSettings.get(b.getMainNode().getGrid());
+            helper.assertTrue(first != null && second != null && first != second, "need two independent grids");
+            long startA = BatchProviderSettings.revision(first);
+            long startB = BatchProviderSettings.revision(second);
+            long legacy = OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch();
+            a.setAdaptiveBatchEnabled(false);
+            a.setAdaptiveBatchEnabled(false);
+            helper.assertTrue(BatchProviderSettings.revision(first) == startA + 1
+                    && BatchProviderSettings.revision(second) == startB, "toggle only invalidates A once");
+            var card = new net.minecraft.nbt.CompoundTag();
+            a.exportSettings(SettingsFrom.MEMORY_CARD, card, null);
+            var settings = card;
+            b.importSettings(SettingsFrom.MEMORY_CARD, settings, null);
+            b.importSettings(SettingsFrom.MEMORY_CARD, settings, null);
+            helper.assertTrue(!b.isAdaptiveBatchEnabled() && BatchProviderSettings.revision(second) == startB + 1
+                    && BatchProviderSettings.revision(first) == startA + 1, "card only invalidates B once");
+            helper.assertTrue(OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch() == legacy + 2,
+                    "legacy observers still see both changes");
+            OverloadedPatternProviderLogic.notifyAdaptiveBatchToggled();
+            helper.assertTrue(BatchProviderSettings.revision(first) == startA + 2
+                    && BatchProviderSettings.revision(second) == startB + 2, "unscoped compatibility notification");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 140)
+    public static void adaptiveSwitchFollowsLiveGridMergeAndSplit(GameTestHelper helper) {
+        var center = new BlockPos(4, 2, 3);
+        var state = ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.fromDirection(Direction.SOUTH));
+        for (var pos : List.of(center.west(), center.east())) {
+            helper.setBlock(pos.north(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+            helper.setBlock(pos, state);
+        }
+        var a = (OverloadedPatternProviderBlockEntity) helper.getBlockEntity(center.west());
+        var b = (OverloadedPatternProviderBlockEntity) helper.getBlockEntity(center.east());
+        helper.runAfterDelay(30, () -> {
+            helper.assertTrue(a.getMainNode().isActive() && b.getMainNode().isActive()
+                    && a.getMainNode().getGrid() != b.getMainNode().getGrid(), "expected two powered grids");
+            helper.setBlock(center, AEBlocks.INTERFACE.block());
+            helper.runAfterDelay(30, () -> {
+                var shared = BatchProviderSettings.get(a.getMainNode().getGrid());
+                helper.assertTrue(shared != null && shared == BatchProviderSettings.get(b.getMainNode().getGrid()),
+                        "the bridge must merge both providers into one grid");
+                long joined = BatchProviderSettings.revision(shared);
+                a.setAdaptiveBatchEnabled(!a.isAdaptiveBatchEnabled());
+                b.setAdaptiveBatchEnabled(!b.isAdaptiveBatchEnabled());
+                helper.assertTrue(BatchProviderSettings.revision(shared) == joined + 2, "shared grid sees both edits");
+                helper.setBlock(center, Blocks.AIR);
+                helper.runAfterDelay(30, () -> {
+                    var first = BatchProviderSettings.get(a.getMainNode().getGrid());
+                    var second = BatchProviderSettings.get(b.getMainNode().getGrid());
+                    helper.assertTrue(first != null && second != null && first != second, "grid services split");
+                    long left = BatchProviderSettings.revision(first);
+                    long right = BatchProviderSettings.revision(second);
+                    b.setAdaptiveBatchEnabled(!b.isAdaptiveBatchEnabled());
+                    helper.assertTrue(BatchProviderSettings.revision(first) == left
+                            && BatchProviderSettings.revision(second) == right + 1, "the edit follows B after splitting");
+                    helper.succeed();
+                });
+            });
+        });
     }
 }

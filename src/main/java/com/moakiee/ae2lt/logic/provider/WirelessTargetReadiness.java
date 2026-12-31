@@ -145,18 +145,15 @@ final class WirelessTargetReadiness {
         for (int i = 0; i < steps; i++) {
             long tick = lastWheelTick + 1 + i;
             var slot = wheel[(int) (tick & WHEEL_MASK)];
-            var iterator = slot.iterator();
-            while (iterator.hasNext()) {
-                var connection = iterator.next();
-                if (blocked.test(connection)) {
-                    iterator.remove();
-                    continue;
-                }
+            if (slot.isEmpty()) continue;
+            // Compact in order. Removing the head for every expired target shifts the
+            // same array repeatedly when a large group becomes ready together.
+            int kept = 0;
+            for (int index = 0; index < slot.size(); index++) {
+                var connection = slot.get(index);
+                if (blocked.test(connection)) continue;
                 var state = states.get(connection);
-                if (state == null || !state.member) {
-                    iterator.remove();
-                    continue;
-                }
+                if (state == null || !state.member) continue;
                 boolean fire = state.cooldownUntil < 0 || gameTick >= state.cooldownUntil;
                 boolean probe = false;
                 if (!fire && fastMode && !state.probedThisCycle
@@ -164,17 +161,20 @@ final class WirelessTargetReadiness {
                     fire = true;
                     probe = true;
                 }
-                iterator.remove();
                 if (!fire) {
-                    // An early FAST probe can become a normal wait when the mode is changed.
-                    // Keep the original cooldown deadline instead of losing a wheel revolution.
-                    wheel[(int) (state.cooldownUntil & WHEEL_MASK)].add(connection);
+                    // Leaving FAST mode can defer a probe to the normal deadline. After
+                    // a clock rollback the same slot may also hold a later revolution.
+                    var due = wheel[(int) (state.cooldownUntil & WHEEL_MASK)];
+                    if (due == slot) slot.set(kept++, connection);
+                    else due.add(connection);
                 } else {
                     state.ready = true;
                     state.probeArmed = probe;
                     enqueue(connection, state);
                 }
             }
+            if (kept == 0) slot.clear();
+            else while (slot.size() > kept) slot.remove(slot.size() - 1);
         }
         lastWheelTick = gameTick;
     }
