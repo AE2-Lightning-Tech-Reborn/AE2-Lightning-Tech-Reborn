@@ -108,24 +108,11 @@ public final class CelestweaveArmorState {
                 || armor.has(ModDataComponents.PHASE_OWNER)) {
             return false;
         }
-        if (candidate.getItem() instanceof ArmorEnergyModuleItem energyModule) {
-            ArmorPart part = armorPart(armor);
-            if (!energyModule.acceptableDevices().contains(part.deviceKind())
-                    || ArmorEnergyModuleItem.acceptableSlotFor(part.deviceKind()) != part.moduleSlot()) {
-                return false;
-            }
-            if (getInstalledAmount(armor, registries, ArmorEnergyModuleItem.MODULE_TYPE_ID) >= 1) {
-                return false;
-            }
-            return true;
-        }
-        if (!(candidate.getItem() instanceof OverloadDeviceModuleItem provider)) {
-            return false;
-        }
-        ArmorPart part = armorPart(armor);
-        if (!provider.accepts(part.deviceKind(), part.moduleSlot())) {
-            return false;
-        }
+        if (!(armor.getItem() instanceof BaseCelestweaveArmorItem item)
+                || !(candidate.getItem() instanceof OverloadDeviceModuleItem provider)) return false;
+        ArmorPart part = item.armorPart();
+        int max = provider.installLimit(candidate, part.deviceKind());
+        if (max == 0) return false;
         String id = resolveSubmoduleId(candidate);
         if (id.isBlank()) {
             return false;
@@ -142,12 +129,7 @@ public final class CelestweaveArmorState {
                 }
             }
         }
-        int current = getInstalledAmount(armor, registries, id);
-        int max = getSubmoduleMaxInstallAmountForStack(candidate);
-        if (max > 0 && current >= max) {
-            return false;
-        }
-        return true;
+        return getInstalledAmount(armor, registries, id) < max;
     }
 
     public static boolean installOneModule(ItemStack armor, HolderLookup.Provider registries, ItemStack candidate) {
@@ -249,25 +231,6 @@ public final class CelestweaveArmorState {
 
     public static String moduleTypeId(ItemStack stack) {
         return resolveSubmoduleId(stack);
-    }
-
-    public static int getSubmoduleMaxInstallAmountForStack(ItemStack stack) {
-        if (stack != null && stack.getItem() instanceof ArmorEnergyModuleItem) {
-            return 1;
-        }
-        int max = stack != null && stack.getItem() instanceof OverloadDeviceModuleItem provider
-                ? Math.max(0, provider.getMaxInstallAmount())
-                : 0;
-        if (stack != null && stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider) {
-            var values = new ArrayList<Integer>();
-            provider.collectSubmodules(stack, submodule -> values.add(Math.max(0, submodule.getMaxInstallAmount())));
-            for (int value : values) {
-                if (value > 0) {
-                    max = max == 0 ? value : Math.min(max, value);
-                }
-            }
-        }
-        return max;
     }
 
     public static int getSubmoduleMaxInstallAmount(CelestweaveArmorSubmodule submodule) {

@@ -25,8 +25,8 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     private static int sharedLimit(ItemStack stack) {
         if (stack.getItem() instanceof ArmorEnergyModuleItem) return 1;
-        return stack.getItem() instanceof RailgunModuleItem module && module.acceptableDevices().contains(DeviceKind.TIANGONG)
-                ? module.getMaxInstallAmount() : 0;
+        return stack.getItem() instanceof RailgunModuleItem module
+                ? module.installLimit(stack, DeviceKind.TIANGONG) : 0;
     }
 
     private static TiangongModuleEntries physical(ItemStack device) {

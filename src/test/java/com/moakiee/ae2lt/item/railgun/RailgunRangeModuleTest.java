@@ -20,10 +20,25 @@ class RailgunRangeModuleTest {
                 RailgunModuleType.RANGE,
                 DeviceKind.RAILGUN,
                 DeviceSlotType.RANGE));
-        assertFalse(RailgunModuleItem.accepts(
+        assertTrue(RailgunModuleItem.accepts(
                 RailgunModuleType.RANGE,
                 DeviceKind.CELESTWEAVE_CORE,
                 DeviceSlotType.CHEST_MODULE));
+    }
+
+    @Test
+    void tuningUsesTheActualDeviceAndSlot() {
+        for (var type : java.util.List.of(RailgunModuleType.ACCELERATION, RailgunModuleType.RANGE)) {
+            for (var device : DeviceKind.values()) {
+                int expected = switch (device) {
+                    case RAILGUN, TIANGONG -> 2;
+                    case CELESTWEAVE_OCULUS -> 0;
+                    default -> 1;
+                };
+                assertEquals(expected, RailgunModuleItem.limit(type, device));
+                assertFalse(RailgunModuleItem.accepts(type, device, DeviceSlotType.HEAD_MODULE));
+            }
+        }
     }
 
     @Test

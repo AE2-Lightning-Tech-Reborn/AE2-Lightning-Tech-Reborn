@@ -59,7 +59,7 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
                 && entries.hasAnyExecution()) {
             return false;
         }
-        if (entries.getCount(module.moduleType()) >= module.getMaxInstallAmount()) {
+        if (entries.getCount(module.moduleType()) >= module.installLimit(candidate, deviceKind())) {
             return false;
         }
 

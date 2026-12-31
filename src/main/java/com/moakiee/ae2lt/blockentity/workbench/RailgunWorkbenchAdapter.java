@@ -85,7 +85,7 @@ public final class RailgunWorkbenchAdapter extends HandheldWorkbenchAdapter {
             return 1;
         }
         return stack.getItem() instanceof RailgunModuleItem module
-                ? module.getMaxInstallAmount()
+                ? module.installLimit(stack, deviceKind())
                 : 0;
     }
 }

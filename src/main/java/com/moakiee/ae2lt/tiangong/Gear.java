@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.celestweave.state.ArmorPersistentData;
+import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.registry.ModItems;
 
@@ -32,6 +33,17 @@ public enum Gear {
 
     public Item item() {
         return item.get();
+    }
+
+    DeviceKind deviceKind() {
+        return switch (this) {
+            case TOOL -> DeviceKind.TIANGONG;
+            case GUN -> DeviceKind.RAILGUN;
+            case HEAD -> DeviceKind.CELESTWEAVE_OCULUS;
+            case CHEST -> DeviceKind.CELESTWEAVE_CORE;
+            case LEGS -> DeviceKind.CELESTWEAVE_CONDUIT;
+            case FEET -> DeviceKind.CELESTWEAVE_STRIDE;
+        };
     }
 
     public boolean armor() {

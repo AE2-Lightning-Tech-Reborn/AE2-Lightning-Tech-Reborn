@@ -19,6 +19,8 @@ import com.moakiee.ae2lt.tiangong.MeleeSettings;
 public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
     private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
+    private static final Set<DeviceKind> TUNING = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG,
+            DeviceKind.CELESTWEAVE_CORE, DeviceKind.CELESTWEAVE_CONDUIT, DeviceKind.CELESTWEAVE_STRIDE);
     private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(DeviceKind.RAILGUN, DeviceKind.CELESTWEAVE_CORE);
 
     private final RailgunModuleType type;
@@ -50,9 +52,10 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     private static Set<DeviceKind> devices(RailgunModuleType type) {
         return switch (type) {
-            case COMPUTE, ACCELERATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
+            case COMPUTE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
             case CORE -> CORE_ACCEPTS;
-            case RANGE, EHV_BEAM -> RAILGUN_ONLY;
+            case ACCELERATION, RANGE -> TUNING;
+            case EHV_BEAM -> RAILGUN_ONLY;
         };
     }
 
@@ -79,10 +82,17 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     }
 
     static boolean accepts(RailgunModuleType type, DeviceKind deviceKind, DeviceSlotType slotType) {
-        if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
-            return slotType == DeviceSlotType.CHEST_MODULE;
-        }
-        return deviceKind != null && slotType == slot(type) && devices(type).contains(deviceKind);
+        return deviceKind != null && devices(type).contains(deviceKind) && slotType == deviceKind.moduleSlot(slot(type));
+    }
+
+    @Override
+    public int installLimit(ItemStack stack, DeviceKind target) {
+        return limit(type, target);
+    }
+
+    static int limit(RailgunModuleType type, DeviceKind target) {
+        if (!accepts(type, target, target.moduleSlot(slot(type)))) return 0;
+        return HANDHELD.contains(target) ? maxInstallAmount(type) : 1;
     }
 
     @Override

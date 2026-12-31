@@ -19,10 +19,16 @@ import com.moakiee.ae2lt.registry.ModItems;
 final class PhaseProjection {
     private PhaseProjection() {}
 
-    static int limit(ItemStack module) {
-        if (!(module.getItem() instanceof OverloadDeviceModuleItem)) return 1;
-        int max = CelestweaveArmorState.getSubmoduleMaxInstallAmountForStack(module);
-        return max > 0 ? max : PhaseStorage.CAPACITY;
+    static int bankLimit(ItemStack stack) {
+        if (!(stack.getItem() instanceof OverloadDeviceModuleItem module)) return 1;
+        int max = 0;
+        for (var kind : module.acceptableDevices()) max = Math.max(max, module.installLimit(stack, kind));
+        return Math.min(max, PhaseStorage.CAPACITY);
+    }
+
+    static boolean validDemand(Gear gear, Item item, int count) {
+        return count > 0 && item instanceof OverloadDeviceModuleItem module
+                && count <= module.installLimit(item.getDefaultInstance(), gear.deviceKind());
     }
 
     private static long priority(ItemStack stack) {
