@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt;
 
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
 import com.moakiee.ae2lt.blockentity.MiningFactoryBlockEntity;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -322,18 +323,13 @@ public class AE2LightningTech {
                         // 苍穹织雷头部模块
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_SATURATION);
 
                         // 苍穹织雷胸部模块
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_REACH_EXTENSION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_REFLECT);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_OVERLOAD_PROTECTION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_RADIATION_PROTECTION);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_LASER_PROTECTION);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_LOCK);
 
                         // 苍穹织雷腿部模块
@@ -341,9 +337,7 @@ public class AE2LightningTech {
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT);
 
                         // 苍穹织雷足部模块
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_DASH);
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_DIG_AFFINITY);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST);
 
                         // 电磁炮与模块
                         output.accept(ModItems.TIANGONG);
@@ -357,7 +351,8 @@ public class AE2LightningTech {
                         output.accept(ModItems.MACE_FORM_MODULE);
                         output.accept(ModItems.RAILGUN_FORM_MODULE);
                         output.accept(ModItems.ELECTROMAGNETIC_RAILGUN);
-                        output.accept(ModItems.RAILGUN_MODULE_CORE);
+                        output.accept(ModItems.RAILGUN_MODULE_CHARGE);
+                        output.accept(ModItems.MODULE_COMPENSATION);
                         output.accept(ModItems.RAILGUN_MODULE_COMPUTE);
                         output.accept(ModItems.RAILGUN_MODULE_ACCELERATION);
                         output.accept(ModItems.RAILGUN_MODULE_RANGE);
@@ -446,6 +441,10 @@ public class AE2LightningTech {
             WORKBENCH_REJECTING_ITEM_HANDLER = EmptyResourceHandler.instance();
 
     private void registerCapabilities(RegisterCapabilitiesEvent event) {
+        if (EquipmentIntegrations.MEKANISM) {
+            com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.registerCapabilities(event);
+        }
+
         // AE2 26's generic adapter writes display slots; this proxy must commit through insert/extract.
         event.registerBlockEntity(Capabilities.Item.BLOCK, ModBlockEntities.OVERLOADED_INTERFACE.get(),
                 (blockEntity, side) -> blockEntity.getTransferView().items());
