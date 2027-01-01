@@ -11,8 +11,12 @@
       "count": 1
     },
     {
+      "ingredient": "ae2lt:ordered_matter",
+      "count": 8
+    },
+    {
       "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 32
+      "count": 16
     },
     {
       "ingredient": "minecraft:lightning_rod",
@@ -20,10 +24,10 @@
     }
   ],
   "result": {
-    "id": "ae2lt:railgun_module_core",
+    "id": "ae2lt:module_compensation",
     "count": 1
   },
   "totalEnergy": 16000000,
-  "lightningCost": 64,
-  "lightningTier": "extreme_high_voltage"
+  "lightningCost": 256,
+  "lightningTier": "high_voltage"
 }

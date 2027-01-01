@@ -12,10 +12,18 @@
     },
     {
       "ingredient": "minecraft:pufferfish",
-      "count": 64
+      "count": 32
     },
     {
       "ingredient": "minecraft:sponge",
+      "count": 32
+    },
+    {
+      "ingredient": "minecraft:golden_apple",
+      "count": 16
+    },
+    {
+      "ingredient": "minecraft:glistering_melon_slice",
       "count": 64
     }
   ],
@@ -23,7 +31,7 @@
     "id": "ae2lt:module_water_breathing",
     "count": 1
   },
-  "totalEnergy": 3000000,
-  "lightningCost": 12,
+  "totalEnergy": 6000000,
+  "lightningCost": 24,
   "lightningTier": "high_voltage"
 }
