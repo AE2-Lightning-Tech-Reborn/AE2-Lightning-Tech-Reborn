@@ -107,8 +107,8 @@ public final class RailgunFireService {
             return;
         }
         RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
-        if (!mods.hasCore()) {
-            if (player != null) player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
+        if (!RailgunModuleStorage.canCharge(stack)) {
+            if (player != null) player.displayClientMessage(RailgunModuleStorage.missingChargeMessage(stack), true);
             return;
         }
         if (!prepaid) {

@@ -1,8 +1,11 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:mod_loaded",
-      "modid": "mekanism"
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:mod_loaded",
+        "modid": "mekanism"
+      }
     }
   ],
   "type": "ae2lt:lightning_assembly",
@@ -16,28 +19,28 @@
     },
     {
       "ingredient": {
-        "item": "mekanism:module_laser_dissipation_unit"
+        "item": "minecraft:milk_bucket"
       },
-      "count": 4
+      "count": 16
     },
     {
       "ingredient": {
-        "item": "ae2lt:dense_topological_lattice"
+        "item": "minecraft:golden_apple"
       },
-      "count": 8
+      "count": 16
     },
     {
       "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
+        "item": "minecraft:fermented_spider_eye"
       },
-      "count": 4
+      "count": 64
     }
   ],
   "result": {
-    "id": "ae2lt:module_laser_protection",
+    "id": "ae2lt:module_purification",
     "count": 1
   },
-  "totalEnergy": 24000000,
-  "lightningCost": 96,
+  "totalEnergy": 5000000,
+  "lightningCost": 20,
   "lightningTier": "high_voltage"
 }

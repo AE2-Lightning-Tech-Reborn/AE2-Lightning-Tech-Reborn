@@ -23,10 +23,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.ExplosionKnockbackEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.SaturationSubmodule;
+import com.moakiee.ae2lt.celestweave.module.HelmetEffects;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector.ActiveCapability;
 import com.moakiee.ae2lt.celestweave.service.ArmorInteractionRangeService;
@@ -164,6 +166,7 @@ public final class CelestweaveArmorUtilityHandler {
     @SubscribeEvent
     public static void onMobEffectApplicable(MobEffectEvent.Applicable event) {
         LivingEntity player = event.getEntity();
+        if (!player.level().isClientSide()) HelmetEffects.yieldToExternalEffect(player, event.getEffectInstance());
         if (!ArmorWearer.canRun(player)
                 || !PurificationEffectRules.canPurify(event.getEffectInstance())) {
             return;
@@ -181,6 +184,9 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.PurificationTuning purification)) {
                 continue;
             }
+            if (EquipmentIntegrations.MEKANISM) {
+                com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.tickRadiationRegeneration(player);
+            }
             int period = Math.max(1, purification.periodTicks());
             if (player.tickCount % period != 0) {
                 continue;
@@ -190,7 +196,7 @@ public final class CelestweaveArmorUtilityHandler {
         }
     }
 
-    private static int purifyEffects(LivingEntity player, int maxEffects) {
+    public static int purifyEffects(LivingEntity player, int maxEffects) {
         int removed = 0;
         for (var effect : List.copyOf(player.getActiveEffects())) {
             if (removed >= maxEffects) {
@@ -214,7 +220,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.FoodSustain foodSustain)) {
                 continue;
             }
-            if (SaturationSubmodule.getCooldown(active.armor(), player) > 0) {
+            if (WaterBreathingSubmodule.getCooldown(active.armor(), player) > 0) {
                 continue;
             }
             int intervalTicks = Math.max(1, foodSustain.checkIntervalTicks());
@@ -224,7 +230,7 @@ public final class CelestweaveArmorUtilityHandler {
             int currentFood = foodData.getFoodLevel();
             float currentSaturation = foodData.getSaturationLevel();
             if (currentFood >= targetFood && currentSaturation >= targetSaturation) {
-                SaturationSubmodule.setCooldown(active.armor(), player, intervalTicks);
+                WaterBreathingSubmodule.setCooldown(active.armor(), player, intervalTicks);
                 return;
             }
             if (currentFood < targetFood) {
@@ -233,7 +239,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (currentSaturation < targetSaturation) {
                 foodData.setSaturation(Math.max(currentSaturation, targetSaturation));
             }
-            SaturationSubmodule.setCooldown(active.armor(), player, intervalTicks);
+            WaterBreathingSubmodule.setCooldown(active.armor(), player, intervalTicks);
             return;
         }
     }
@@ -245,7 +251,8 @@ public final class CelestweaveArmorUtilityHandler {
             return;
         }
         for (var active : capabilities) {
-            if (active.capability() instanceof DeviceCapability.StagedMitigation staged
+            if (active.capability() instanceof DeviceCapability.PurificationTuning
+                    || active.capability() instanceof DeviceCapability.StagedMitigation staged
                     && ArmorMitigationRules.extinguishesFire(staged.stage())) {
                 player.clearFire();
                 player.setRemainingFireTicks(0);

@@ -1,0 +1,64 @@
+// ./gradlew -I scripts/equipment-integration-test.init.gradle -PequipmentIntegration=both runGameTestServer runClient --no-configuration-cache
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/ArmorProtectionGameTests.java', '**/NightVisionArmorGameTests.java',
+                '**/EquipmentModuleClientProbe.java'])
+        def integration = providers.gradleProperty('equipmentIntegration').getOrElse('both')
+        if (!(integration in ['both', 'mekanism', 'ad_astra', 'none'])) throw new GradleException("Unknown integration: $integration")
+        def mek = integration in ['both', 'mekanism']
+        def space = integration in ['both', 'ad_astra']
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics', 'mezz.jei',
+                    'de.mari_023', 'top.theillusivec4.curios']
+                    || dep.name in ['applied-flux-965012', 'glodium-957920']) && !(mek && dep.name == 'mekanism-268560')
+        }
+        if (space) {
+            repositories.exclusiveContent {
+                forRepository { project.repositories.maven { url = 'https://api.modrinth.com/maven' } }
+                filter {
+                    ['resourceful-lib', 'resourceful-config', 'common-storage-lib'].each {
+                        includeModule 'maven.modrinth', it
+                    }
+                }
+            }
+            dependencies.add('runtimeOnly', 'curse.maven:ad-astra-635042:8833401')
+            ['resourceful-lib:x99nCLTm', 'resourceful-config:lSbyRD6v', 'common-storage-lib:SCkdlli6'].each {
+                dependencies.add('runtimeOnly', "maven.modrinth:${it}") { transitive = false }
+            }
+        }
+        neoForge.runs.gameTestServer {
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt,ae2lt_protection'
+            gameDirectory = layout.buildDirectory.dir("equipment-integration-gametest-${integration}").get().asFile
+        }
+        def clientDir = layout.buildDirectory.dir('equipment-integration-client').get().asFile
+        neoForge.runs.client {
+            gameDirectory = clientDir
+            systemProperty 'ae2lt.equipmentProbe', 'true'
+            programArguments.addAll '--width', '1140', '--height', '750', '--username', 'EquipmentQA', '--quickPlaySingleplayer', "EquipmentQA-${integration}"
+        }
+        tasks.named('runClient') {
+            doFirst {
+                new File(clientDir, 'equipment-integration-probe.txt').delete()
+                def world = new File(clientDir, "saves/EquipmentQA-${integration}/level.dat")
+                if (!world.exists()) {
+                    def seed = layout.buildDirectory.file("equipment-integration-gametest-${integration}/world/level.dat").get().asFile
+                    if (!seed.exists()) throw new GradleException('Run runGameTestServer first to create the isolated world seed.')
+                    world.parentFile.mkdirs()
+                    java.nio.file.Files.copy(seed.toPath(), world.toPath())
+                }
+                new File(clientDir, 'options.txt').text = 'onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:5\nmaxFps:60\nlang:zh_cn\nguiScale:2\ntutorialStep:none\n'
+            }
+            doLast {
+                def report = new File(clientDir, 'equipment-integration-probe.txt')
+                if (!report.exists() || !report.text.startsWith('PASS')) {
+                    throw new GradleException('Client probe failed. Inspect ' + report)
+                }
+                project.copy {
+                    from new File(clientDir, 'screenshots')
+                    include 'helmet.png', 'leggings.png'
+                    into layout.buildDirectory.dir("reports/equipment/${integration}")
+                }
+            }
+        }
+    }
+}

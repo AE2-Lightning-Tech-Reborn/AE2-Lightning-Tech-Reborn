@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
-import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Preset;
@@ -59,16 +58,6 @@ final class OrderDemand {
 
     static boolean needsForm(Preset preset, Gear gear, ToolSettings tool) {
         return gear == Gear.TOOL && preset.includeForm() && !tool.hasUnsupportedForm();
-    }
-
-    private static DeviceKind device(Gear gear) {
-        return switch (gear) {
-            case TOOL, GUN -> DeviceKind.RAILGUN;
-            case HEAD -> DeviceKind.CELESTWEAVE_OCULUS;
-            case CHEST -> DeviceKind.CELESTWEAVE_CORE;
-            case LEGS -> DeviceKind.CELESTWEAVE_CONDUIT;
-            case FEET -> DeviceKind.CELESTWEAVE_STRIDE;
-        };
     }
 
     OrderDemand(PhaseActions context, List<Preset> selected) {
@@ -116,10 +105,9 @@ final class OrderDemand {
                 setup.modules().forEach((id, count) -> {
                     var key = ResourceLocation.tryParse(id);
                     var item = key == null ? null : BuiltInRegistries.ITEM.get(key);
-                    if (!(item instanceof OverloadDeviceModuleItem module)) {
+                    if (!(item instanceof OverloadDeviceModuleItem)) {
                         manual(Items.BARRIER, Component.literal(id), "manual", gear, preset);
-                    } else if (!module.acceptableDevices().contains(device(gear))
-                            || count > PhaseProjection.limit(item.getDefaultInstance())) {
+                    } else if (!PhaseProjection.validDemand(gear, item, count)) {
                         manual(item, item.getDescription(), "incompatible", gear, preset);
                     } else require(item, count, gear, preset);
                 });

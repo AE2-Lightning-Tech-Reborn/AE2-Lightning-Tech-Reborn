@@ -318,21 +318,22 @@ final class PhaseList {
         boolean light = ui.row(graphics, left, top, width, ROW, false, header ? row.state() : 0);
         int color = light ? PhaseUi.INK : PhaseUi.TEXT;
         int muted = light ? PhaseUi.MUTED_LIGHT : PhaseUi.MUTED;
-        int start = left + 27;
+        int start = left + 33;
         int right = left + width - 4;
         if (header) {
             if (fold) graphics.drawString(ui.font, module.expanded() ? "▾" : "▸", left + 5, top + 6, color, false);
             graphics.renderItem(row.icon().getDefaultInstance(), left + 14, top + 2);
-            start = left + 33;
         } else {
-            ui.vDivider(graphics, left + 20, top, ROW);
+            boolean last = row == module.visible().getLast();
+            ui.vDivider(graphics, left + 21, top, last ? ROW / 2 : ROW);
+            ui.divider(graphics, left + 21, top + ROW / 2, 8);
         }
         if (row.check() >= 0) {
             ui.checkbox(graphics, right - 22, top + 4, row.check() == 1);
             ui.area("check:" + id, right - 24, top + 2, 26, PhaseUi.BUTTON, () -> screen.press(row.click()), rowTip(row, false));
             right -= 27;
         } else if (row.value() != null) {
-            int valueWidth = Math.clamp(ui.font.width(row.value()) + 10, 36, Math.max(36, width / 2 - 28));
+            int valueWidth = Math.clamp(width / 2 - 28, 36, 72);
             ui.button(graphics, "next:" + id, right - 16, top + 2, 16, Component.literal("›"), false,
                     () -> screen.send(row.action(), "", 1), null);
             right -= 17 + valueWidth;

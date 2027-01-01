@@ -188,12 +188,29 @@ public final class RailgunBeamGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 120)
-    public static void missingCoreCannotCompensate(GameTestHelper helper) {
+    public static void chargeAndCompensationAreIndependent(GameTestHelper helper) {
+        fixture(helper, false, 3, 31, 100_000, f -> {
+            var storage = RailgunModuleStorage.INSTANCE;
+            check(storage.installOne(f.gun, ModItems.RAILGUN_MODULE_CHARGE.toStack()), "charge only");
+            check(RailgunModuleStorage.canCharge(f.gun) && !f.fire(), "no substitution from charge");
+            check(storage.installOne(f.gun, ModItems.MODULE_COMPENSATION.toStack()), "add compensation");
+            check(!RailgunPayment.tryPay(f.player, f.gun, RailgunModuleStorage.effective(f.gun),
+                    LightningKey.EXTREME_HIGH_VOLTAGE, 5, 100), "one HV short");
+            f.expect(3, 31, 100_000);
+            f.storage.contents.set(LightningKey.HIGH_VOLTAGE, 32);
+            check(RailgunPayment.tryPay(f.player, f.gun, RailgunModuleStorage.effective(f.gun),
+                    LightningKey.EXTREME_HIGH_VOLTAGE, 5, 100), "exact payment");
+            f.expect(0, 0, 99_900);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void compensationDoesNotRequireCharge(GameTestHelper helper) {
         fixture(helper, false, 8, 1024, 100_000, f -> {
             check(!f.fire(), "EHV beam module alone does not grant compensation");
             f.expect(8, 1024, 100_000);
-            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.RAILGUN_MODULE_CORE.toStack()), "install core");
-            check(f.fire(), "installing core enables compensation");
+            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.MODULE_COMPENSATION.toStack()), "install compensation");
+            check(f.fire(), "compensation alone enables substitution");
             f.expect(0, 896, 96_000);
         });
     }
@@ -336,7 +353,7 @@ public final class RailgunBeamGameTests {
         helper.succeed();
     }
 
-    private static void fixture(GameTestHelper helper, boolean core, long ehv, long hv, long fe, Consumer<Fixture> test) {
+    private static void fixture(GameTestHelper helper, boolean equipped, long ehv, long hv, long fe, Consumer<Fixture> test) {
         var level = helper.getLevel();
         level.setWeatherParameters(10000, 0, false, false);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "BeamPaymentQA"));
@@ -345,7 +362,10 @@ public final class RailgunBeamGameTests {
         RailgunStructuralCore.setCore(gun, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
         check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.ENERGY_MODULE_T3.toStack()), "install FE module");
         check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.RAILGUN_MODULE_EHV_BEAM.toStack()), "install EHV module");
-        if (core) check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.RAILGUN_MODULE_CORE.toStack()), "install core");
+        if (equipped) {
+            check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.RAILGUN_MODULE_CHARGE.toStack()), "install charge");
+            check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.MODULE_COMPENSATION.toStack()), "install compensation");
+        }
         gun.set(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT.withEhvBeam(true).withChainDamage(false).withSound(false));
         RailgunEnergyBuffer.write(gun, fe);
         player.setItemInHand(InteractionHand.MAIN_HAND, gun);

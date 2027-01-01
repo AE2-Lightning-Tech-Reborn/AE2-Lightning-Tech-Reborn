@@ -2,9 +2,13 @@ package com.moakiee.ae2lt.celestweave.module;
 
 import org.jetbrains.annotations.Nullable;
 
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+
 import net.neoforged.api.distmarker.Dist;
+
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 
 public final class PurificationSubmodule extends AbstractCelestweaveArmorSubmodule {
 
@@ -25,7 +29,9 @@ public final class PurificationSubmodule extends AbstractCelestweaveArmorSubmodu
 
     @Override
     public String descriptionKey() {
-        return "ae2lt.celestweave.feature.purification.desc";
+        return EquipmentIntegrations.MEKANISM
+                ? "ae2lt.celestweave.feature.purification.mekanism"
+                : "ae2lt.celestweave.feature.purification.desc";
     }
 
     @Override
@@ -39,7 +45,10 @@ public final class PurificationSubmodule extends AbstractCelestweaveArmorSubmodu
     }
 
     @Override
-    public int tickActive(@Nullable Player player, Dist dist, ItemStack armor) {
-        return 0;
+    public void onActivated(@Nullable LivingEntity wearer, Dist dist, ItemStack armor) {
+        if (wearer != null && dist == Dist.DEDICATED_SERVER) {
+            CelestweaveArmorUtilityHandler.purifyEffects(wearer, Integer.MAX_VALUE);
+            wearer.clearFire();
+        }
     }
 }

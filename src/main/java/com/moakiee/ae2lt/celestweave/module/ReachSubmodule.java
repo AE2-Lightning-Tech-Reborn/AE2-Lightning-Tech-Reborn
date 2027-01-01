@@ -2,9 +2,6 @@ package com.moakiee.ae2lt.celestweave.module;
 
 import java.util.List;
 
-import org.jetbrains.annotations.Nullable;
-
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -43,18 +40,6 @@ public final class ReachSubmodule extends AbstractCelestweaveArmorSubmodule {
     @Override
     public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
         return List.of(rangeConfig(armor));
-    }
-
-    @Override
-    public boolean setConfig(ItemStack armor, String key, @Nullable Tag value) {
-        if (ReachDistanceOption.CONFIG_KEY.equals(key)) {
-            var option = ReachDistanceOption.fromTag(value);
-            var options = getOptions(armor);
-            options.put(ReachDistanceOption.CONFIG_KEY, option.toTag());
-            setOptions(armor, options);
-            return true;
-        }
-        return false;
     }
 
     public static ReachDistanceOption selectedRange(ItemStack armor) {

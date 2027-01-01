@@ -14,6 +14,8 @@ class TiangongSharedModuleTest {
     @Test
     void onlySharedModulesAcceptTheirMatchingTiangongSlot() {
         var slots = Map.of(
+                RailgunModuleType.COMPENSATION, DeviceSlotType.COMPENSATION,
+                RailgunModuleType.RANGE, DeviceSlotType.RANGE,
                 RailgunModuleType.COMPUTE, DeviceSlotType.COMPUTE,
                 RailgunModuleType.ACCELERATION, DeviceSlotType.ACCELERATION,
                 RailgunModuleType.OVERLOAD_EXECUTION, DeviceSlotType.OVERLOAD_EXECUTION,
@@ -27,7 +29,7 @@ class TiangongSharedModuleTest {
         }
         slots.forEach((type, slot) -> {
             assertTrue(RailgunModuleItem.accepts(type, DeviceKind.RAILGUN, slot));
-            int limit = type == RailgunModuleType.COMPUTE || type == RailgunModuleType.ACCELERATION ? 2 : 1;
+            int limit = type == RailgunModuleType.COMPUTE || type == RailgunModuleType.ACCELERATION || type == RailgunModuleType.RANGE ? 2 : 1;
             assertEquals(limit, RailgunModuleItem.maxInstallAmount(type));
         });
     }

@@ -94,18 +94,6 @@ public final class ArmorPersistentData {
         return List.copyOf(result);
     }
 
-    public static boolean hasInstalledSubmodule(ItemStack armor, String submoduleId) {
-        if (submoduleId == null || submoduleId.isBlank()) {
-            return false;
-        }
-        for (ItemStack stack : container(armor).modules()) {
-            if (submoduleId.equals(resolveModuleTypeId(stack))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public static void saveModuleStacks(ItemStack armor, HolderLookup.Provider registries, List<ItemStack> stacks) {
         if (armor == null || armor.isEmpty()) {
             return;

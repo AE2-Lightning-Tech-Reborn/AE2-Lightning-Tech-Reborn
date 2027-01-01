@@ -1,14 +1,15 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import java.util.List;
+
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.api.distmarker.Dist;
 
 import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
@@ -56,21 +57,20 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
         return 1;
     }
 
-    @Override
-    public void onDeactivated(@Nullable Player player, Dist dist, ItemStack armor) {
-        if (player != null && dist == Dist.DEDICATED_SERVER) {
-            setCooldown(armor, player, 0);
-        }
+    private double distanceMultiplier(ItemStack armor) {
+        return MovementSpeedOption.fromTag(getOptions(armor).get("dash_distance")).multiplier();
     }
 
     @Override
-    public int tickActive(@Nullable Player player, Dist dist, ItemStack armor) {
-        return 0;
+    public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
+        return List.of(config("dash_distance", Component.translatable("ae2lt.celestweave.config.dash_distance"),
+                MovementSpeedOption.fromTag(getOptions(armor).get("dash_distance")).toTag(),
+                EquipmentTuningSubmodule.multiplierChoices(), null));
     }
 
     public static void applyDash(ServerPlayer player, ItemStack armor) {
         var sub = INSTANCE;
-        if (!sub.isActive(armor)) return;
+        if (armor.isEmpty() || !sub.isInstalled(armor, player.registryAccess()) || !sub.isActive(armor)) return;
         if (getCooldown(armor, player) > 0) {
             player.displayClientMessage(Component.translatable("ae2lt.celestweave.feature.dash.cooldown"), true);
             return;
@@ -82,23 +82,16 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
             return;
         }
         var look = player.getLookAngle();
+        double impulse = IMPULSE * sub.distanceMultiplier(armor);
         PhaseFlightMovementGuard.runAsSelfMovement(
                 player,
                 () -> player.setDeltaMovement(
-                        player.getDeltaMovement().x + look.x * IMPULSE,
+                        player.getDeltaMovement().x + look.x * impulse,
                         Math.max(player.getDeltaMovement().y, 0.0D) + 0.3D,
-                        player.getDeltaMovement().z + look.z * IMPULSE));
+                        player.getDeltaMovement().z + look.z * impulse));
         player.hurtMarked = true;
         player.resetFallDistance();
         setCooldown(armor, player, COOLDOWN_TICKS);
-    }
-
-    /**
-     * @deprecated Cooldowns are stored as expiry game ticks; use {@link #getCooldown(ItemStack, Player)}.
-     */
-    @Deprecated
-    public static int getCooldown(ItemStack armor) {
-        return 0;
     }
 
     public static int getCooldown(ItemStack armor, @Nullable Player player) {

@@ -32,7 +32,6 @@ import com.moakiee.ae2lt.logic.railgun.RailgunChargeService;
 import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
 import com.moakiee.ae2lt.logic.railgun.RailgunFireService;
 import com.moakiee.ae2lt.menu.railgun.RailgunHost;
-import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.util.DeviceHubTooltip;
 import com.moakiee.ae2lt.util.EnergyText;
 
@@ -76,9 +75,9 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
             }
             return InteractionResultHolder.fail(stack);
         }
-        if (!hasOverloadCoreModule(stack)) {
+        if (!RailgunModuleStorage.canCharge(stack)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
+                player.displayClientMessage(RailgunModuleStorage.missingChargeMessage(stack), true);
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -176,10 +175,6 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
     public int getBarColor(ItemStack stack) {
         // Standard green of full durability bars, matching AE2 wireless terminals
         return Mth.hsvToRgb(1 / 3.0F, 1.0F, 1.0F);
-    }
-
-    private static boolean hasOverloadCoreModule(ItemStack stack) {
-        return RailgunModuleStorage.effective(stack).hasCore();
     }
 
     private static void refillFromBoundNetwork(ItemStack stack, ServerPlayer player) {
