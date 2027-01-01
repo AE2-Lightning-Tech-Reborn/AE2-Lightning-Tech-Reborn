@@ -6,7 +6,8 @@ navigation:
   position: 10
 item_ids:
   - ae2lt:electromagnetic_railgun
-  - ae2lt:railgun_module_core
+  - ae2lt:railgun_module_charge
+  - ae2lt:module_compensation
   - ae2lt:railgun_module_compute
   - ae2lt:railgun_module_acceleration
   - ae2lt:railgun_module_ehv_beam
@@ -27,7 +28,8 @@ The **Electromagnetic Railgun** is a network-bound modular weapon offering conti
 ## Core Requirements
 
 * **Ultimate Overload Core (Base Requirement)**: Required to operate the weapon and fire the **standard continuous beam** (hold Attack in mainhand).
-* **Overload Core Module (Advanced Requirement)**: Unlocks **charged shots** (hold Use) and enables **16 High Voltage : 1 Extreme High Voltage** substitution (spending existing EHV first).
+* **Charge Module** unlocks three charge tiers. Hold Use to charge and release to fire. The continuous beam works independently.
+* **Lightning Compensation Module** spends available EHV first and uses 16 HV per missing EHV. If the combined supply is insufficient, neither is spent.
 
 ## Firing Modes & Default Values
 
@@ -38,7 +40,7 @@ The **Electromagnetic Railgun** is a network-bound modular weapon offering conti
 | Beam Mode | Default Per Pulse (Every 2 Ticks) | Lightning Cost | Requirement |
 |-----------|----------------------------------:|----------------|-------------|
 | **Standard Beam** | 20 base damage · 400 FE | 1 High Voltage prepaid per 8 consecutive pulses | Ultimate Overload Core installed |
-| **EHV Beam** | 200 base damage · 4,000 FE | 16 Extreme High Voltage per pulse | **Extreme High Voltage Beam Module** installed and toggled on in **Equipment Settings** (uses Overload Core substitution if EHV is low; halts if resources run out) |
+| **EHV Beam** | 200 base damage · 4,000 FE | 16 Extreme High Voltage per pulse | **Extreme High Voltage Beam Module** installed and toggled on in **Equipment Settings** (uses Lightning Compensation if available) |
 
 Releasing and pressing Attack starts a new payment cycle.
 
@@ -66,11 +68,12 @@ Base capacity is **1,000,000 FE**, expanding to **100,000,000**, **500,000,000**
 
 | Module | Max | Effect |
 |--------|----:|--------|
-| **Overload Core Module** | 1 | Unlocks charged shots and 16:1 EHV substitution |
+| **Charge Module** | 1 | Unlocks all three charge tiers |
+| **Lightning Compensation Module** | 1 | Uses 16 HV per missing EHV |
 | **Extreme High Voltage Beam Module** | 1 | Enables EHV Beam toggle in **Equipment Settings** |
-| **Overload Compute Module** | 2 | Enhances chaining and targeting behavior |
-| **Overload Acceleration Module** | 2 | Reduces charge duration |
-| **Overload Range Module** | 2 | Extends effective range beyond the 64-block base |
+| **Compute Module** | 2 | Enhances chaining and targeting behavior |
+| **Speed Module** | 2 | Reduces charge duration |
+| **Distance Module** | 2 | Extends effective range beyond the 64-block base |
 | **Magnet Module** | 1 | Collects only this device's drops with the same pickup and ME filters as [Tiangong](tiangong.md) |
 | **Overload Execution / Multidimensional Execution Module** | Exclusive (1 of 2) | Select execution mode in **Equipment Settings**: **Overload Execution** in Percentage mode adds **5% / 10% / 20%** max-HP bonus damage across EHV1/EHV2/EHV3 (subject to standard damage resolution and extra FE); **Multidimensional Execution** has no percentage tiers, upgrades execution behavior, and preserves original firing costs |
 | **Enchantment Module** | 1 | Stores enchanted books and toggles individual enchantments (**Looting** only for Railgun); once installed, blocks Enchanting Tables, Anvil book combining, and Grindstones (Anvil renaming with an empty right slot still works) |
@@ -89,9 +92,9 @@ With Apotheosis installed, both the standalone Railgun and Tiangong's Railgun fo
 
 Installing a <ItemLink id="ae2lt:railgun_form_module" /> on [Tiangong](tiangong.md) unlocks Railgun form using the same beam, charging, recoil, and energy mechanics:
 
-* The form module includes built-in **Overload Core** functionality, while Tiangong still requires an **Ultimate Overload Core** and ME network binding.
+* The form includes all three charge tiers. Tiangong still needs an Ultimate Overload Core and an ME network binding.
 * The FE buffer, network binding, and firing toggles remain stored on Tiangong itself.
-* Tiangong accepts Compute, Acceleration, Execution, Magnet and Energy modules directly. Range and EHV Beam still require phase-bank projection.
+* Tiangong directly accepts Compute, Speed, Distance, Lightning Compensation, Execution, Magnet and Energy modules. Distance and Lightning Compensation apply only in Railgun form. EHV Beam requires phase-bank projection.
 
 ## Configuration & Safety Toggles
 

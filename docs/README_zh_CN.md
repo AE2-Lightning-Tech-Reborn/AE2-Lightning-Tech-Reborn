@@ -23,6 +23,7 @@
 | --- | --- |
 | 世界电弧加工 | [放电器供能与计费](architecture/arc/energy.md) · [偏转器与选路](architecture/arc/deflector.md) · [电弧方块介质](architecture/arc/media.md) · [大过载自动配方](architecture/arc/automatic-factory.md) |
 | 工厂与多方块 | [大型过载处理工厂](architecture/machines/large-factory.md) · [反应仓配方复用与处理器配方推导](architecture/machines/overload-factory-recipes.md) · [投影与自动搭建](architecture/machines/preview-and-build.md) |
+| 装备与模块 | [苍穹织雷、天工与电磁炮模块整合](architecture/equipment/module-consolidation.md) |
 | 天枢终端 | [工作台与 Ctrl 补料](architecture/tianshu/workstation.md) · [上传别名与撤回](architecture/tianshu/upload-aliases.md) · [样板迁移](architecture/tianshu/pattern-migration.md) |
 | 天枢合成 | [动态输入分配](architecture/tianshu/input-allocation.md) · [矩阵同 tick 回传](architecture/tianshu/matrix-returns.md) |
 | 模组联动 | [JEI 版本兼容](architecture/compat/jei-compatibility.zh-CN.md) · [JEI 无线取料](architecture/compat/jei-wireless-supply.md) · [MEST 天枢面板](architecture/compat/mest-tianshu.md) · [天工与神化](architecture/compat/tiangong-apotheosis.md) |

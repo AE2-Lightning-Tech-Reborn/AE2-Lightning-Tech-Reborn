@@ -1,0 +1,46 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:mod_loaded",
+        "modid": "mekanism"
+      }
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:overload_module_base",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:dense_topological_lattice",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:ultimate_overload_core",
+      "count": 4
+    },
+    {
+      "ingredient": "minecraft:crying_obsidian",
+      "count": 32
+    },
+    {
+      "ingredient": "minecraft:cactus",
+      "count": 128
+    },
+    {
+      "ingredient": "minecraft:magma_cream",
+      "count": 64
+    }
+  ],
+  "result": {
+    "id": "ae2lt:module_matrix_shield",
+    "count": 1
+  },
+  "totalEnergy": 16000000,
+  "lightningCost": 64,
+  "lightningTier": "high_voltage"
+}

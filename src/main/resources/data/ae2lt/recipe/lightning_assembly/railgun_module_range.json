@@ -7,8 +7,8 @@
       "count": 1
     },
     {
-      "ingredient": "ae2lt:dense_topological_lattice",
-      "count": 1
+      "ingredient": "ae2lt:ordered_matter",
+      "count": 8
     },
     {
       "ingredient": "ae2lt:overload_processor",
@@ -21,13 +21,21 @@
     {
       "ingredient": "minecraft:spyglass",
       "count": 4
+    },
+    {
+      "ingredient": "minecraft:chorus_fruit",
+      "count": 64
+    },
+    {
+      "ingredient": "minecraft:rabbit_foot",
+      "count": 16
     }
   ],
   "result": {
     "id": "ae2lt:railgun_module_range",
     "count": 1
   },
-  "totalEnergy": 8000000,
-  "lightningCost": 24,
+  "totalEnergy": 10000000,
+  "lightningCost": 40,
   "lightningTier": "high_voltage"
 }

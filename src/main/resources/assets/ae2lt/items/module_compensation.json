@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "ae2lt:item/module_saturation"
+    "model": "ae2lt:item/module_compensation"
   }
 }
