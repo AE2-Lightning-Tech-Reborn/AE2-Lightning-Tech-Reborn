@@ -85,7 +85,7 @@ final class PhaseScreen extends Screen {
     @Override
     protected void init() {
         panelWidth = Math.min(width - 8, 404);
-        panelHeight = Math.min(height - 8, 268);
+        panelHeight = Math.min(height - 8, 308);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
         navWidth = Math.clamp(panelWidth / 4 - 6, 72, 94);

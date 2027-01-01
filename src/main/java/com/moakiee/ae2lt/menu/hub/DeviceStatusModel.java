@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
 import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
@@ -19,7 +20,6 @@ import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleOptionUi;
-import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleItem;
 import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.tiangong.Form;
@@ -74,15 +74,9 @@ public record DeviceStatusModel(
         boolean powered = DeviceHubDisplayRules.powerAvailable(stored, gridReachable, appFlux);
 
         List<ModuleInfo> modules = new ArrayList<>();
-        for (var stack : CelestweaveArmorState.effectiveModules(armor, player.registryAccess())) {
-            if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
-                continue;
-            }
-            int count = Math.max(1, stack.getCount());
-            provider.collectSubmodules(stack, sub -> {
-                boolean enabled = CelestweaveArmorState.isSubmoduleEnabled(armor, sub);
-                modules.add(new ModuleInfo(sub.nameKey(), count, enabled));
-            });
+        for (var entry : CelestweaveArmorState.collectInstalledSubmoduleEntries(armor, player.registryAccess())) {
+            var sub = entry.submodule();
+            modules.add(new ModuleInfo(sub.nameKey(), entry.count(), CelestweaveArmorState.isSubmoduleEnabled(armor, sub)));
         }
         int clampedModuleIndex = modules.isEmpty()
                 ? -1
@@ -124,9 +118,14 @@ public record DeviceStatusModel(
         boolean execution = settings.executionMode() != RailgunExecutionMode.OFF;
         boolean hasStructuralCore = RailgunStructuralCore.hasCore(railgun);
         List<ModuleInfo> modules = new ArrayList<>();
-        if (entries.hasCore()) {
-            modules.add(new ModuleInfo("ae2lt.device_hub.module.railgun.core", 1, true));
+        if (RailgunModuleStorage.canCharge(railgun)) {
+            modules.add(new ModuleInfo("item.ae2lt.railgun_module_charge", 1, true));
         }
+        if (entries.getCount(RailgunModuleType.COMPENSATION) > 0) {
+            modules.add(new ModuleInfo("item.ae2lt.module_compensation", 1, true));
+        }
+        int range = entries.getCount(RailgunModuleType.RANGE);
+        if (range > 0) modules.add(new ModuleInfo("item.ae2lt.railgun_module_range", range, true));
         if (entries.computeCount() > 0) {
             modules.add(new ModuleInfo(
                     "ae2lt.device_hub.module.railgun.compute",
@@ -169,7 +168,9 @@ public record DeviceStatusModel(
         if (selectedModuleIndex < 0 || selectedModuleIndex >= submodules.size()) {
             return List.of();
         }
-        return submodules.get(selectedModuleIndex).getConfigUI(armor).stream()
+        var submodule = submodules.get(selectedModuleIndex);
+        return submodule.getConfigUI(armor).stream()
+                .filter(option -> submodule.supportsOption(player, option.key()))
                 .map(DeviceStatusModel::moduleConfigInfo)
                 .toList();
     }
