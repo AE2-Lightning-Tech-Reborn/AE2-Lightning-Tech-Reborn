@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test;
 final class ArmorMitigationRulesTest {
 
     @Test
+    void everyProtectionTierExtinguishesFireAndCancelsEnvironmentalDamage() {
+        for (var stage : java.util.List.of("matrix_shield", "phase_shield", "overload_protection", "multidimensional_protection")) {
+            assertTrue(ArmorMitigationRules.extinguishesFire(stage));
+            assertEquals(0F, ArmorMitigationRules.apply(stage, ArmorMitigationRules.DamageClass.ENVIRONMENT, 2048F));
+        }
+    }
+
+    @Test
     void environmentalDamageWinsWhenDamageAlsoBypassesArmor() {
         assertEquals(
                 ArmorMitigationRules.DamageClass.ENVIRONMENT,

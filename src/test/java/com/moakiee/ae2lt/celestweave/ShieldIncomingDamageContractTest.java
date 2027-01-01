@@ -14,7 +14,7 @@ final class ShieldIncomingDamageContractTest {
     void shieldsDecideAndPayAtTheEndOfIncomingDamage() throws Exception {
         String source = handlerSource();
         int incomingStart = source.indexOf("public static void onShieldIncoming");
-        int preStart = source.indexOf("public static void onPre");
+        int preStart = source.indexOf("private static ActiveCapability collectMitigation");
         String incoming = source.substring(incomingStart, preStart);
 
         assertTrue(annotationBefore(source, incomingStart).contains(
@@ -27,18 +27,14 @@ final class ShieldIncomingDamageContractTest {
     }
 
     @Test
-    void preDoesNotRecalculateShieldMitigation() throws Exception {
+    void bothPartialAndFullMitigationUseOneReflectionAfterShieldPayment() throws Exception {
         String source = handlerSource();
-        int preStart = source.indexOf("public static void onPre");
-        int collectMitigationStart = source.indexOf("private static ActiveCapability collectMitigation", preStart);
-        String pre = source.substring(preStart, collectMitigationStart);
-
-        assertTrue(annotationBefore(source, preStart).contains(
-                "@SubscribeEvent(priority = EventPriority.LOWEST)"));
-        assertTrue(pre.contains("reflectIncomingDamage("));
-        assertFalse(pre.contains("ArmorMitigationRules.apply("));
-        assertFalse(pre.contains("payMitigationLightning("));
-        assertFalse(pre.contains("setNewDamage("));
+        int incoming = source.indexOf("public static void onShieldIncoming");
+        int payment = source.indexOf("payMitigationLightning(", incoming);
+        int reflection = source.indexOf("reflectIncomingDamage(player,", incoming);
+        assertTrue(reflection > payment);
+        assertTrue(reflection == source.lastIndexOf("reflectIncomingDamage(player,"));
+        assertFalse(source.contains("LivingDamageEvent.Pre"));
     }
 
     private static String handlerSource() throws Exception {
