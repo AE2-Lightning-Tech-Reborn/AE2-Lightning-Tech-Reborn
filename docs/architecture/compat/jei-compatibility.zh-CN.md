@@ -26,14 +26,17 @@ JEI 19.52 之前使用旧版转移接口。[`JeiTransferContextBridge`][bridge] 
 
 可用 `-Pneo_version=<版本>` 指定兼容的 NeoForge 版本。JEI 需要 Mezz Config 时，追加 `-Pae2ltJdbProbeMods=/path/to/mezz_config.jar`。
 
-可用以下两组版本分别复现旧版转移接口和新版上下文接口的检查。
+以下版本组合覆盖新旧转移接口，以及 JEI 19.71 引入物品装饰器前后的数量渲染。
 
 | JEI | NeoForge | Mezz Config |
 | --- | --- | --- |
 | 19.27.0.336 | 21.1.220 | 无需安装 |
+| 19.70.0.469 和 19.76.1.484 | 21.1.262 | 0.7.4 |
 | 19.76.1.484 | 21.1.268 | 0.7.1 |
 
-[客户端探针][probe]从加载后的[完美电鸣水晶配方][recipe]读取过载奇点数量。输入须超过单组堆叠上限，渲染图标、显示堆叠和转移堆叠的数量均须与配方一致，原版不得重复绘制角标。探针还检查分类浏览、模拟与实际转移、临时数据清理、返回终端及服务端输入和输出槽。结果写入 `build/jei-compat-client/jei-compatibility-probe.txt`。
+[客户端探针][probe]绘制 JEI 加载的三条配方中的四个槽位，从实际加载的配方读取预期数量。按当前[水晶催化器默认配方][catalyzer]，无瑕的过载水晶母岩产出 16 个过载水晶。闪电装配室检查[过载线缆配方][assembly]的致密包层线缆输入和过载线缆输出。闪电模拟室检查[完美电鸣水晶配方][recipe]的过载奇点输入，其数量须超过单组堆叠上限。每个图标只绘制一次，渲染栈、显示栈和转移栈均须保留配方数量，原版不得重复绘制角标。
+
+探针还检查分类浏览、模拟与实际转移、临时数据清理、返回终端及服务端输入和输出槽。结果写入 `build/jei-compat-client/jei-compatibility-probe.txt`。
 
 [handler]: ../../../src/main/java/com/moakiee/ae2lt/integration/jei/TianshuPatternTransferHandler.java
 [bridge]: ../../../src/main/java/com/moakiee/ae2lt/client/compat/JeiTransferContextBridge.java
@@ -41,4 +44,6 @@ JEI 19.52 之前使用旧版转移接口。[`JeiTransferContextBridge`][bridge] 
 [count]: ../../../src/main/java/com/moakiee/ae2lt/mixin/recipeviewer/jei/JeiItemCountMixin.java
 [layout]: ../../../src/main/java/com/moakiee/ae2lt/mixin/recipeviewer/jei/JeiMultiblockLayoutMixin.java
 [probe]: ../../../src/jdb/java/com/moakiee/ae2lt/debug/JeiCompatibilityClientProbe.java
+[catalyzer]: ../../../src/main/resources/data/ae2lt/recipe/crystal_catalyzer/flawless_budding_overload_crystal.json
+[assembly]: ../../../src/main/resources/data/ae2lt/recipe/lightning_assembly/overloaded_cable.json
 [recipe]: ../../../src/main/resources/data/ae2lt/recipe/lightning_simulation/perfect_electro_chime_crystal.json
