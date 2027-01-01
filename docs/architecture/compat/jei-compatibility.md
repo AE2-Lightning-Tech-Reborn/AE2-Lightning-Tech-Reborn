@@ -26,14 +26,17 @@ Prepare a disposable world in `build/jei-compat-client/saves/JeiQA` and complete
 
 Select a compatible NeoForge version with `-Pneo_version=<version>`. If the JEI build requires Mezz Config, add `-Pae2ltJdbProbeMods=/path/to/mezz_config.jar`.
 
-Use these combinations to exercise the legacy and context-based transfer paths.
+Use these combinations to cover both transfer APIs and the change to item decorations in JEI 19.71.
 
 | JEI | NeoForge | Mezz Config |
 | --- | --- | --- |
 | 19.27.0.336 | 21.1.220 | Not required |
+| 19.70.0.469 and 19.76.1.484 | 21.1.262 | 0.7.4 |
 | 19.76.1.484 | 21.1.268 | 0.7.1 |
 
-The [probe][probe] reads the Overload Singularity count from the loaded [Perfect Electro Chime Crystal recipe][recipe]. The input must exceed one stack. The rendered item, displayed stack and transfer stack must retain the recipe count, with no second vanilla count. The probe also checks category browsing, simulated and real transfers, metadata cleanup, return to the terminal and the server's input and output slots. Results appear in `build/jei-compat-client/jei-compatibility-probe.txt`.
+The [probe][probe] draws four slots and reads the expected counts from recipes loaded by JEI. With the current default [Crystal Catalyzer recipe][catalyzer], a Flawless Budding Overload Crystal yields 16 Overload Crystals. The probe also checks the covered dense cable input and [Overloaded Cable][assembly] output in Lightning Assembly, and the Overload Singularity input for the [Perfect Electro Chime Crystal][recipe]. The last input must exceed one stack. Each icon must render once at the recipe count, without a second vanilla count. The displayed and transfer stacks must retain their full counts.
+
+The probe also checks category browsing, simulated and real transfers, metadata cleanup, return to the terminal and the server's input and output slots. Results appear in `build/jei-compat-client/jei-compatibility-probe.txt`.
 
 [handler]: ../../../src/main/java/com/moakiee/ae2lt/integration/jei/TianshuPatternTransferHandler.java
 [bridge]: ../../../src/main/java/com/moakiee/ae2lt/client/compat/JeiTransferContextBridge.java
@@ -41,4 +44,6 @@ The [probe][probe] reads the Overload Singularity count from the loaded [Perfect
 [count]: ../../../src/main/java/com/moakiee/ae2lt/mixin/recipeviewer/jei/JeiItemCountMixin.java
 [layout]: ../../../src/main/java/com/moakiee/ae2lt/mixin/recipeviewer/jei/JeiMultiblockLayoutMixin.java
 [probe]: ../../../src/jdb/java/com/moakiee/ae2lt/debug/JeiCompatibilityClientProbe.java
+[catalyzer]: ../../../src/main/resources/data/ae2lt/recipe/crystal_catalyzer/flawless_budding_overload_crystal.json
+[assembly]: ../../../src/main/resources/data/ae2lt/recipe/lightning_assembly/overloaded_cable.json
 [recipe]: ../../../src/main/resources/data/ae2lt/recipe/lightning_simulation/perfect_electro_chime_crystal.json

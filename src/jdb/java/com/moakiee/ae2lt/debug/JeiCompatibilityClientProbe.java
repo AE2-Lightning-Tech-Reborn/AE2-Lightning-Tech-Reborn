@@ -10,9 +10,12 @@ import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.client.compat.JeiRecipeTransferMetadata;
 import com.moakiee.ae2lt.client.tianshu.TianshuPatternEncodingTermScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuRecipeTransferContext;
+import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
+import com.moakiee.ae2lt.integration.jei.category.LightningAssemblyCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningSimulationCategory;
 import com.moakiee.ae2lt.integration.jei.category.MultiblockStructureCategory;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
+import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -22,6 +25,8 @@ import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.inputs.IJeiUserInput;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.common.Internal;
 import mezz.jei.gui.recipes.RecipeTransferButtonController;
 import mezz.jei.gui.recipes.RecipesGui;
@@ -58,7 +63,7 @@ public final class JeiCompatibilityClientProbe {
                 case 0 -> {
                     require(mc.gameDirectory.toPath().toAbsolutePath().normalize().endsWith("jei-compat-client"), "isolated game directory");
                     mc.options.pauseOnLostFocus = false;
-                    checkLargeStackCount(mc);
+                    checkRecipeCounts(mc);
                     server(() -> {
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
                         player.closeContainer();
@@ -89,11 +94,27 @@ public final class JeiCompatibilityClientProbe {
         } catch (Throwable error) { error.printStackTrace(); finish(false, error.toString()); }
     }
 
-    private static void checkLargeStackCount(Minecraft mc) {
-        var runtime = Internal.getJeiRuntime();
-        var manager = runtime.getRecipeManager();
-        var type = LightningSimulationCategory.TYPE;
-        var recipe = manager.createRecipeLookup(type).get()
+    private static void checkRecipeCounts(Minecraft mc) {
+        var manager = Internal.getJeiRuntime().getRecipeManager();
+        var budding = new ItemStack(ModBlocks.FLAWLESS_BUDDING_OVERLOAD_CRYSTAL.get());
+        var catalyzer = manager.createRecipeLookup(CrystalCatalyzerCategory.TYPE).get()
+                .filter(r -> r.catalyst().filter(c -> c.test(budding)).isPresent())
+                .filter(r -> r.getOutputTemplate().is(ModItems.OVERLOAD_CRYSTAL.get()))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing flawless budding overload crystal recipe"));
+        var crystals = catalyzer.getOutputTemplate();
+        checkSlot(mc, layout(CrystalCatalyzerCategory.TYPE, catalyzer), RecipeIngredientRole.OUTPUT, crystals);
+
+        var assembly = manager.createRecipeLookup(LightningAssemblyCategory.TYPE).get()
+                .filter(r -> r.getResultStack().is(ModItems.OVERLOADED_CABLE.get()))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing overloaded cable recipe"));
+        var assemblyLayout = layout(LightningAssemblyCategory.TYPE, assembly);
+        var cable = new ItemStack(AEParts.COVERED_DENSE_CABLE.item(AEColor.TRANSPARENT));
+        int cableCount = assembly.inputs().stream().filter(input -> input.ingredient().test(cable))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing covered dense cable input")).count();
+        checkSlot(mc, assemblyLayout, RecipeIngredientRole.INPUT, cable.copyWithCount(cableCount));
+        checkSlot(mc, assemblyLayout, RecipeIngredientRole.OUTPUT, assembly.getResultStack());
+
+        var recipe = manager.createRecipeLookup(LightningSimulationCategory.TYPE).get()
                 .filter(r -> r.getResultStack().is(ModItems.PERFECT_ELECTRO_CHIME_CRYSTAL.get()))
                 .findFirst().orElseThrow();
         var singularity = ModItems.OVERLOAD_SINGULARITY.get().getDefaultInstance();
@@ -101,35 +122,48 @@ public final class JeiCompatibilityClientProbe {
                 .filter(input -> input.ingredient().test(singularity))
                 .findFirst().orElseThrow(() -> new AssertionError("Missing overload singularity input")).count();
         require(expectedCount > singularity.getMaxStackSize(), "recipe requires an oversized stack: " + expectedCount);
-        var layout = manager.createRecipeLayoutDrawable(manager.getRecipeCategory(type), recipe,
+        checkSlot(mc, layout(LightningSimulationCategory.TYPE, recipe), RecipeIngredientRole.INPUT,
+                singularity.copyWithCount(expectedCount));
+    }
+
+    private static <T> IRecipeLayoutDrawable<T> layout(RecipeType<T> type, T recipe) {
+        var runtime = Internal.getJeiRuntime();
+        var manager = runtime.getRecipeManager();
+        return manager.createRecipeLayoutDrawable(manager.getRecipeCategory(type), recipe,
                 runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup()).orElseThrow();
-        var slot = (IRecipeSlotDrawable) layout.getRecipeSlotsView().getSlotViews().stream()
-                .filter(s -> s.getDisplayedItemStack().orElseThrow().is(ModItems.OVERLOAD_SINGULARITY.get()))
-                .findFirst().orElseThrow();
+    }
+
+    private static void checkSlot(Minecraft mc, IRecipeLayoutDrawable<?> layout, RecipeIngredientRole role, ItemStack expected) {
+        String label = layout.getRecipeCategory().getRecipeType().getUid() + " " + role + " " + expected;
+        require(expected.getCount() > 1, label + " requires a count label");
+        var slot = (IRecipeSlotDrawable) layout.getRecipeSlotsView().getSlotViews(role).stream()
+                .filter(s -> s.getDisplayedItemStack().filter(stack -> stack.is(expected.getItem())).isPresent())
+                .findFirst().orElseThrow(() -> new AssertionError("Missing slot for " + label));
         var graphics = new GuiGraphics(mc, mc.renderBuffers().bufferSource()) {
-            int iconCount;
+            int iconDraws;
+            ItemStack icon;
             boolean nativeCount;
 
             @Override
             public void renderFakeItem(ItemStack stack, int x, int y) {
-                iconCount = stack.getCount();
+                iconDraws++;
+                icon = stack.copy();
                 super.renderFakeItem(stack, x, y);
             }
 
             @Override
-            public void renderItemDecorations(Font font, ItemStack stack, int x, int y) {
-                nativeCount |= stack.getCount() > 1;
-                super.renderItemDecorations(font, stack, x, y);
+            public void renderItemDecorations(Font font, ItemStack stack, int x, int y, String text) {
+                // The four-argument overload delegates here. An explicit label also draws at count one.
+                nativeCount |= !stack.isEmpty() && (stack.getCount() != 1 || text != null);
+                super.renderItemDecorations(font, stack, x, y, text);
             }
         };
         slot.draw(graphics);
         graphics.flush();
-        require(graphics.iconCount == expectedCount, "rendered singularity count matches recipe: " + expectedCount);
-        require(!graphics.nativeCount, "vanilla does not draw a second count");
-        require(slot.getDisplayedItemStack().orElseThrow().getCount() == expectedCount,
-                "displayed stack retains " + expectedCount + " singularities");
-        require(slot.getItemStacks().findFirst().orElseThrow().getCount() == expectedCount,
-                "transfer stack retains " + expectedCount + " singularities");
+        require(graphics.iconDraws == 1 && ItemStack.matches(graphics.icon, expected), label + " rendered once at full count");
+        require(!graphics.nativeCount, label + " has no second vanilla count");
+        require(ItemStack.matches(slot.getDisplayedItemStack().orElseThrow(), expected), label + " displayed stack retained");
+        require(ItemStack.matches(slot.getItemStacks().findFirst().orElseThrow(), expected), label + " transfer stack retained");
     }
 
     private static void exerciseTransfer() throws Exception {
