@@ -59,7 +59,7 @@ public final class RailgunCombatGameTests {
         RailgunStructuralCore.setCore(stack, new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         var storage = RailgunModuleStorage.INSTANCE;
         check(storage.installOne(stack, new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "install energy");
-        check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_CORE.get())), "install core");
+        check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_CHARGE.get())), "install charge");
         if (overload) check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.get())), "install overload");
         if (multi) check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "install multidimensional");
         if (beam) check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_EHV_BEAM.get())), "beam coexists with execution");

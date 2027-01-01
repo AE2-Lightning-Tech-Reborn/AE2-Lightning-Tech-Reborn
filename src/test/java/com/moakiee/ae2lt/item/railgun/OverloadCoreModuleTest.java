@@ -12,20 +12,30 @@ import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 
 class OverloadCoreModuleTest {
     @Test
-    void installsInTheRailgunCoreSlotOrChestplateModuleSlot() {
+    void chargeAndCompensationStaySeparateAndMatchTargetDevices() {
         assertTrue(RailgunModuleRules.accepts(
-                RailgunModuleType.CORE,
+                RailgunModuleType.CHARGE,
                 DeviceKind.RAILGUN,
-                DeviceSlotType.CORE));
-        assertTrue(RailgunModuleRules.accepts(
-                RailgunModuleType.CORE,
+                DeviceSlotType.CHARGE));
+        assertFalse(RailgunModuleRules.accepts(
+                RailgunModuleType.CHARGE,
+                DeviceKind.TIANGONG,
+                DeviceSlotType.CHARGE));
+        assertFalse(RailgunModuleRules.accepts(
+                RailgunModuleType.CHARGE,
                 DeviceKind.CELESTWEAVE_CORE,
                 DeviceSlotType.CHEST_MODULE));
-        assertFalse(RailgunModuleRules.accepts(
-                RailgunModuleType.CORE,
-                DeviceKind.CELESTWEAVE_OCULUS,
-                DeviceSlotType.HEAD_MODULE));
-        assertEquals(1, RailgunModuleRules.maxInstallAmount(RailgunModuleType.CORE));
+        assertEquals(1, RailgunModuleRules.maxInstallAmount(RailgunModuleType.CHARGE));
+        assertTrue(RailgunModuleRules.capabilitiesFor(RailgunModuleType.CHARGE).isEmpty());
+
+        for (var kind : DeviceKind.values()) {
+            assertEquals(1, RailgunModuleRules.installLimit(RailgunModuleType.COMPENSATION, kind));
+            assertTrue(RailgunModuleRules.accepts(
+                    RailgunModuleType.COMPENSATION,
+                    kind,
+                    kind.moduleSlot(DeviceSlotType.COMPENSATION)));
+        }
+        assertEquals(1, RailgunModuleRules.maxInstallAmount(RailgunModuleType.COMPENSATION));
     }
 
     @Test
@@ -33,6 +43,6 @@ class OverloadCoreModuleTest {
         assertEquals(
                 16,
                 LightningCompensationPolicy.bestRatio(
-                        RailgunModuleRules.capabilitiesFor(RailgunModuleType.CORE)));
+                        RailgunModuleRules.capabilitiesFor(RailgunModuleType.COMPENSATION)));
     }
 }

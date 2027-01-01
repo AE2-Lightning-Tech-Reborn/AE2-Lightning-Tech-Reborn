@@ -9,15 +9,15 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 import com.moakiee.ae2lt.celestweave.module.MultidimensionalProtectionSubmodule;
-import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
 import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.ShieldSubmodule;
 
 final class MultidimensionalProtectionContractTest {
     @Test
     void sharesTheMitigationInstallGroupWithOtherShields() {
         var groups = MultidimensionalProtectionSubmodule.INSTANCE.installGroupIds();
 
-        assertTrue(groups.contains(ResistanceSubmodule.INSTALL_GROUP));
+        assertTrue(groups.contains(ShieldSubmodule.INSTALL_GROUP));
         assertTrue(groups.contains(OverloadProtectionSubmodule.INSTANCE.installGroupId()));
     }
 
@@ -25,7 +25,7 @@ final class MultidimensionalProtectionContractTest {
     void armorInstallationRejectsAnyIntersectingGroupInBothDirections() throws Exception {
         String state = source("src/main/java/com/moakiee/ae2lt/celestweave/CelestweaveArmorState.java");
 
-        assertTrue(state.contains("Set<String> groupIds = resolveSubmoduleGroupIds(candidate)"));
+        assertTrue(state.contains("Set<String> groupIds = resolveSubmoduleGroupIds(part, candidate)"));
         assertTrue(state.contains("groupIds.stream().anyMatch(installedGroups::contains)"));
         assertFalse(state.contains("installedInGroup > installedSameId"));
     }

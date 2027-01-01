@@ -67,7 +67,7 @@ public final class RailgunBeamGameTests {
         fixture(helper, false, 8, 1024, 100_000, f -> {
             check(!f.fire(), "EHV beam module alone does not grant compensation");
             f.expect(8, 1024, 100_000);
-            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, new ItemStack(ModItems.RAILGUN_MODULE_CORE.get())), "install core");
+            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, new ItemStack(ModItems.MODULE_COMPENSATION.get())), "install compensation");
             check(f.fire(), "installing core enables compensation");
             f.expect(0, 896, 96_000);
         });
@@ -130,7 +130,8 @@ public final class RailgunBeamGameTests {
         RailgunStructuralCore.setCore(gun, new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         check(RailgunModuleStorage.INSTANCE.installOne(gun, new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "install FE module");
         check(RailgunModuleStorage.INSTANCE.installOne(gun, new ItemStack(ModItems.RAILGUN_MODULE_EHV_BEAM.get())), "install EHV module");
-        if (core) check(RailgunModuleStorage.INSTANCE.installOne(gun, new ItemStack(ModItems.RAILGUN_MODULE_CORE.get())), "install core");
+        check(RailgunModuleStorage.INSTANCE.installOne(gun, new ItemStack(ModItems.RAILGUN_MODULE_CHARGE.get())), "install charge");
+        if (core) check(RailgunModuleStorage.INSTANCE.installOne(gun, new ItemStack(ModItems.MODULE_COMPENSATION.get())), "install compensation");
         ModDataComponents.RAILGUN_SETTINGS.set(gun, RailgunSettings.DEFAULT.withEhvBeam(true).withChainDamage(false).withSound(false));
         RailgunEnergyBuffer.write(gun, fe);
         player.setItemInHand(InteractionHand.MAIN_HAND, gun);

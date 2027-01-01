@@ -16,51 +16,32 @@ final class ShieldIncomingDamageContractTest {
         String mixin = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/mixin/LivingEntityIncomingDamageMixin.java"));
         int incomingStart = source.indexOf("public static IncomingDamageResult onIncomingDamage");
-        int preStart = source.indexOf("public static void onPre");
-        String incoming = source.substring(incomingStart, preStart);
+        int collectStart = source.indexOf("private static ActiveCapability collectMitigation", incomingStart);
+        String incoming = source.substring(incomingStart, collectStart);
 
         assertFalse(source.contains("LivingHurtEvent"));
+        assertFalse(source.contains("LivingDamageEvent"));
         assertTrue(mixin.contains("LivingEntity;isSleeping()Z"));
         assertTrue(mixin.contains("@Local(argsOnly = true) LocalFloatRef mutableAmount"));
         assertTrue(mixin.contains("mutableAmount.set(result.amount())"));
         assertTrue(mixin.contains("cir.setReturnValue(false)"));
         assertFalse(mixin.contains("@WrapMethod"));
-        assertTrue(mixin.contains("@WrapOperation("));
-        assertTrue(mixin.contains("LivingEntity;actuallyHurt"));
-        assertTrue(mixin.contains("beginOriginalDamage(entity, originalDamage.get())"));
-        assertTrue(mixin.contains("finishOriginalDamage(entity, initialDepth)"));
+        assertFalse(mixin.contains("@WrapOperation"));
+        assertFalse(source.contains("beginOriginalDamage"));
         assertTrue(incoming.contains("DeviceCapability.DamageTypeImmunity"));
         assertTrue(incoming.contains("payMitigationLightning(player, mitigation, staged"));
-        assertTrue(incoming.contains("IncomingDamageResult.pass(afterMitigation)"));
+        assertTrue(incoming.contains("IncomingDamageResult.pass(resultAmount)"));
         assertTrue(incoming.contains("IncomingDamageResult.cancel()"));
+        assertTrue(source.contains("DamageTypes.FLY_INTO_WALL"));
         int payment = incoming.indexOf("payMitigationLightning");
         int paidCancellation = incoming.indexOf("return new IncomingDamageResult(\"phase_shield\".equals(staged.stage()) ? incoming : 0.0F, true)", payment);
-        assertTrue(payment >= 0 && paidCancellation > payment);
-    }
-
-    @Test
-    void finalDamageDoesNotRecalculateShieldMitigation() throws Exception {
-        String source = handlerSource();
-        int preStart = source.indexOf("public static void onPre");
-        int collectMitigationStart = source.indexOf("private static ActiveCapability collectMitigation", preStart);
-        String pre = source.substring(preStart, collectMitigationStart);
-
-        assertTrue(annotationBefore(source, preStart).contains(
-                "@SubscribeEvent(priority = EventPriority.LOWEST)"));
-        assertTrue(pre.contains("reflectIncomingDamage("));
-        assertTrue(pre.contains("currentIncomingDamage(player, event.getAmount())"));
-        assertFalse(pre.contains("ArmorMitigationRules.apply("));
-        assertFalse(pre.contains("payMitigationLightning("));
-        assertFalse(pre.contains("setAmount("));
+        int reflect = incoming.indexOf("reflectIncomingDamage(player, source, incoming);", paidCancellation);
+        assertTrue(payment >= 0 && paidCancellation > payment && reflect > paidCancellation);
+        assertFalse(incoming.substring(payment, paidCancellation).contains("markSuppressShieldHitFeedback"));
     }
 
     private static String handlerSource() throws Exception {
         return Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/celestweave/CelestweaveArmorDamageHandler.java"));
-    }
-
-    private static String annotationBefore(String source, int methodStart) {
-        int annotationStart = source.lastIndexOf("@SubscribeEvent", methodStart);
-        return source.substring(annotationStart, methodStart);
     }
 }

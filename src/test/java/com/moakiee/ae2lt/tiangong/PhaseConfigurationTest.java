@@ -16,6 +16,13 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
 final class PhaseConfigurationTest {
     @Test
+    void switchesForSharedModulesAreScopedToOnePiece() {
+        var legs = new PhaseActions.Switch(Gear.LEGS, "@acceleration", null, true);
+        var feet = new PhaseActions.Switch(Gear.FEET, "@acceleration", null, false);
+        org.junit.jupiter.api.Assertions.assertNotEquals(legs.id(), feet.id());
+    }
+
+    @Test
     void firmamentGemsKeepAllEightPositionsInCustomAndSavedPhases() {
         var profile = new PhaseProfile();
         var gems = new java.util.LinkedHashMap<String, String>();
