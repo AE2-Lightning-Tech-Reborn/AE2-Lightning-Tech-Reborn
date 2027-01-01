@@ -1,15 +1,14 @@
-# 苍穹织雷、天工与电磁炮模块整合规范
+# 苍穹织雷、天工与电磁炮模块整合
 
-适用于 Minecraft 1.21.1、NeoForge 21.1.220、Java 21。各阶段变更与回归结果见[开发记录](module-development.zh-CN.md)。
+[← 文档目录](../../README_zh_CN.md) · [苍穹织雷](../../../src/main/resources/assets/ae2lt/ae2guide/_zh_cn/celestweave.md) · [天工](../../../src/main/resources/assets/ae2lt/ae2guide/_zh_cn/tiangong.md) · [电磁炮](../../../src/main/resources/assets/ae2lt/ae2guide/_zh_cn/electromagnetic-railgun.md)
 
-## 1. 改动范围
+## 1. 范围与升级
 
 沿用现有装备工作站、相位库、G 配置页和战斗结算。六种装备按目标部位确定同一模块的安装上限和效果。
 
 - **通用模块**按目标装备提供能力。速度和距离可用于手持装备与护甲，闪电代偿覆盖六种装备。
 - **护甲模块**按用途合并。一个物品可提供多个功能，各功能可分别配置，计费和事件处理按实际生效的能力执行。
 - **存档**升级前备份旧世界。本次改版不迁移退役物品、已装模块和旧相位方案。升级后重新装配并保存新方案。
-- **美术**蓄力和闪电代偿使用与现有模块同风格的 16 × 16 物品贴图，图案分别为递增蓄力柱和带加号的闪电。
 
 ## 2. 模块注册与配方
 
@@ -55,7 +54,7 @@
 1. **按目标确定上限。** 用模块物品、目标装备和槽位共同判断能否安装、上限、互斥组及可用能力。实体工作站与相位投影使用同一判断。结构核心、相位绑定和原件归属仍由各存储入口检查。
 2. **按物品确定相位库容量。** 同一通用模块可存数量取所有适用装备上限的最大值。方案中每件装备的需求先按该装备上限校验，跨装备、跨方案汇总时相同物品取最大需求，再扣除库内可用数量。
 3. **原件与投影分离。** 投影只写生效数据。切换方案、离手、断开绑定、缺件或卸下相位模块时重算能力。可取出的数量只来自实装库存或相位库。保留相位模块与实体功能模块互斥、结构核心常驻的规则。
-4. **配置按装备保存。** 同一原件投影到多件装备时，各自独立保存功能开关和档位。G 页按当前部位显示选项，切换方案后按目标部位重新校验。服务端拒绝越界数量、错误部位和非法档位。
+4. **配置按装备保存。** 同一原件投影到多件装备时，各自独立保存功能开关和档位。G 页按当前部位显示选项，切换方案后按目标部位重新校验。重新保存快照时按互斥组跳过当前生效的同组替代模块，保留原方案声明的档位；实际投影与下单仍按档位判断是否满足。服务端拒绝越界数量、错误部位和非法档位。
 
 **验算示例**　天工和电磁炮各需 2 枚速度模块，胸甲、护腿、靴子各需 1 枚。空库下单 2 枚，已有 1 枚时只补 1 枚。库内有 2 枚时，五件装备依次生效 2、2、1、1、1 枚。单独请求胸甲安装 2 枚应被拒绝。切换方案或解除投影后，库内仍为 2 枚。
 
@@ -114,14 +113,14 @@
 
 以下类均位于 `com.moakiee.ae2lt` 及其子包。
 
-| 步骤 | 主要入口 | 实现要点 |
+| 部分 | 主要入口 | 实现要点 |
 | --- | --- | --- |
-| 1. 统一装配判断 | `device/module/OverloadDeviceModuleItem`、`CelestweaveArmorState`、`RailgunModuleStorage`、`TiangongModuleStorage` | 明确设备、槽位与数量参数，区分单件装备上限和库内上限。避免用默认胸甲推断所有设备的能力 |
-| 2. 接入投影与配置 | `tiangong/PhaseProjection`、`PhaseStorage`、`PhaseResolver`、`OrderDemand`、`PhaseRows` | 保留需求取最大值的逻辑，分别校验库容量和单件需求。校验 G 页配置、互斥组、投影降级与缺件提示 |
-| 3. 拆分内核 | `RailgunModuleEntries`、`RailgunChargeService`、`RailgunFireService`、`RailgunPayment`、`ArmorLightningService` | 结构检查保留 `RailgunStructuralCore.hasCore`。分别判断形态可用、允许蓄力和代偿比例，炮形态直接提供蓄力能力 |
-| 4. 接入速度与距离 | `RailgunModuleItem`、`ArmorMovementAssistService`、`DashSubmodule`、`DashPacket` | 保留天工共享模块识别。按部位选择属性、设置与费用，通过 `CelestweaveEquipmentAccess` 取实际装备 |
-| 5. 合并护甲能力 | `ArmorCapabilityCollector`、`ArmorEnergyService`、`CelestweaveArmorUtilityHandler`、`CelestweaveArmorDamageHandler`、`ArmorMitigationRules` | 为每个生效功能收集其自身能力。统一处理被动费用、触发费用和按次效果 |
-| 6. 联动与资源收尾 | `MekanismArmorIntegration`、`AE2LTCommonConfig`、`AE2LightningTech`、`ModItems` | 通过 `EquipmentIntegrations` 控制事件、能力和配置，使用 NeoForge 加载条件筛选配方、进度与激光 Mixin |
+| 装配判断 | `device/module/OverloadDeviceModuleItem`、`CelestweaveArmorState`、`RailgunModuleStorage`、`TiangongModuleStorage` | 明确设备、槽位与数量参数，区分单件装备上限和库内上限，按实际设备与槽位计算能力 |
+| 投影与配置 | `tiangong/PhaseProjection`、`PhaseStorage`、`PhaseResolver`、`OrderDemand`、`PhaseRows` | 保留需求取最大值的逻辑，分别校验库容量和单件需求；校验 G 页配置、互斥组、降阶重存与缺件提示 |
+| 蓄力与闪电代偿 | `RailgunModuleEntries`、`RailgunChargeService`、`RailgunFireService`、`RailgunPayment`、`ArmorLightningService` | 结构检查保留 `RailgunStructuralCore.hasCore`；分别判断形态可用、允许蓄力和代偿比例，炮形态直接提供蓄力能力 |
+| 速度与距离 | `RailgunModuleItem`、`ArmorMovementAssistService`、`DashSubmodule`、`DashPacket` | 保留天工共享模块识别；按部位选择属性、设置与费用，通过 `CelestweaveEquipmentAccess` 取实际装备 |
+| 护甲能力与计费 | `ArmorCapabilityCollector`、`ArmorEnergyService`、`CelestweaveArmorUtilityHandler`、`CelestweaveArmorDamageHandler`、`ArmorMitigationRules` | 为每个生效功能收集其自身能力；统一处理被动费用、触发费用和按次效果 |
+| 可选联动与资源 | `MekanismArmorIntegration`、`AE2LTCommonConfig`、`AE2LightningTech`、`ModItems` | 通过 `EquipmentIntegrations` 控制事件、能力和配置，使用 NeoForge 加载条件筛选配方、进度与激光 Mixin |
 
 护甲能力收集和耗能服务使用相同的部位、开关与穿戴者条件。夜视和除雾共用一笔费用，补食和饱和共用另一笔费用。同一模块跨部位独立生效，闪电代偿按整套护甲汇总一次。
 

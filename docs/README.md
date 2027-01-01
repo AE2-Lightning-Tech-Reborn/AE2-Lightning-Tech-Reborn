@@ -25,6 +25,7 @@ The implementation and performance notes below are in Chinese, with an English e
 | --- | --- |
 | Arc processing | [Discharger energy costs](architecture/arc/energy.md) · [Deflectors and path selection](architecture/arc/deflector.md) · [Block media tags](architecture/arc/media.md) · [Automatic factory orders](architecture/arc/automatic-factory.md) |
 | Machines and multiblocks | [Large factory](architecture/machines/large-factory.md) · [Reaction Chamber reuse and derived processor recipes](architecture/machines/overload-factory-recipes.md) · [Projection and automatic construction](architecture/machines/preview-and-build.md) |
+| Equipment and modules | [Equipment module consolidation](architecture/equipment/module-consolidation.md) |
 | Tianshu terminals | [Workstations and Ctrl refill](architecture/tianshu/workstation.md) · [Upload aliases and undo](architecture/tianshu/upload-aliases.md) · [Pattern migration](architecture/tianshu/pattern-migration.md) |
 | Tianshu crafting | [Input allocation](architecture/tianshu/input-allocation.md) · [Same-tick matrix returns](architecture/tianshu/matrix-returns.md) |
 | Integrations | [JEI compatibility (English)](architecture/compat/jei-compatibility.md) · [JEI wireless supply](architecture/compat/jei-wireless-supply.md) · [MEST panels](architecture/compat/mest-tianshu.md) · [Tiangong and Apotheosis](architecture/compat/tiangong-apotheosis.md) |
