@@ -10,6 +10,7 @@
 ## Forge 1.20.1
 
 - [Large Overload Processing Factory API](api/large-factory.md)
+- [Equipment module consolidation](architecture/equipment/module-consolidation.md)
 - [JEI compatibility](architecture/compat/jei-compatibility.md)
 - [Arc routing](architecture/arc/deflector.md) and [discharger energy](architecture/arc/energy.md) · [Block media tags](architecture/arc/media.md) · [Automatic factory orders](architecture/arc/automatic-factory.md) (Chinese)
 - [Pattern provider scheduling](provider-scheduling/README.md) (Chinese)

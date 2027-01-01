@@ -1,4 +1,10 @@
 {
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -25,13 +31,31 @@
         "item": "minecraft:crying_obsidian"
       },
       "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:cactus"
+      },
+      "count": 128
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:magma_cream"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "mekanism:module_laser_dissipation_unit"
+      },
+      "count": 4
     }
   ],
   "result": {
     "id": "ae2lt:module_matrix_shield",
     "count": 1
   },
-  "totalEnergy": 12000000,
-  "lightningCost": 48,
+  "totalEnergy": 20000000,
+  "lightningCost": 80,
   "lightningTier": "high_voltage"
 }

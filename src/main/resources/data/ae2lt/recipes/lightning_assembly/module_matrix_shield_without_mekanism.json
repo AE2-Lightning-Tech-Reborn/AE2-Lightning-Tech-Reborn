@@ -1,8 +1,11 @@
 {
   "conditions": [
     {
-      "type": "forge:mod_loaded",
-      "modid": "mekanism"
+      "type": "forge:not",
+      "value": {
+        "type": "forge:mod_loaded",
+        "modid": "mekanism"
+      }
     }
   ],
   "type": "ae2lt:lightning_assembly",
@@ -16,31 +19,37 @@
     },
     {
       "ingredient": {
-        "item": "mekanism:module_radiation_shielding_unit"
-      },
-      "count": 4
-    },
-    {
-      "ingredient": {
-        "item": "mekanism:pellet_polonium"
-      },
-      "count": 4
-    },
-    {
-      "ingredient": {
-        "tag": "forge:storage_blocks/lead"
-      },
-      "count": 16
-    },
-    {
-      "ingredient": {
         "item": "ae2lt:dense_topological_lattice"
       },
       "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:ultimate_overload_core"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:crying_obsidian"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:cactus"
+      },
+      "count": 128
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:magma_cream"
+      },
+      "count": 64
     }
   ],
   "result": {
-    "id": "ae2lt:module_radiation_protection",
+    "id": "ae2lt:module_matrix_shield",
     "count": 1
   },
   "totalEnergy": 16000000,

@@ -26,7 +26,7 @@ item_ids:
 * **Auto Form**: Matches mining and right-click interactions according to the enabled list and priority order in **Equipment Settings**. By default, Pickaxe, Axe, Shovel, Hoe, and Sword are enabled for mining, and Axe, Hoe, and Shovel for right-click; Shears and Wrench start disabled.
 * **Module-Unlocked Forms**:
   * **Trident Form** (requires <ItemLink id="ae2lt:trident_form_module" />): Throws a non-pickup phase projection carrying active enchantments (excluding Loyalty) while the tool stays in hand; Riptide works normally.
-  * **Railgun Form** (requires <ItemLink id="ae2lt:railgun_form_module" />): Uses the [Electromagnetic Railgun](electromagnetic-railgun.md) beam, charging, and energy mechanics; includes built-in Overload Core functionality, though an Ultimate Overload Core is still required.
+  * **Railgun Form** requires <ItemLink id="ae2lt:railgun_form_module" />. It provides three charge tiers and uses the same beam and energy mechanics as the [Electromagnetic Railgun](electromagnetic-railgun.md).
 
 Tiangong retains its form appearance when unequipped; projected enchantments and modules from a phase bank are suspended while not held.
 
@@ -42,15 +42,17 @@ For valid breakable blocks, break time is calculated in whole ticks (zero-hardne
 
 ## Available Modules
 
-Tiangong accepts two Compute and two Acceleration modules, and one of each other compatible module. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection. Melee modules do not require Railgun form.
+Tiangong accepts up to two each of Compute, Speed and Distance, and one of each other compatible module. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection. Melee modules do not require Railgun form.
 
 | Module | Effect |
 |--------|--------|
 | **Constant Mining Module** | Lowers the minimum hardness factor `a` to `0` |
 | **Trident Form Module** | Unlocks Trident form |
-| **Railgun Form Module** | Unlocks Railgun form (includes Overload Core functionality) |
-| **Overload Compute Module** | Up to +16 melee damage per module, in steps of 1 |
-| **Overload Acceleration Module** | Up to +5.0 melee speed per module, in steps of 0.1 |
+| **Railgun Form Module** | Unlocks Railgun form (includes three charge tiers) |
+| **Compute Module** | Up to +16 melee damage per module, in steps of 1 |
+| **Speed Module** | Up to +5.0 melee speed per module, in steps of 0.1 |
+| **Distance Module** | Extends range in Railgun form and stays installed when switching forms |
+| **Lightning Compensation Module** | In Railgun form only, spends available EHV first and uses 16 HV per missing EHV |
 | **Overload / Multidimensional Execution Module** | Exclusive. Sets base melee damage to 300 / ∞ respectively. A bank with both projects Multidimensional |
 | **Energy Module** | One tier at a time: T1 / T2 / T3 provide 100M / 500M / 2,000M FE |
 | **Magnet Module** | Collects this device's own drops with separate pickup and ME filters |
@@ -59,7 +61,7 @@ Tiangong accepts two Compute and two Acceleration modules, and one of each other
 
 ### Melee and Execution
 
-Expand Compute or Acceleration in **Equipment Settings → Modules**. Click the number to enter a bonus or use the arrows to adjust it. Phases save both switches and values. Railgun form uses the same modules for chaining and charging instead of adding melee bonuses to shots.
+Expand Compute or Speed in **Equipment Settings → Modules**. Click the number to enter a bonus or use the arrows to adjust it. Phases save both switches and values. Railgun form uses the same modules for chaining and charging instead of adding melee bonuses to shots.
 
 Turning execution off retains base damage: **332** with Overload and two maxed Compute modules, or maximum finite float damage through normal direct hits with Multidimensional. Execution mode is shared with Railgun form. Melee execution only affects the directly hit living target, not sweeps, thrown tridents or secondary damage.
 

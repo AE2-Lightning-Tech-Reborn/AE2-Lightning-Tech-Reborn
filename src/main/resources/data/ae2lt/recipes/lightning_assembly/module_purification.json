@@ -1,4 +1,10 @@
 {
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -25,13 +31,37 @@
         "item": "minecraft:fermented_spider_eye"
       },
       "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:ordered_matter"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "mekanism:module_radiation_shielding_unit"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "mekanism:pellet_polonium"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "tag": "forge:storage_blocks/lead"
+      },
+      "count": 16
     }
   ],
   "result": {
     "id": "ae2lt:module_purification",
     "count": 1
   },
-  "totalEnergy": 5000000,
-  "lightningCost": 20,
+  "totalEnergy": 16000000,
+  "lightningCost": 64,
   "lightningTier": "high_voltage"
 }

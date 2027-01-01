@@ -1,10 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:mod_loaded",
-      "modid": "mekanism"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -16,28 +10,34 @@
     },
     {
       "ingredient": {
-        "item": "mekanism:module_laser_dissipation_unit"
+        "item": "ae2lt:lightning_collapse_matrix"
       },
-      "count": 4
+      "count": 1
     },
     {
       "ingredient": {
-        "item": "ae2lt:dense_topological_lattice"
+        "item": "ae2lt:ordered_matter"
       },
       "count": 8
     },
     {
       "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
+        "item": "ae2lt:firmament_alloy_ingot"
       },
-      "count": 4
+      "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:lightning_rod"
+      },
+      "count": 16
     }
   ],
   "result": {
-    "id": "ae2lt:module_laser_protection",
+    "id": "ae2lt:module_compensation",
     "count": 1
   },
-  "totalEnergy": 24000000,
-  "lightningCost": 96,
+  "totalEnergy": 16000000,
+  "lightningCost": 256,
   "lightningTier": "high_voltage"
 }
