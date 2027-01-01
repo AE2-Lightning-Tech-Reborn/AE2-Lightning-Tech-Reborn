@@ -151,12 +151,81 @@ public final class TiangongModuleGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void resavingFallbackKeepsDeclaredTiers(GameTestHelper helper) {
+        checkTierFallback(helper, Gear.CHEST, EquipmentSlot.CHEST,
+                ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.toStack(), ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack());
+        checkTierFallback(helper, Gear.CHEST, EquipmentSlot.CHEST,
+                ModItems.ENERGY_MODULE_T3.toStack(), ModItems.ENERGY_MODULE_T1.toStack());
+        checkTierFallback(helper, Gear.LEGS, EquipmentSlot.LEGS,
+                ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT.toStack(), ModItems.CELESTWEAVE_SUBMODULE_FLIGHT.toStack());
+        checkTierFallback(helper, Gear.GUN, EquipmentSlot.MAINHAND,
+                ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack(), ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack());
+        helper.succeed();
+    }
+
+    private static void checkTierFallback(GameTestHelper helper, Gear gear, EquipmentSlot slot, ItemStack high, ItemStack low) {
+        var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "TierFallback"));
+        var bank = PhaseStorage.get(player).own(player);
+        var device = TiangongGameTests.equippedWithCore(gear);
+        device.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemSlot(slot, device);
+        var actions = new PhaseActions(player, player.getUUID(), bank);
+        var lookup = player.registryAccess();
+        var key = PhaseResolver.id(high);
+        helper.assertTrue(!PhaseProjection.validRequirements(gear, Map.of(key, 1, PhaseResolver.id(low), 1)),
+                "reject conflicting tiers " + key);
+        helper.assertTrue(bank.deposit(high.copy()) && bank.deposit(low.copy()), "stock both tiers " + key);
+        PhaseRuntime.refresh(player);
+        var target = PhaseResolver.snapshot(lookup, gear, device, Setup.DEFAULT);
+        var preset = new PhaseProfile.Preset("Tier", gear, Map.of(gear, target));
+        helper.assertTrue(target.modules().equals(Map.of(key, 1)) && actions.profile.save(preset, -1, false)
+                && actions.apply(preset, false), "save highest tier " + key);
+        helper.assertTrue(bank.withdraw(player, 0), "withdraw " + key);
+        PhaseRuntime.refresh(player);
+        var fallback = PhaseResolver.snapshot(lookup, gear, device, Setup.DEFAULT);
+        helper.assertTrue(fallback.modules().equals(Map.of(PhaseResolver.id(low), 1)) && !actions.preview(preset).valid(),
+                "lower tier is active but does not satisfy " + key);
+        var saved = PhaseResolver.snapshot(lookup, gear, device, actions.current(gear));
+        var overwrite = new PhaseProfile.Preset(preset.name(), gear, Map.of(gear, saved));
+        helper.assertTrue(saved.modules().equals(target.modules()) && actions.profile.save(overwrite, 0, true)
+                && actions.apply(overwrite, true), "keep original requirement during fallback " + key);
+        helper.assertTrue(bank.deposit(high.copy()) && actions.apply(actions.profile.presets.getFirst(), false),
+                "apply after restoring " + key);
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(PhaseResolver.snapshot(lookup, gear, device, fallback).modules().equals(fallback.modules()),
+                "a higher tier must not raise the declared minimum " + key);
+    }
+
+    @GameTest(template = "empty")
     public static void lifeSupportPresetsValidateDormantSwitches(GameTestHelper helper) {
         var valid = PhaseRows.withOption(Setup.DEFAULT, "water_breathing/oxygen", "0b");
         var bad = PhaseRows.withOption(valid, "water_breathing/temperature", "2b");
         helper.assertTrue(PhaseProjection.validSetup(Gear.HEAD, valid), "valid oxygen setting");
         helper.assertTrue(!PhaseProjection.validSetup(Gear.HEAD, bad), "invalid temperature setting");
         helper.assertTrue(!PhaseProjection.validSetup(Gear.CHEST, valid), "oxygen on the wrong piece");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void lifeSupportPresetSurvivesImportAndResave(GameTestHelper helper) {
+        var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "LifePreset"));
+        var bank = PhaseStorage.get(player).own(player);
+        var helmet = TiangongGameTests.equippedWithCore(Gear.HEAD);
+        helmet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        var life = ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.toStack();
+        var options = Map.of("water_breathing/oxygen", "0b", "water_breathing/temperature", "1b", "water_breathing/food", "0b");
+        var target = new Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(life), 1), options, Setup.DEFAULT.gun());
+        var preset = new PhaseProfile.Preset("Life", Gear.HEAD, Map.of(Gear.HEAD, target));
+        var session = new PhaseSession(player, null, false);
+        var actions = new PhaseActions(player, player.getUUID(), bank);
+        var text = new PhaseExchange(List.of(preset), Map.of(), List.of()).encode();
+        helper.assertTrue(PhaseExchange.preview(session, text) && session.preview.merge(actions.profile), "import helmet preset");
+        helper.assertTrue(bank.deposit(life) && actions.apply(actions.profile.presets.getFirst(), false), "apply without forcing");
+        PhaseRuntime.refresh(player);
+        var saved = PhaseResolver.snapshot(player.registryAccess(), Gear.HEAD, helmet, actions.current(Gear.HEAD));
+        helper.assertTrue(saved.options().entrySet().containsAll(options.entrySet()) && PhaseProjection.validSetup(Gear.HEAD, saved),
+                "retain life support settings across import, application and resave");
         helper.succeed();
     }
 

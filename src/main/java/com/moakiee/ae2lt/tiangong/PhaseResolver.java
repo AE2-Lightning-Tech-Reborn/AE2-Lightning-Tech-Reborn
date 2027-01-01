@@ -224,10 +224,9 @@ public final class PhaseResolver {
                 requirements.merge(id(module), module.getCount(), Math::max);
                 continue;
             }
-            // A higher installed tier may already satisfy a declared lower-tier requirement.
             if (current.modules().keySet().stream().anyMatch(key -> {
                 var location = net.minecraft.resources.ResourceLocation.tryParse(key);
-                return location != null && PhaseProjection.satisfies(module, BuiltInRegistries.ITEM.get(location));
+                return location != null && PhaseProjection.sameFamily(module, BuiltInRegistries.ITEM.get(location));
             })) continue;
             requirements.put(id(module), module.getCount());
         }

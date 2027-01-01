@@ -124,16 +124,16 @@ final class PhaseProjection {
         return 0;
     }
 
+    static boolean sameFamily(ItemStack candidate, Item required) {
+        return candidate.getItem() instanceof OverloadDeviceModuleItem candMod
+                && required instanceof OverloadDeviceModuleItem reqMod
+                && family(candMod.moduleTypeId(candidate)).equals(family(reqMod.moduleTypeId(required.getDefaultInstance())));
+    }
+
     static boolean satisfies(ItemStack candidate, Item required) {
         if (candidate == null || candidate.isEmpty() || required == null) return false;
         if (candidate.is(required)) return true;
-        if (candidate.getItem() instanceof OverloadDeviceModuleItem candMod
-                && required instanceof OverloadDeviceModuleItem reqMod) {
-            var requiredStack = required.getDefaultInstance();
-            return family(candMod.moduleTypeId(candidate)).equals(family(reqMod.moduleTypeId(requiredStack)))
-                    && priority(candidate) >= priority(requiredStack);
-        }
-        return false;
+        return sameFamily(candidate, required) && priority(candidate) >= priority(required.getDefaultInstance());
     }
 
     static String family(String id) {
