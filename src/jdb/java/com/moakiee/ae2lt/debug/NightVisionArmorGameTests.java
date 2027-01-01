@@ -69,8 +69,8 @@ public final class NightVisionArmorGameTests {
         fixture.player().addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 100, 2));
         tick(fixture, fixture.helmet());
         var renewed = fixture.player().getEffect(MobEffects.NIGHT_VISION);
-        helper.assertTrue(renewed != null && renewed.getAmplifier() == 2 && !renewed.endsWithin(200),
-                "stronger night vision was downgraded or left near expiry");
+        helper.assertTrue(renewed != null && renewed.getAmplifier() == 2 && renewed.getDuration() == 100,
+                "external night vision was modified");
         fixture.player().removeEffect(MobEffects.NIGHT_VISION);
         fixture.player().addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 1));
         tick(fixture, fixture.helmet());
@@ -137,6 +137,57 @@ public final class NightVisionArmorGameTests {
         ArmorEnergyBuffer.write(fixture.helmet(), 0);
         tick(fixture, fixture.helmet());
         assertInactive(helper, fixture, "unpowered night vision remained active");
+        finish(helper, fixture);
+    }
+
+    @GameTest(template = "workstation_test")
+    public static void independentVisionAndExternalPotion(GameTestHelper helper) {
+        var fixture = equip(helper);
+        var module = NightVisionSubmodule.INSTANCE;
+        for (boolean fog : new boolean[]{true, false}) {
+            for (boolean night : new boolean[]{false, true}) {
+                module.setConfig(fixture.helmet(), NightVisionSubmodule.NIGHT, net.minecraft.nbt.ByteTag.valueOf(night));
+                module.setConfig(fixture.helmet(), NightVisionSubmodule.REMOVE_FOG_CONFIG_KEY, net.minecraft.nbt.ByteTag.valueOf(fog));
+                tick(fixture, fixture.helmet());
+                helper.assertTrue(fixture.player().hasEffect(MobEffects.NIGHT_VISION) == night
+                        && NightVisionSubmodule.isFogRemovalEnabled(fixture.helmet()) == fog, "independent vision controls");
+            }
+        }
+        fixture.player().addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0));
+        CelestweaveArmorState.setSubmoduleEnabled(fixture.helmet(), module, false);
+        tick(fixture, fixture.helmet());
+        var effect = fixture.player().getEffect(MobEffects.NIGHT_VISION);
+        helper.assertTrue(effect != null && effect.getDuration() == 300, "preserve external effect");
+        finish(helper, fixture);
+    }
+
+    @GameTest(template = "workstation_test")
+    public static void lifeSupportBillsEnabledFunctionsOnce(GameTestHelper helper) {
+        var fixture = equip(helper);
+        var helmet = fixture.helmet();
+        var registry = helper.getLevel().registryAccess();
+        var life = com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule.INSTANCE;
+        helper.assertTrue(CelestweaveArmorState.installOneModule(helmet, registry,
+                ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.toStack()), "life support");
+        CelestweaveArmorState.setSubmoduleEnabled(helmet, NightVisionSubmodule.INSTANCE, false);
+        for (int mask = 0; mask < 8; mask++) {
+            boolean water = (mask & 1) != 0;
+            life.setConfig(helmet, "water_breathing", net.minecraft.nbt.ByteTag.valueOf(water));
+            life.setConfig(helmet, "food", net.minecraft.nbt.ByteTag.valueOf((mask & 2) != 0));
+            life.setConfig(helmet, "saturation", net.minecraft.nbt.ByteTag.valueOf((mask & 4) != 0));
+            life.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(false));
+            life.setConfig(helmet, "temperature", net.minecraft.nbt.ByteTag.valueOf(false));
+            long before = ArmorEnergyBuffer.read(helmet);
+            tick(fixture, helmet);
+            helper.assertTrue(fixture.player().hasEffect(MobEffects.WATER_BREATHING) == water, "water toggle");
+            long paid = before - ArmorEnergyBuffer.read(helmet);
+            helper.assertTrue(paid == (water ? 2_000 : 0) + ((mask & 6) == 0 ? 0 : 1_200), "mask " + mask + " paid " + paid);
+            var support = life.capabilities(fixture.player(), helmet).stream()
+                    .filter(c -> c instanceof com.moakiee.ae2lt.device.capability.DeviceCapability.FoodSustain)
+                    .map(c -> (com.moakiee.ae2lt.device.capability.DeviceCapability.FoodSustain) c).findFirst();
+            helper.assertTrue(support.map(c -> c.targetFood() > 0).orElse(false) == ((mask & 2) != 0)
+                    && support.map(c -> c.targetSaturation() > 0).orElse(false) == ((mask & 4) != 0), "food controls");
+        }
         finish(helper, fixture);
     }
 

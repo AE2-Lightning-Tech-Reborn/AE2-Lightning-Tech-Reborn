@@ -9,7 +9,6 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
-import com.moakiee.ae2lt.celestweave.module.MekanismProtectionSubmodule;
 
 final class MekanismProtectionContractTest {
 
@@ -17,10 +16,10 @@ final class MekanismProtectionContractTest {
     void protectionModulesTargetMekanismsExactDamageTypes() {
         assertEquals(
                 "mekanism:radiation",
-                MekanismProtectionSubmodule.RADIATION.damageType().identifier().toString());
+                MekanismProtectionRules.RADIATION.identifier().toString());
         assertEquals(
                 "mekanism:laser",
-                MekanismProtectionSubmodule.LASER.damageType().identifier().toString());
+                MekanismProtectionRules.LASER.identifier().toString());
     }
 
     @Test
@@ -38,15 +37,17 @@ final class MekanismProtectionContractTest {
     }
 
     @Test
-    void mekanismRecipesAreConditionedOnMekanism() throws Exception {
-        for (String module : new String[]{"radiation", "laser"}) {
-            String recipe = Files.readString(Path.of(
-                    "src/main/resources/data/ae2lt/recipe/lightning_assembly/module_"
-                            + module
-                            + "_protection.json"));
-            assertTrue(recipe.contains("\"type\": \"neoforge:mod_loaded\""));
-            assertTrue(recipe.contains("\"modid\": \"mekanism\""));
+    void doseIsRecomputedFromTheRemainingBodyBurden() {
+        double baseline = 1e-7;
+        double dose = baseline + 6;
+        for (int left = 60; left > 0; left--) {
+            if (left == 30) dose = baseline + 1.5;
+            double next = MekanismProtectionRules.remainingDose(dose, baseline, left);
+            assertEquals(left > 30 ? 0.1 : 0.05, dose - next, 1e-12);
+            dose = next;
         }
+        assertEquals(baseline, dose);
+        assertEquals(baseline, MekanismProtectionRules.remainingDose(Math.nextUp(baseline), baseline, 60));
     }
 
     @Test
@@ -77,7 +78,10 @@ final class MekanismProtectionContractTest {
     }
 
     @Test
-    void laserAbsorptionUsesNativeForgeEnergy() {
+    void laserAbsorptionUsesNativeForgeEnergyAndConfiguredRatio() {
+        assertEquals(0L, MekanismProtectionRules.recoveredEnergy(400, 0));
+        assertEquals(133L, MekanismProtectionRules.recoveredEnergy(405, 33));
+        assertEquals(Long.MAX_VALUE, MekanismProtectionRules.recoveredEnergy(Long.MAX_VALUE, 100));
         assertEquals(1_000L, MekanismProtectionRules.absorbedEnergy(1_000L, 1.0D));
         assertEquals(250L, MekanismProtectionRules.absorbedEnergy(1_000L, 0.25D));
         assertEquals(0L, MekanismProtectionRules.absorbedEnergy(1_000L, Double.NaN));
@@ -90,6 +94,8 @@ final class MekanismProtectionContractTest {
         String source = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/mixin/mekanism/TileEntityBasicLaserMixin.java"));
 
+        String metadata = Files.readString(Path.of("src/main/templates/META-INF/neoforge.mods.toml"));
+        assertTrue(metadata.replace("\r\n", "\n").contains(".mekanism.mixins.json\"\nrequiredMods = [\"mekanism\"]"));
         assertTrue(config.contains("\"required\": false"));
         assertTrue(config.contains("\"TileEntityBasicLaserMixin\""));
         assertTrue(source.contains("ILaserDissipation;getDissipationPercent()F"));

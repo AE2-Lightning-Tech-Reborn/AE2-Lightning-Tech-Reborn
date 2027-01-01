@@ -20,15 +20,24 @@ import org.junit.jupiter.params.provider.CsvSource;
 class MekanismProtectionRecipesTest extends MinecraftComponentsTestBase {
     @ParameterizedTest
     @CsvSource({
-            "module_laser_protection, laser_dissipation_unit, radiation_shielding_unit",
-            "module_radiation_protection, radiation_shielding_unit, laser_dissipation_unit"
+            "module_matrix_shield, laser_dissipation_unit, radiation_shielding_unit",
+            "module_purification, radiation_shielding_unit, laser_dissipation_unit"
     })
     void nativeModuleTypeSelectsTheRequiredProtectionIngredient(String recipe, String required, String other)
             throws Exception {
         var json = JsonParser.parseString(Files.readString(Path.of(
                 "src/main/resources/data/ae2lt/recipe/lightning_assembly/" + recipe + ".json"))).getAsJsonObject();
-        var ingredient = Ingredient.CODEC.parse(JsonOps.INSTANCE,
-                json.getAsJsonArray("inputs").get(1).getAsJsonObject().get("ingredient")).getOrThrow();
+        com.google.gson.JsonElement rawIngredient = null;
+        for (var entry : json.getAsJsonArray("inputs")) {
+            var candidate = entry.getAsJsonObject().get("ingredient");
+            if (candidate.isJsonObject()
+                    && "neoforge:components".equals(candidate.getAsJsonObject().get("neoforge:ingredient_type").getAsString())) {
+                rawIngredient = candidate;
+                break;
+            }
+        }
+        assertTrue(rawIngredient != null, "missing component ingredient in " + recipe);
+        var ingredient = Ingredient.CODEC.parse(JsonOps.INSTANCE, rawIngredient).getOrThrow();
         var matching = module(required);
         assertTrue(ingredient.test(matching));
         matching.set(DataComponents.CUSTOM_NAME, Component.literal("Named module"));

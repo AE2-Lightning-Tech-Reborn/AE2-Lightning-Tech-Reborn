@@ -36,6 +36,14 @@ final class PhaseOrdersTest {
     }
 
     @Test
+    void sharedOriginalsCoverTheLargestSingleTarget() {
+        int needed = List.of(2, 2, 1, 1, 1).stream().reduce(0, Math::max);
+        for (int bank = 0; bank <= needed; bank++) {
+            assertEquals(2 - bank, PhaseOrders.remaining(needed, bank, 0, 0));
+        }
+    }
+
+    @Test
     void stockClosesTheGapWithoutCompletingAssembly() {
         for (var stock : List.of(new Counts(1, 0, 1, 0, 0, 0), new Counts(1, 0, 0, 1, 0, 0))) {
             assertEquals(0, stock.amount());
