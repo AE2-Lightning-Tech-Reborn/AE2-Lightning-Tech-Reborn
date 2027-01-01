@@ -16,11 +16,11 @@
 
 | 处理 | 物品 ID | 新名称或功能去向 |
 | --- | --- | --- |
-| 改名 | `railgun_module_acceleration` | 过载加速 → 速度 |
-| 改名 | `railgun_module_range` | 过载射程 → 距离 |
-| 改名 | `railgun_module_compute` | 过载算力 → 算力 |
-| 改名 | `module_night_vision` | 夜视 → 视觉增强 |
-| 改名 | `module_water_breathing` | 水下呼吸 → 生命维持 |
+| 改名 | `module_speed` | 过载加速 → 速度 |
+| 改名 | `module_distance` | 过载射程 → 距离 |
+| 改名 | `module_compute` | 过载算力 → 算力 |
+| 改名 | `module_visual_enhancement` | 夜视 → 视觉增强 |
+| 改名 | `module_life_support` | 水下呼吸 → 生命维持 |
 | 移除 | `railgun_module_core` | 蓄力与闪电代偿分开提供 |
 | 移除 | `module_saturation` | 生命维持 |
 | 移除 | `module_radiation_protection` | 净化 |
@@ -29,8 +29,8 @@
 | 移除 | `module_reach_extension` | 胸甲距离 |
 | 移除 | `module_movement_assist` | 护腿速度与距离 |
 | 移除 | `module_dash` | 靴子距离 |
-| 新增 | `railgun_module_charge` | 蓄力模块 |
-| 新增 | `module_compensation` | 闪电代偿模块 |
+| 新增 | `module_charge` | 蓄力模块 |
+| 新增 | `module_lightning_compensation` | 闪电代偿模块 |
 
 蓄力和闪电代偿分别在闪电装配室合成，电磁炮形态使用蓄力模块作为原料。净化和矩阵护盾各有两份配方，按 Mekanism 加载状态选择其中一份。安装 Mekanism 后才加载享辐进度，图标使用净化模块，触发条件为实际通过辐射回血。
 

@@ -29,7 +29,7 @@ import com.moakiee.ae2lt.network.hub.DeviceHubSyncPacket;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.FlightSpeedOption;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
@@ -501,7 +501,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         if (!(wearer instanceof ServerPlayer wearerPlayer)) {
             return;
         }
-        if (NightVisionSubmodule.REMOVE_FOG_CONFIG_KEY.equals(config.key())) {
+        if (VisualEnhancementSubmodule.REMOVE_FOG_CONFIG_KEY.equals(config.key())) {
             CelestweaveArmorState.syncNightVisionSettingsToClient(wearerPlayer, deviceStack);
         }
         // Push movement settings immediately when a flight module config changes.

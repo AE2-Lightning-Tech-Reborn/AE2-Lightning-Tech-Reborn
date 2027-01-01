@@ -171,7 +171,7 @@ public final class RailgunBeamClientProbe {
         p.getInventory().clearContent();
         var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
         RailgunStructuralCore.setCore(gun, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-        for (var module : java.util.List.of(ModItems.ENERGY_MODULE_T3, ModItems.RAILGUN_MODULE_CHARGE, ModItems.RAILGUN_MODULE_EHV_BEAM)) {
+        for (var module : java.util.List.of(ModItems.MODULE_ENERGY_T3, ModItems.MODULE_CHARGE, ModItems.MODULE_EHV_BEAM)) {
             require(RailgunModuleStorage.INSTANCE.installOne(gun, module.toStack()), "install module");
         }
         gun.set(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT.withChainDamage(false).withSound(false));

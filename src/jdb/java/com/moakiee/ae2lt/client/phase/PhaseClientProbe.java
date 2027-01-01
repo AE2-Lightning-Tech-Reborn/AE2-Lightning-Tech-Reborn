@@ -108,9 +108,9 @@ public final class PhaseClientProbe {
                     player.getInventory().setItem(11, book);
                     player.getInventory().setItem(12, ModItems.TIANGONG.toStack());
                     player.getInventory().setItem(13, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-                    if (ModItems.MYTHIC_MODULE != null) player.getInventory().setItem(14, ModItems.MYTHIC_MODULE.toStack());
+                    if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) player.getInventory().setItem(14, ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack());
                     var station = (OverloadDeviceWorkbenchBlockEntity) player.level().getBlockEntity(pos);
-                    station.getDeviceInventory().setItemDirect(0, ModItems.ENCHANTMENT_MODULE.toStack());
+                    station.getDeviceInventory().setItemDirect(0, ModItems.MODULE_ENCHANTMENT.toStack());
                     stationPos = pos;
                 });
                 next(25);
@@ -146,7 +146,7 @@ public final class PhaseClientProbe {
                     shot(mc, "ordinary_stored");
                     menu.transfer(OverloadDeviceWorkbenchMenu.GRID_START, 0, true);
                 } else {
-                    if (!ModuleInventory.contents(menu.managedModule()).isEmpty() || !quickMove(mc, assembly, ModItems.ENCHANTMENT_MODULE.get())) {
+                    if (!ModuleInventory.contents(menu.managedModule()).isEmpty() || !quickMove(mc, assembly, ModItems.MODULE_ENCHANTMENT.get())) {
                         finish(mc, "Ordinary workbench did not return the book and module");
                         return;
                     }
@@ -163,7 +163,7 @@ public final class PhaseClientProbe {
                     finish(mc, "Removing the independent module did not end management");
                     return;
                 }
-                if (sub == 9 && ModItems.MYTHIC_MODULE == null) sub = 17;
+                if (sub == 9 && ModItems.MODULE_MYTHIC_ENHANCEMENT == null) sub = 17;
                 if (sub < 18) {
                     var menu = assembly.getMenu();
                     boolean success = switch (sub) {
@@ -176,7 +176,7 @@ public final class PhaseClientProbe {
                             yield !menu.hasCoreInstalled() && menu.getSlot(1).isActive()
                                     && quickMove(mc, assembly, ModItems.ULTIMATE_OVERLOAD_CORE.get());
                         }
-                        case 2 -> menu.hasCoreInstalled() && quickMove(mc, assembly, ModItems.ENCHANTMENT_MODULE.get());
+                        case 2 -> menu.hasCoreInstalled() && quickMove(mc, assembly, ModItems.MODULE_ENCHANTMENT.get());
                         case 3 -> menu.getInstalledModuleList().size() == 1 && click(assembly, 115, 65, 0);
                         case 4 -> {
                             shot(mc, "ordinary_selected");
@@ -192,7 +192,7 @@ public final class PhaseClientProbe {
                         case 7 -> ModuleInventory.contents(menu.managedModule()).isEmpty()
                                 && click(assembly, 34, 48, 0);
                         case 8 -> menu.managedModule().isEmpty() && click(assembly, 225, 65, 0);
-                        case 9 -> menu.getInstalledModuleList().isEmpty() && quickMove(mc, assembly, ModItems.MYTHIC_MODULE.get());
+                        case 9 -> menu.getInstalledModuleList().isEmpty() && quickMove(mc, assembly, ModItems.MODULE_MYTHIC_ENHANCEMENT.get());
                         case 10 -> menu.getInstalledModuleList().size() == 1 && click(assembly, 115, 65, 0);
                         case 11 -> {
                             shot(mc, "mythic_selected");
@@ -225,7 +225,7 @@ public final class PhaseClientProbe {
                     player.closeContainer();
                     var inventory = player.getInventory();
                     if (inventory.countItem(ModItems.TIANGONG.get()) != 1 || inventory.countItem(Items.ENCHANTED_BOOK) != 1
-                            || inventory.countItem(ModItems.ENCHANTMENT_MODULE.get()) != 1) {
+                            || inventory.countItem(ModItems.MODULE_ENCHANTMENT.get()) != 1) {
                         failure = "Independent module round-trip lost or duplicated an original";
                         return;
                     }
@@ -242,8 +242,8 @@ public final class PhaseClientProbe {
                         return;
                     }
                     station.getDeviceInventory().setItemDirect(0, inventory.removeItem(toolSlot, 1));
-                    inventory.setItem(24, ModItems.PHASE_MODULE.toStack());
-                    inventory.setItem(25, ModItems.MACE_FORM_MODULE.toStack());
+                    inventory.setItem(24, ModItems.MODULE_PHASE.toStack());
+                    inventory.setItem(25, ModItems.MODULE_MACE_FORM.toStack());
                     player.inventoryMenu.broadcastChanges();
                 });
                 next(22);
@@ -268,19 +268,19 @@ public final class PhaseClientProbe {
                 int grid = OverloadDeviceWorkbenchMenu.GRID_START;
                 var rows = menu.getInstalledModuleList();
                 success = menu.containerId == stationId && switch (sub) {
-                    case 0, 2 -> rows.isEmpty() && quickMove(mc, assembly, ModItems.PHASE_MODULE.get());
-                    case 1 -> rows.size() == 1 && rows.getFirst().is(ModItems.PHASE_MODULE) && click(assembly, 225, 65, 0);
+                    case 0, 2 -> rows.isEmpty() && quickMove(mc, assembly, ModItems.MODULE_PHASE.get());
+                    case 1 -> rows.size() == 1 && rows.getFirst().is(ModItems.MODULE_PHASE) && click(assembly, 225, 65, 0);
                     case 3 -> rows.size() == 1 && menu.linkedHere == 1 && click(assembly, 86, 25, 0);
                     case 4, 5 -> menu.tab == 1 && click(assembly, 240, 46, 0);
-                    case 6 -> menu.page == 2 && menu.used == 0 && quickMove(mc, assembly, ModItems.ENCHANTMENT_MODULE.get());
-                    case 7 -> menu.getSlot(grid).getItem().is(ModItems.ENCHANTMENT_MODULE) && quickMove(mc, assembly, ModItems.MACE_FORM_MODULE.get());
+                    case 6 -> menu.page == 2 && menu.used == 0 && quickMove(mc, assembly, ModItems.MODULE_ENCHANTMENT.get());
+                    case 7 -> menu.getSlot(grid).getItem().is(ModItems.MODULE_ENCHANTMENT) && quickMove(mc, assembly, ModItems.MODULE_MACE_FORM.get());
                     case 8 -> menu.used == 2 && click(assembly, 95, 69, 0);
-                    case 9 -> menu.getCarried().is(ModItems.ENCHANTMENT_MODULE) && click(assembly, 239, 123, 0);
+                    case 9 -> menu.getCarried().is(ModItems.MODULE_ENCHANTMENT) && click(assembly, 239, 123, 0);
                     case 10 -> {
                         shot(mc, "station_stored");
                         pointerX = mc.mouseHandler.xpos();
                         pointerY = mc.mouseHandler.ypos();
-                        yield menu.getSlot(grid + 35).getItem().is(ModItems.ENCHANTMENT_MODULE) && click(assembly, 239, 123, 1);
+                        yield menu.getSlot(grid + 35).getItem().is(ModItems.MODULE_ENCHANTMENT) && click(assembly, 239, 123, 1);
                     }
                     case 11 -> {
                         shot(mc, "station_module");
@@ -362,11 +362,11 @@ public final class PhaseClientProbe {
                     var tool = station.getInstalledDevice();
                     if (!tool.is(ModItems.TIANGONG) || !tool.has(ModDataComponents.PHASE_OWNER)
                             || player.getOffhandItem().has(ModDataComponents.PHASE_OWNER)
-                            || player.getInventory().countItem(ModItems.PHASE_MODULE.get()) != 0
+                            || player.getInventory().countItem(ModItems.MODULE_PHASE.get()) != 0
                             || player.getInventory().countItem(Items.ENCHANTED_BOOK) != 0
                             || !player.getMainHandItem().isEmpty()) {
                         failure = "Binding or storing affected the wrong item: tool=" + tool + " main="
-                                + player.getMainHandItem() + " phase=" + player.getInventory().countItem(ModItems.PHASE_MODULE.get())
+                                + player.getMainHandItem() + " phase=" + player.getInventory().countItem(ModItems.MODULE_PHASE.get())
                                 + " books=" + player.getInventory().countItem(Items.ENCHANTED_BOOK);
                         return;
                     }
@@ -731,14 +731,14 @@ public final class PhaseClientProbe {
                 if (sub++ < 2) {
                     click(storage, 240, 46, 0);
                     wait = 12;
-                } else if (!quickMove(mc, storage, ModItems.ENCHANTMENT_MODULE.get())) finish(mc, "Missing original");
+                } else if (!quickMove(mc, storage, ModItems.MODULE_ENCHANTMENT.get())) finish(mc, "Missing original");
                 else next(16);
             }
             case 36 -> {
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen storage)) return;
                 shot(mc, "station_affected");
                 if (storage.getMenu().confirming() || storage.getMenu().used != 1
-                        || !quickMove(mc, storage, ModItems.ENCHANTMENT_MODULE.get())) {
+                        || !quickMove(mc, storage, ModItems.MODULE_ENCHANTMENT.get())) {
                     finish(mc, "Affected original not directly retrievable");
                     return;
                 }
@@ -774,7 +774,7 @@ public final class PhaseClientProbe {
                 shot(mc, "ordinary_phase_module");
                 var menu = assembly.getMenu();
                 if (menu.isPhaseWorkbench() || menu.getInstalledModuleList().size() != 1
-                        || !menu.getInstalledModuleList().getFirst().is(ModItems.PHASE_MODULE)
+                        || !menu.getInstalledModuleList().getFirst().is(ModItems.MODULE_PHASE)
                         || !click(assembly, 225, 65, 0))
                     finish(mc, "Ordinary phase removal button missing");
                 else next(14);
@@ -785,8 +785,8 @@ public final class PhaseClientProbe {
                 var menu = assembly.getMenu();
                 if (!(menu.getInstalledModuleList().isEmpty() && !menu.getSlot(0).getItem().has(ModDataComponents.PHASE_OWNER)
                         && menu.hasCoreInstalled() && menu.getSlot(1).getItem().is(ModItems.ULTIMATE_OVERLOAD_CORE)
-                        && mc.player.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1
-                        && mc.player.getInventory().countItem(ModItems.ENCHANTMENT_MODULE.get()) == 0)) {
+                        && mc.player.getInventory().countItem(ModItems.MODULE_PHASE.get()) == 1
+                        && mc.player.getInventory().countItem(ModItems.MODULE_ENCHANTMENT.get()) == 0)) {
                     finish(mc, "Ordinary workbench removal did not return exactly the phase module");
                     return;
                 }

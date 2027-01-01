@@ -27,7 +27,7 @@ import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleOptionUi;
 import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
-import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
+import com.moakiee.ae2lt.celestweave.module.LifeSupportSubmodule;
 import com.moakiee.ae2lt.item.railgun.RailgunEnergyRules;
 import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
@@ -143,7 +143,7 @@ final class PhaseRows {
         }
         if (s.station != null) {
             equipment();
-            if (ModItems.MYTHIC_MODULE != null && (s.workbench == null || s.forgeIndex >= 0)) MythicIntegration.rows(s, this);
+            if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null && (s.workbench == null || s.forgeIndex >= 0)) MythicIntegration.rows(s, this);
             if (s.forgeIndex < 0) orders();
             return rows;
         }
@@ -151,7 +151,7 @@ final class PhaseRows {
         for (var gear : List.of(Gear.TOOL, Gear.GUN)) {
             if (ctx.usable(gear)) handheldModules(gear);
         }
-        if (ModItems.MYTHIC_MODULE != null) {
+        if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) {
             for (var gear : Gear.values()) {
                 if (gear == s.gear && !s.wheel) continue;
                 String prefix = gear + ":affix/";
@@ -161,7 +161,7 @@ final class PhaseRows {
                 }
             }
         }
-        if (!s.wheel && ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
+        if (!s.wheel && ModItems.MODULE_MYTHIC_ENHANCEMENT != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
         forms();
         effects();
         if (!s.wheel) equipmentStatus();
@@ -308,14 +308,14 @@ final class PhaseRows {
                             appendRow(details, sub.name().copy().append(" · ").append(option.label()), option.value());
                     }
                     int cooldown = sub == DashSubmodule.INSTANCE ? DashSubmodule.getCooldown(stack, s.player)
-                            : sub == WaterBreathingSubmodule.INSTANCE ? WaterBreathingSubmodule.getCooldown(stack, s.player) : -1;
+                            : sub == LifeSupportSubmodule.INSTANCE ? LifeSupportSubmodule.getCooldown(stack, s.player) : -1;
                     if (cooldown >= 0) appendRow(details, sub.name(), tr("module_cooldown", Math.ceilDiv(cooldown, 20)));
                 }
             } else {
                 if (gear == Gear.TOOL) {
                     for (var module : ctx.stock(gear)) {
-                        if (module.is(ModItems.CONSTANT_MINING_MODULE) || module.is(ModItems.MACE_FORM_MODULE)
-                                || module.is(ModItems.TRIDENT_FORM_MODULE) || module.is(ModItems.RAILGUN_FORM_MODULE)) {
+                        if (module.is(ModItems.MODULE_CONSTANT_MINING) || module.is(ModItems.MODULE_MACE_FORM)
+                                || module.is(ModItems.MODULE_TRIDENT_FORM) || module.is(ModItems.MODULE_RAILGUN_FORM)) {
                             details.append("\n  ").append(module.getHoverName());
                             passive = true;
                         }
@@ -323,7 +323,7 @@ final class PhaseRows {
                 }
                 if (MagnetDrops.installed(stack)) {
                     var mode = stack.getOrDefault(ModDataComponents.RAILGUN_SETTINGS, RailgunSettings.DEFAULT).magnetMode();
-                    appendRow(details, ModItems.MAGNET_MODULE.get().getDescription(), tr("magnet." + mode.getSerializedName()));
+                    appendRow(details, ModItems.MODULE_MAGNET.get().getDescription(), tr("magnet." + mode.getSerializedName()));
                 }
                 if (TiangongItem.infiniteMelee(stack)) details.append("\n").append(tr("melee.infinite"));
                 if (gear == Gear.GUN || Form.of(stack) == Form.RAILGUN || RailgunModuleStorage.effective(stack).hasAnyExecution())
@@ -581,12 +581,12 @@ final class PhaseRows {
         if (s.gear.armor()) modules.addAll(projection.armor().modules());
         else modules.addAll(projection.gun().entries());
         for (var item : ctx.bank.originals) {
-            if (item.is(ModItems.ENCHANTMENT_MODULE) || ModuleInventory.mythic(item)
+            if (item.is(ModItems.MODULE_ENCHANTMENT) || ModuleInventory.mythic(item)
                     || s.gear == Gear.TOOL && !TiangongModuleStorage.isSharedModule(item)
                     && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
         if (s.gear == Gear.GUN && !projection.gun().hasCharge()) {
-            line(page, "projected", ModItems.RAILGUN_MODULE_CHARGE.get(), RailgunModuleStorage.missingChargeMessage(stack)).state(-1).add();
+            line(page, "projected", ModItems.MODULE_CHARGE.get(), RailgunModuleStorage.missingChargeMessage(stack)).state(-1).add();
         } else if (modules.isEmpty()) line(page, "projected", Items.CHEST, tr("empty")).add();
         for (var item : modules) {
             line(page, "projected", item.getItem(), item.getHoverName().copy().append(" ×" + item.getCount()))
@@ -654,8 +654,8 @@ final class PhaseRows {
     private void meleeBoost(Setup setup, boolean speed, int count) {
         if (count == 0) return;
         var settings = setup.tool().melee();
-        var item = speed ? ModItems.RAILGUN_MODULE_ACCELERATION.get() : ModItems.RAILGUN_MODULE_COMPUTE.get();
-        var key = speed ? HandheldModules.ACCELERATION : HandheldModules.COMPUTE;
+        var item = speed ? ModItems.MODULE_SPEED.get() : ModItems.MODULE_COMPUTE.get();
+        var key = speed ? HandheldModules.SPEED : HandheldModules.COMPUTE;
         var member = new Switch(Gear.TOOL, key, item.getDescription(), speed ? settings.acceleration() : settings.compute());
         int maximum = count * (speed ? MeleeSettings.SPEED_PER_MODULE : MeleeSettings.DAMAGE_PER_MODULE);
         String limit = MeleeSettings.format(speed, maximum);
@@ -681,7 +681,7 @@ final class PhaseRows {
         var gun = setup.gun();
         var stack = ctx.equipment.get(gear);
         if (MagnetDrops.installed(stack)) {
-            var magnet = ModItems.MAGNET_MODULE.get();
+            var magnet = ModItems.MODULE_MAGNET.get();
             boolean enabled = gun.magnetMode() != MagnetMode.OFF;
             var member = new Switch(gear, HandheldModules.MAGNET, magnet.getDescription(), enabled);
             moduleHeader(member, magnet, tr("magnet_hint"));
@@ -704,12 +704,12 @@ final class PhaseRows {
             meleeBoost(setup, true, modules.accelerationCount());
         }
         if (!melee && modules.hasEhvBeam()) {
-            var beam = ModItems.RAILGUN_MODULE_EHV_BEAM.get();
+            var beam = ModItems.MODULE_EHV_BEAM.get();
             moduleHeader(new Switch(gear, HandheldModules.BEAM, beam.getDescription(), gun.ehvBeamEnabled()), beam, tr("beam_hint"));
         }
         if (modules.hasAnyExecution()) {
             boolean multi = modules.hasMultidimensionalExecution();
-            var item = multi ? ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.get() : ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.get();
+            var item = multi ? ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.get() : ModItems.MODULE_OVERLOAD_EXECUTION.get();
             boolean enabled = gun.executionMode() != RailgunExecutionMode.OFF;
             var member = new Switch(gear, HandheldModules.EXECUTION, item.getDescription(), enabled);
             var mode = HandheldModules.execution(setup);
@@ -721,7 +721,7 @@ final class PhaseRows {
             moduleHeader(member, item, hint);
             if (!s.wheel && s.gear == gear) {
                 if (melee && !multi && RailgunEnergyBuffer.capacity(stack) < RailgunEnergyRules.overloadExecutionCostFe()) {
-                    line(Page.MODULES, "modules", ModItems.ENERGY_MODULE_T1.get(), tr("melee.power"))
+                    line(Page.MODULES, "modules", ModItems.MODULE_ENERGY_T1.get(), tr("melee.power"))
                             .module(member.id(), "power").hint(hint).state(-1).add();
                 }
                 var choices = multi ? List.of(RailgunExecutionMode.NORMAL, RailgunExecutionMode.FORCED)
@@ -882,7 +882,7 @@ final class PhaseRows {
                 continue;
             }
             var builtLine = line(Page.ENCHANT, enchantmentSource(gear),
-                    local ? ModItems.ENCHANTMENT_MODULE.get() : Items.ENCHANTED_BOOK, title)
+                    local ? ModItems.MODULE_ENCHANTMENT.get() : Items.ENCHANTED_BOOK, title)
                     .hint(hint).click(request -> {
                         if (!toggle.possible() || !ctx.edit(toggle.changes())) return false;
                         if (!toggle.disabled().isEmpty()) s.status = disabledNotice(toggle.disabled());
@@ -925,7 +925,7 @@ final class PhaseRows {
                         }).add();
             }
         }
-        if (!s.wheel && ctx.usable(s.gear) && ctx.stock(s.gear).stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE))
+        if (!s.wheel && ctx.usable(s.gear) && ctx.stock(s.gear).stream().anyMatch(item -> item.is(ModItems.MODULE_ENCHANTMENT))
                 && rows.stream().noneMatch(row -> row.page() == Page.ENCHANT))
             line(Page.ENCHANT, enchantmentSource(s.gear), Items.ENCHANTED_BOOK, tr("no_books")).add();
     }
@@ -956,17 +956,17 @@ final class PhaseRows {
         }
         if (key.startsWith("@")) {
             var name = switch (key) {
-                case HandheldModules.MAGNET -> ModItems.MAGNET_MODULE.get().getDescription();
-                case HandheldModules.COMPUTE -> ModItems.RAILGUN_MODULE_COMPUTE.get().getDescription();
-                case HandheldModules.ACCELERATION -> ModItems.RAILGUN_MODULE_ACCELERATION.get().getDescription();
-                case HandheldModules.BEAM -> ModItems.RAILGUN_MODULE_EHV_BEAM.get().getDescription();
+                case HandheldModules.MAGNET -> ModItems.MODULE_MAGNET.get().getDescription();
+                case HandheldModules.COMPUTE -> ModItems.MODULE_COMPUTE.get().getDescription();
+                case HandheldModules.SPEED -> ModItems.MODULE_SPEED.get().getDescription();
+                case HandheldModules.BEAM -> ModItems.MODULE_EHV_BEAM.get().getDescription();
                 case HandheldModules.EXECUTION -> tr("summary.execution");
                 default -> Component.literal(key.substring(1));
             };
             return prefix.copy().append(" · ").append(name);
         }
         if (key.startsWith("affix/")) {
-            return prefix.copy().append(" · ").append(ModItems.MYTHIC_MODULE != null
+            return prefix.copy().append(" · ").append(ModItems.MODULE_MYTHIC_ENHANCEMENT != null
                     ? MythicIntegration.affixLabel(target, key, 1) : Component.literal(key.substring(6)));
         }
         String enchantId = key.startsWith("!") ? key.substring(1) : key;
@@ -1158,7 +1158,7 @@ final class PhaseRows {
                 if (key.equals(HandheldModules.DESTINATION) || key.equals(HandheldModules.MODE)
                         || PhaseProjection.pausedOption(key)) continue;
                 if (ModuleInventory.mythicOption(key)) {
-                    var label = ModItems.MYTHIC_MODULE != null
+                    var label = ModItems.MODULE_MYTHIC_ENHANCEMENT != null
                             ? MythicIntegration.optionSummary(gear, setup.tool(), key, value)
                             : key.startsWith("mythic_") ? null : Component.literal(key + " " + value);
                     if (label == null) continue;

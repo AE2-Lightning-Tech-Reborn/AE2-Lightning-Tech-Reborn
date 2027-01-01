@@ -33,9 +33,9 @@ public final class PhaseResolver {
 
     public static Item requirement(Form form) {
         return switch (form) {
-            case TRIDENT -> ModItems.TRIDENT_FORM_MODULE.get();
-            case MACE -> ModItems.MACE_FORM_MODULE.get();
-            case RAILGUN -> ModItems.RAILGUN_FORM_MODULE.get();
+            case TRIDENT -> ModItems.MODULE_TRIDENT_FORM.get();
+            case MACE -> ModItems.MODULE_MACE_FORM.get();
+            case RAILGUN -> ModItems.MODULE_RAILGUN_FORM.get();
             default -> null;
         };
     }
@@ -80,7 +80,7 @@ public final class PhaseResolver {
             missing.add(required.getDescription());
             tool = tool.withForm(Form.AUTO);
         }
-        boolean constant = gear == Gear.TOOL && stock.stream().anyMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE));
+        boolean constant = gear == Gear.TOOL && stock.stream().anyMatch(s -> s.is(ModItems.MODULE_CONSTANT_MINING));
         if (gear == Gear.TOOL && tool.a() == 0 && !constant) {
             missing.add(Component.translatable("ae2lt.tiangong.constant_missing"));
         }
@@ -136,15 +136,15 @@ public final class PhaseResolver {
         if (gear.armor()) options.putAll(validateOptions(projected, registries, target.options(), missing));
         else HandheldModules.retainPaused(target, options);
         if (target.options().keySet().stream().anyMatch(ModuleInventory::mythicOption)) {
-            if (ModItems.MYTHIC_MODULE == null) missing.add(Component.literal("Apotheosis"));
+            if (ModItems.MODULE_MYTHIC_ENHANCEMENT == null) missing.add(Component.literal("Apotheosis"));
             else options.putAll(MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing));
         }
         var actual = new Setup(tool, target.modules(), options, target.gun());
-        var fixed = stock.stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE)) ? ItemEnchantments.EMPTY
+        var fixed = stock.stream().anyMatch(item -> item.is(ModItems.MODULE_ENCHANTMENT)) ? ItemEnchantments.EMPTY
                 : stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
         var levels = PhaseEnchantments.resolve(gear, tool, books, local, fixed);
         double lowerBound = minimumA(levels, constant);
-        if (gear == Gear.TOOL && !constant && !options.isEmpty() && ModItems.MYTHIC_MODULE != null) {
+        if (gear == Gear.TOOL && !constant && !options.isEmpty() && ModItems.MODULE_MYTHIC_ENHANCEMENT != null) {
             projected.set(ModDataComponents.TIANGONG, tool);
             projected.set(ModDataComponents.PHASE_ENCHANTMENTS, levels);
             MythicIntegration.publish(projected, gear, tool, options);
@@ -205,9 +205,9 @@ public final class PhaseResolver {
             }
         }
         Component label = switch (family) {
-            case "protection" -> Component.translatable("item.ae2lt.module_matrix_shield");
-            case "flight" -> Component.translatable("item.ae2lt.module_creative_flight");
-            case "execution" -> Component.translatable("item.ae2lt.railgun_module_overload_execution");
+            case "protection" -> ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.get().getDescription();
+            case "flight" -> ModItems.CELESTWEAVE_SUBMODULE_FLIGHT.get().getDescription();
+            case "execution" -> ModItems.MODULE_OVERLOAD_EXECUTION.get().getDescription();
             default -> Component.literal(family);
         };
         return optionKey.isEmpty() ? label : label.copy().append(" · " + optionKey + " = " + value);
@@ -252,7 +252,7 @@ public final class PhaseResolver {
         Setup actual = result.actual();
         stack.set(ModDataComponents.PHASE_ENCHANTMENTS, result.levels());
         if (gear == Gear.TOOL) stack.set(ModDataComponents.TIANGONG, result.mining());
-        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.publish(stack, gear, actual.tool(), actual.options());
+        if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) MythicIntegration.publish(stack, gear, actual.tool(), actual.options());
         if (gear.armor()) {
             stack.set(ModDataComponents.PHASE_ARMOR, result.armor());
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {

@@ -154,7 +154,7 @@ public final class RailgunBeamGameTests {
     public static void acceleratedChargePaysOnCrossingAndCancellationClearsCredit(GameTestHelper helper) {
         fixture(helper, true, 64, 0, 1_000_000, f -> {
             for (int i = 0; i < 2; i++) {
-                check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.RAILGUN_MODULE_ACCELERATION.toStack()),
+                check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.MODULE_SPEED.toStack()),
                         "install acceleration");
             }
             f.startCharge();
@@ -191,9 +191,9 @@ public final class RailgunBeamGameTests {
     public static void chargeAndCompensationAreIndependent(GameTestHelper helper) {
         fixture(helper, false, 3, 31, 100_000, f -> {
             var storage = RailgunModuleStorage.INSTANCE;
-            check(storage.installOne(f.gun, ModItems.RAILGUN_MODULE_CHARGE.toStack()), "charge only");
+            check(storage.installOne(f.gun, ModItems.MODULE_CHARGE.toStack()), "charge only");
             check(RailgunModuleStorage.canCharge(f.gun) && !f.fire(), "no substitution from charge");
-            check(storage.installOne(f.gun, ModItems.MODULE_COMPENSATION.toStack()), "add compensation");
+            check(storage.installOne(f.gun, ModItems.MODULE_LIGHTNING_COMPENSATION.toStack()), "add compensation");
             check(!RailgunPayment.tryPay(f.player, f.gun, RailgunModuleStorage.effective(f.gun),
                     LightningKey.EXTREME_HIGH_VOLTAGE, 5, 100), "one HV short");
             f.expect(3, 31, 100_000);
@@ -209,7 +209,7 @@ public final class RailgunBeamGameTests {
         fixture(helper, false, 8, 1024, 100_000, f -> {
             check(!f.fire(), "EHV beam module alone does not grant compensation");
             f.expect(8, 1024, 100_000);
-            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.MODULE_COMPENSATION.toStack()), "install compensation");
+            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.MODULE_LIGHTNING_COMPENSATION.toStack()), "install compensation");
             check(f.fire(), "compensation alone enables substitution");
             f.expect(0, 896, 96_000);
         });
@@ -243,7 +243,7 @@ public final class RailgunBeamGameTests {
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void forcedExecutionUsesImpactDistanceAndSplashSwitch(GameTestHelper helper) {
         fixture(helper, true, 512, 0, 100_000_000, f -> {
-            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack()),
+            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.MODULE_OVERLOAD_EXECUTION.toStack()),
                     "install overload execution");
             var settings = RailgunSettings.DEFAULT.withSound(false).withChainDamage(false)
                     .withExecutionMode(RailgunExecutionMode.FORCED);
@@ -285,7 +285,7 @@ public final class RailgunBeamGameTests {
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void onlyLivingTargetsOtherThanArmorStandsRelayChains(GameTestHelper helper) {
         fixture(helper, true, 96, 0, 1_000_000, f -> {
-            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.RAILGUN_MODULE_COMPUTE.toStack()),
+            check(RailgunModuleStorage.INSTANCE.installOne(f.gun, ModItems.MODULE_COMPUTE.toStack()),
                     "install compute");
             f.gun.set(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT.withSound(false).withEhvBeam(true));
             f.player.setPos(f.player.position().add(0, 102, 0));
@@ -360,11 +360,11 @@ public final class RailgunBeamGameTests {
         player.getInventory().clearContent();
         var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
         RailgunStructuralCore.setCore(gun, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-        check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.ENERGY_MODULE_T3.toStack()), "install FE module");
-        check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.RAILGUN_MODULE_EHV_BEAM.toStack()), "install EHV module");
+        check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.MODULE_ENERGY_T3.toStack()), "install FE module");
+        check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.MODULE_EHV_BEAM.toStack()), "install EHV module");
         if (equipped) {
-            check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.RAILGUN_MODULE_CHARGE.toStack()), "install charge");
-            check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.MODULE_COMPENSATION.toStack()), "install compensation");
+            check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.MODULE_CHARGE.toStack()), "install charge");
+            check(RailgunModuleStorage.INSTANCE.installOne(gun, ModItems.MODULE_LIGHTNING_COMPENSATION.toStack()), "install compensation");
         }
         gun.set(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT.withEhvBeam(true).withChainDamage(false).withSound(false));
         RailgunEnergyBuffer.write(gun, fe);

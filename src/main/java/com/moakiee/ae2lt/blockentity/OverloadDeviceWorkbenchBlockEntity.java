@@ -225,18 +225,18 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     private static ItemStack phaseModule(ItemStack device) {
         if (!device.has(ModDataComponents.PHASE_OWNER) || !phaseDevice(device)) return ItemStack.EMPTY;
-        if (!device.has(ModDataComponents.MODULE_CONTENTS)) return ModItems.PHASE_MODULE.toStack();
+        if (!device.has(ModDataComponents.MODULE_CONTENTS)) return ModItems.MODULE_PHASE.toStack();
         var originals = ModuleInventory.contents(device);
         if (originals.size() != 1) return ItemStack.EMPTY;
         var module = originals.getFirst();
-        return module.is(ModItems.PHASE_MODULE) && module.getCount() == 1 ? module : ItemStack.EMPTY;
+        return module.is(ModItems.MODULE_PHASE) && module.getCount() == 1 ? module : ItemStack.EMPTY;
     }
 
     public boolean canInstallOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
         var device = getInstalledDevice();
         if (adapter == null || candidate == null || candidate.isEmpty() || device.has(ModDataComponents.PHASE_OWNER)) return false;
-        if (candidate.is(ModItems.PHASE_MODULE)) return isPhaseWorkbench() && phaseDevice(device)
+        if (candidate.is(ModItems.MODULE_PHASE)) return isPhaseWorkbench() && phaseDevice(device)
                 && Gear.of(device).hasCore(device) && !device.has(ModDataComponents.MODULE_CONTENTS) && !PhaseSession.hasEntityModules(device, registries);
         if (ModuleInventory.managed(candidate)) return Gear.of(device) != null
                 && ModuleInventory.canInstall(device, candidate);
@@ -244,7 +244,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
     }
 
     public boolean installPhaseModule(ServerPlayer player, ItemStack device, UUID bank, ItemStack module) {
-        if (device != getInstalledDevice() || !module.is(ModItems.PHASE_MODULE) || module.getCount() != 1
+        if (device != getInstalledDevice() || !module.is(ModItems.MODULE_PHASE) || module.getCount() != 1
                 || !canInstallOneModule(player.registryAccess(), module)
                 || bank == null || !bank.equals(PhaseSession.moduleBank(player, this))) return false;
         PhaseSession.initializeModuleProfile(player, bank, device);
@@ -268,7 +268,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     public boolean installOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
-        if (adapter == null || candidate == null || candidate.isEmpty() || candidate.is(ModItems.PHASE_MODULE)) {
+        if (adapter == null || candidate == null || candidate.isEmpty() || candidate.is(ModItems.MODULE_PHASE)) {
             return false;
         }
         var device = getInstalledDevice();
@@ -318,13 +318,13 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     public String moduleTypeId(ItemStack stack) {
         var adapter = currentAdapter();
-        if (stack.is(ModItems.PHASE_MODULE) || ModuleInventory.managed(stack)) return PhaseResolver.id(stack);
+        if (stack.is(ModItems.MODULE_PHASE) || ModuleInventory.managed(stack)) return PhaseResolver.id(stack);
         return adapter == null ? "" : adapter.moduleTypeId(stack);
     }
 
     public int moduleMaxInstallAmount(ItemStack stack) {
         var adapter = currentAdapter();
-        if (stack.is(ModItems.PHASE_MODULE) || ModuleInventory.managed(stack)) return 1;
+        if (stack.is(ModItems.MODULE_PHASE) || ModuleInventory.managed(stack)) return 1;
         return adapter == null ? 0 : adapter.maxInstallAmount(stack);
     }
 

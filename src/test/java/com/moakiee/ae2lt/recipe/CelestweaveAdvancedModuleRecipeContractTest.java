@@ -44,11 +44,11 @@ final class CelestweaveAdvancedModuleRecipeContractTest {
 
     @Test
     void tierThreeIsAHighVoltageCapacityUpgrade() throws Exception {
-        var recipe = readRecipe("energy_module_t3.json");
+        var recipe = readRecipe("module_energy_t3.json");
         assertEquals(3, recipe.getAsJsonArray("inputs").size());
-        assertEquals(Map.of("ae2lt:overload_module_base", 1, "ae2lt:energy_module_t2", 4,
+        assertEquals(Map.of("ae2lt:module_base", 1, "ae2lt:module_energy_t2", 4,
                 "ae2lt:overload_processor", 256), inputsOf(recipe));
-        assertEquals("ae2lt:energy_module_t3", recipe.getAsJsonObject("result").get("id").getAsString());
+        assertEquals("ae2lt:module_energy_t3", recipe.getAsJsonObject("result").get("id").getAsString());
         assertEquals(1, recipe.getAsJsonObject("result").get("count").getAsInt());
         assertEquals(32_000_000, recipe.get("totalEnergy").getAsInt());
         assertEquals(128, recipe.get("lightningCost").getAsInt());
@@ -57,26 +57,26 @@ final class CelestweaveAdvancedModuleRecipeContractTest {
 
     @Test
     void splitChargeAndCompensationModulesUseDualTrackOrderedMatterAndDistinctTiers() throws Exception {
-        var charge = readRecipe("railgun_module_charge.json");
+        var charge = readRecipe("module_charge.json");
         assertEquals(Map.of(
-                "ae2lt:overload_module_base", 1,
+                "ae2lt:module_base", 1,
                 "ae2lt:ultimate_overload_core", 2,
                 "ae2lt:ordered_matter", 8,
                 "ae2lt:firmament_alloy_ingot", 16,
                 "ae2:charged_certus_quartz_crystal", 64), inputsOf(charge));
-        assertEquals("ae2lt:railgun_module_charge", charge.getAsJsonObject("result").get("id").getAsString());
+        assertEquals("ae2lt:module_charge", charge.getAsJsonObject("result").get("id").getAsString());
         assertEquals(8_000_000, charge.get("totalEnergy").getAsInt());
         assertEquals(32, charge.get("lightningCost").getAsInt());
         assertEquals("extreme_high_voltage", charge.get("lightningTier").getAsString());
 
-        var compensation = readRecipe("module_compensation.json");
+        var compensation = readRecipe("module_lightning_compensation.json");
         assertEquals(Map.of(
-                "ae2lt:overload_module_base", 1,
+                "ae2lt:module_base", 1,
                 "ae2lt:lightning_collapse_matrix", 1,
                 "ae2lt:ordered_matter", 8,
                 "ae2lt:firmament_alloy_ingot", 16,
                 "minecraft:lightning_rod", 16), inputsOf(compensation));
-        assertEquals("ae2lt:module_compensation", compensation.getAsJsonObject("result").get("id").getAsString());
+        assertEquals("ae2lt:module_lightning_compensation", compensation.getAsJsonObject("result").get("id").getAsString());
         assertEquals(16_000_000, compensation.get("totalEnergy").getAsInt());
         assertEquals(256, compensation.get("lightningCost").getAsInt());
         assertEquals("high_voltage", compensation.get("lightningTier").getAsString());
@@ -84,12 +84,12 @@ final class CelestweaveAdvancedModuleRecipeContractTest {
 
     @Test
     void mergedModulesAndMekanismVariantsPreserveStandaloneRoutes() throws Exception {
-        var range = readRecipe("railgun_module_range.json");
+        var range = readRecipe("module_distance.json");
         assertEquals(8, inputsOf(range).get("ae2lt:ordered_matter"));
         assertEquals(64, inputsOf(range).get("minecraft:chorus_fruit"));
         assertEquals(16, inputsOf(range).get("minecraft:rabbit_foot"));
 
-        var lifeSupport = readRecipe("module_water_breathing.json");
+        var lifeSupport = readRecipe("module_life_support.json");
         assertEquals(16, inputsOf(lifeSupport).get("minecraft:golden_apple"));
         assertEquals(64, inputsOf(lifeSupport).get("minecraft:glistering_melon_slice"));
 

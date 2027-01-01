@@ -59,7 +59,7 @@ public final class PhaseEnchantments {
     public static ItemEnchantments books(List<ItemStack> originals) {
         var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         for (var stack : originals) {
-            if (stack.is(ModItems.ENCHANTMENT_MODULE)) {
+            if (stack.is(ModItems.MODULE_ENCHANTMENT)) {
                 var legacy = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
                 for (var entry : legacy.entrySet()) levels.upgrade(entry.getKey(), entry.getIntValue());
                 for (var book : ModuleInventory.contents(stack)) addBook(levels, book);
@@ -138,7 +138,7 @@ public final class PhaseEnchantments {
     static ItemEnchantments withEquipmentBook(ItemStack stack, List<ItemStack> stock, ItemEnchantments books) {
         var original = stack.getOrDefault(ModDataComponents.SEALED_ENCHANTMENTS,
                 stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY));
-        if (original.isEmpty() || stock.stream().noneMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE))) return books;
+        if (original.isEmpty() || stock.stream().noneMatch(item -> item.is(ModItems.MODULE_ENCHANTMENT))) return books;
         ItemEnchantments.Mutable combined = null;
         for (var entry : original.entrySet()) {
             if (books.getLevel(entry.getKey()) >= entry.getIntValue()) continue;
@@ -195,7 +195,7 @@ public final class PhaseEnchantments {
     }
 
     public static boolean managed(ItemStack stack) {
-        return stack.getItem() instanceof TiangongItem || stack.is(ModItems.ENCHANTMENT_MODULE)
+        return stack.getItem() instanceof TiangongItem || stack.is(ModItems.MODULE_ENCHANTMENT)
                 || legacy(stack) && (stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)
                 || stack.has(ModDataComponents.SEALED_ENCHANTMENTS));
     }

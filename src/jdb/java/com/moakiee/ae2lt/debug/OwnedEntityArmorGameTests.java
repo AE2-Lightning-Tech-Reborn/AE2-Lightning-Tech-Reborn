@@ -14,7 +14,7 @@ import com.moakiee.ae2lt.celestweave.ArmorWearer;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.OwnedEntityArmorHandler;
 import com.moakiee.ae2lt.celestweave.module.MultidimensionalProtectionSubmodule;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.celestweave.service.ArmorEnergyService;
 import com.moakiee.ae2lt.celestweave.service.ArmorLightningService;
@@ -63,8 +63,8 @@ public final class OwnedEntityArmorGameTests {
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
     public static void companionsOnlyPayForApplicableLifeSupport(GameTestHelper h) {
         var mob = companion(h, owner(h));
-        var head = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.ENERGY_MODULE_T3.get(),
-                ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.get());
+        var head = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.MODULE_ENERGY_T3.get(),
+                ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.get());
         mob.setItemSlot(EquipmentSlot.HEAD, head);
         ArmorEnergyBuffer.write(head, 100_000);
         OwnedEntityArmorHandler.tickArmor(mob);
@@ -110,7 +110,7 @@ public final class OwnedEntityArmorGameTests {
     public static void effectsAndSharedBuffersBelongToWearerOnly(GameTestHelper h) {
         var owner = owner(h);
         var mob = companion(h, owner);
-        var head = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get());
+        var head = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get());
         var boots = armor(h, ModItems.CELESTWEAVE_STRIDE.get());
         var ownerArmor = armor(h, ModItems.CELESTWEAVE_CORE.get());
         ArmorEnergyBuffer.write(head, 1_000);
@@ -172,7 +172,7 @@ public final class OwnedEntityArmorGameTests {
     public static void equipmentAndInventoryTicksDoNotDoubleCharge(GameTestHelper h) {
         var owner = owner(h);
         var mob = companion(h, owner);
-        var armor = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get());
+        var armor = armor(h, ModItems.CELESTWEAVE_OCULUS.get(), ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get());
         mob.setItemSlot(EquipmentSlot.HEAD, armor);
         ArmorEnergyBuffer.write(armor, 1_000_000);
         network(h, armor, 0, 100_000, 100_000);

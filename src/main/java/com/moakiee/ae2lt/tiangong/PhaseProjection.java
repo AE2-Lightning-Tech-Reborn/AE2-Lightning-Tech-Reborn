@@ -20,7 +20,7 @@ import com.moakiee.ae2lt.celestweave.ArmorMitigationRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
-import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
+import com.moakiee.ae2lt.celestweave.module.LifeSupportSubmodule;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
@@ -28,8 +28,8 @@ import com.moakiee.ae2lt.registry.ModItems;
 
 final class PhaseProjection {
     private static final Set<String> LIFE_SUPPORT_OPTIONS = Set.of(
-            WaterBreathingSubmodule.INSTANCE.id() + "/" + WaterBreathingSubmodule.OXYGEN,
-            WaterBreathingSubmodule.INSTANCE.id() + "/" + WaterBreathingSubmodule.TEMPERATURE);
+            LifeSupportSubmodule.INSTANCE.id() + "/" + LifeSupportSubmodule.OXYGEN,
+            LifeSupportSubmodule.INSTANCE.id() + "/" + LifeSupportSubmodule.TEMPERATURE);
 
     private PhaseProjection() {}
 
@@ -42,7 +42,7 @@ final class PhaseProjection {
 
     static boolean validDemand(Gear gear, Item item, int count) {
         // The beam can only reach Tiangong through the phase bank.
-        if (gear == Gear.TOOL && item == ModItems.RAILGUN_MODULE_EHV_BEAM.get()) return count == 1;
+        if (gear == Gear.TOOL && item == ModItems.MODULE_EHV_BEAM.get()) return count == 1;
         return count > 0 && item instanceof OverloadDeviceModuleItem module
                 && count <= module.installLimit(item.getDefaultInstance(), gear.deviceKind());
     }
@@ -116,9 +116,9 @@ final class PhaseProjection {
     private static long priority(ItemStack stack) {
         if (stack.getItem() instanceof ArmorEnergyModuleItem energy) return energy.armorCapacityFe();
         if (stack.is(ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT)
-                || stack.is(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION)) return 2;
+                || stack.is(ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION)) return 2;
         if (stack.is(ModItems.CELESTWEAVE_SUBMODULE_FLIGHT)
-                || stack.is(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION)) return 1;
+                || stack.is(ModItems.MODULE_OVERLOAD_EXECUTION)) return 1;
         if (stack.getItem() instanceof OverloadDeviceModuleItem module)
             return ArmorMitigationRules.priority(module.moduleTypeId(stack));
         return 0;

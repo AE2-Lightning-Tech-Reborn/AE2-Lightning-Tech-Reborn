@@ -46,7 +46,7 @@ public final class PhaseLockCreativeRecoveryGameTests {
 
             var chest = armor.get(EquipmentSlot.CHEST);
             require(CelestweaveArmorState.installOneModule(chest, player.registryAccess(),
-                    new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "cannot expand locked armor capacity");
+                    new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "cannot expand locked armor capacity");
             ArmorEnergyBuffer.write(chest, player.registryAccess(), 15_000_000_000L);
             PhaseLockService.tick(player);
             assertEnergySnapshots(player, armor);

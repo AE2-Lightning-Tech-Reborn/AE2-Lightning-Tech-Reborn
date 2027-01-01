@@ -58,7 +58,7 @@ public final class TiangongItem extends Item implements DeviceItem {
     @SubscribeEvent
     public static void defaults(ModifyDefaultComponentsEvent event) {
         event.modify(ModItems.TIANGONG, patch -> patch.remove(DataComponents.ENCHANTMENTS));
-        event.modify(ModItems.ENCHANTMENT_MODULE, patch -> patch.remove(DataComponents.ENCHANTMENTS));
+        event.modify(ModItems.MODULE_ENCHANTMENT, patch -> patch.remove(DataComponents.ENCHANTMENTS));
     }
 
     @SubscribeEvent

@@ -48,11 +48,11 @@ public final class TiangongModuleGameTests {
         var pos = new BlockPos(2, 2, 2);
         helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
         var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
-        var compute = ModItems.RAILGUN_MODULE_COMPUTE.toStack();
-        var acceleration = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
-        var execution = ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack();
-        var multi = ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack();
-        var magnet = ModItems.MAGNET_MODULE.toStack();
+        var compute = ModItems.MODULE_COMPUTE.toStack();
+        var acceleration = ModItems.MODULE_SPEED.toStack();
+        var execution = ModItems.MODULE_OVERLOAD_EXECUTION.toStack();
+        var multi = ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.toStack();
+        var magnet = ModItems.MODULE_MAGNET.toStack();
         compute.set(DataComponents.CUSTOM_NAME, Component.literal("Compute QA"));
         station.getDeviceInventory().setItemDirect(0, ModItems.TIANGONG.toStack());
         helper.assertTrue(!station.canInstallOneModule(lookup, compute), "the structural core is still required");
@@ -61,15 +61,15 @@ public final class TiangongModuleGameTests {
         station.getDeviceInventory().setItemDirect(0, tool);
         helper.assertTrue(!station.canInstallOneModule(lookup, magnet)
                 && TiangongModuleStorage.effective(tool).getCount(RailgunModuleType.MAGNET) == 1, "legacy magnet");
-        for (var module : List.of(compute, acceleration, ModItems.RAILGUN_MODULE_RANGE.toStack())) {
+        for (var module : List.of(compute, acceleration, ModItems.MODULE_DISTANCE.toStack())) {
             helper.assertTrue(station.moduleMaxInstallAmount(module) == 2 && station.installOneModule(lookup, module)
                     && station.installOneModule(lookup, module) && !station.installOneModule(lookup, module), "two per type");
         }
         helper.assertTrue(station.installOneModule(lookup, execution) && !station.installOneModule(lookup, multi)
                 && !station.installOneModule(lookup, execution), "one shared execution slot");
         helper.assertTrue(station.getModuleList(lookup).size() == 5 && station.coreLocked(lookup)
-                && !station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()), "one row per physical type");
-        for (var module : List.of(ModItems.RAILGUN_MODULE_CHARGE, ModItems.RAILGUN_MODULE_EHV_BEAM)) {
+                && !station.canInstallOneModule(lookup, ModItems.MODULE_PHASE.toStack()), "one row per physical type");
+        for (var module : List.of(ModItems.MODULE_CHARGE, ModItems.MODULE_EHV_BEAM)) {
             helper.assertTrue(!station.canInstallOneModule(lookup, module.toStack()), "gun-only modules stay gun-only");
         }
         var restored = ItemStack.parse(lookup, tool.save(lookup)).orElseThrow();
@@ -77,12 +77,12 @@ public final class TiangongModuleGameTests {
         var physical = TiangongModuleStorage.effective(restored);
         helper.assertTrue(physical.computeCount() == 2 && physical.accelerationCount() == 2 && physical.hasOverloadExecution()
                 && !physical.hasCharge(), "physical inventory works before the first refresh without the gun form");
-        helper.assertTrue(station.installOneModule(lookup, ModItems.RAILGUN_FORM_MODULE.toStack()), "unlock gun form");
-        helper.assertTrue(station.installOneModule(lookup, ModItems.MODULE_COMPENSATION.toStack()), "tool compensation");
+        helper.assertTrue(station.installOneModule(lookup, ModItems.MODULE_RAILGUN_FORM.toStack()), "unlock gun form");
+        helper.assertTrue(station.installOneModule(lookup, ModItems.MODULE_LIGHTNING_COMPENSATION.toStack()), "tool compensation");
         for (var form : List.of(Form.SWORD, Form.RAILGUN, Form.PICK)) {
             var target = new Setup(ToolSettings.DEFAULT.withForm(form), Map.of(
-                    PhaseResolver.id(ModItems.MODULE_COMPENSATION.toStack()), 1,
-                    PhaseResolver.id(ModItems.RAILGUN_MODULE_RANGE.toStack()), 2), Map.of(), Setup.DEFAULT.gun());
+                    PhaseResolver.id(ModItems.MODULE_LIGHTNING_COMPENSATION.toStack()), 1,
+                    PhaseResolver.id(ModItems.MODULE_DISTANCE.toStack()), 2), Map.of(), Setup.DEFAULT.gun());
             var result = PhaseResolver.resolve(lookup, Gear.TOOL, restored, target, ModuleInventory.installed(restored),
                     ItemEnchantments.EMPTY);
             PhaseResolver.publish(lookup, Gear.TOOL, restored, result);
@@ -92,8 +92,8 @@ public final class TiangongModuleGameTests {
                     "one inventory across forms: " + form);
             boolean gun = form == Form.RAILGUN;
             helper.assertTrue(result.missing().isEmpty() && RailgunModuleStorage.canCharge(restored) == gun
-                    && !active.hasCharge() && active.getCount(RailgunModuleType.COMPENSATION) == (gun ? 1 : 0)
-                    && active.getCount(RailgunModuleType.RANGE) == (gun ? 2 : 0), "only active in gun form " + form);
+                    && !active.hasCharge() && active.getCount(RailgunModuleType.LIGHTNING_COMPENSATION) == (gun ? 1 : 0)
+                    && active.getCount(RailgunModuleType.DISTANCE) == (gun ? 2 : 0), "only active in gun form " + form);
         }
         helper.assertTrue(ItemStack.matches(station.uninstallOneModule(lookup, station.moduleTypeId(compute)), compute)
                 && TiangongModuleStorage.effective(restored).computeCount() == 1
@@ -107,7 +107,7 @@ public final class TiangongModuleGameTests {
             helper.assertTrue(ItemStack.matches(entry, station.uninstallAllOfModule(lookup, station.moduleTypeId(entry))),
                     "dismantle only owned modules");
         }
-        helper.assertTrue(!station.coreLocked(lookup) && station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()),
+        helper.assertTrue(!station.coreLocked(lookup) && station.canInstallOneModule(lookup, ModItems.MODULE_PHASE.toStack()),
                 "no hidden second inventory");
         helper.succeed();
     }
@@ -119,7 +119,7 @@ public final class TiangongModuleGameTests {
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "SharedTuning"));
         var bank = PhaseStorage.get(player).own(player);
         var context = new PhaseActions(player, player.getUUID(), bank);
-        var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        var speed = ModItems.MODULE_SPEED.toStack();
         var key = PhaseResolver.id(speed);
         var targets = new java.util.EnumMap<Gear, Setup>(Gear.class);
         for (var gear : Gear.values()) {
@@ -155,11 +155,11 @@ public final class TiangongModuleGameTests {
         checkTierFallback(helper, Gear.CHEST, EquipmentSlot.CHEST,
                 ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.toStack(), ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack());
         checkTierFallback(helper, Gear.CHEST, EquipmentSlot.CHEST,
-                ModItems.ENERGY_MODULE_T3.toStack(), ModItems.ENERGY_MODULE_T1.toStack());
+                ModItems.MODULE_ENERGY_T3.toStack(), ModItems.MODULE_ENERGY_T1.toStack());
         checkTierFallback(helper, Gear.LEGS, EquipmentSlot.LEGS,
                 ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT.toStack(), ModItems.CELESTWEAVE_SUBMODULE_FLIGHT.toStack());
         checkTierFallback(helper, Gear.GUN, EquipmentSlot.MAINHAND,
-                ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack(), ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack());
+                ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.toStack(), ModItems.MODULE_OVERLOAD_EXECUTION.toStack());
         helper.succeed();
     }
 
@@ -213,7 +213,7 @@ public final class TiangongModuleGameTests {
         var helmet = TiangongGameTests.equippedWithCore(Gear.HEAD);
         helmet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemSlot(EquipmentSlot.HEAD, helmet);
-        var life = ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.toStack();
+        var life = ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.toStack();
         var options = Map.of("water_breathing/oxygen", "0b", "water_breathing/temperature", "1b", "water_breathing/food", "0b");
         var target = new Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(life), 1), options, Setup.DEFAULT.gun());
         var preset = new PhaseProfile.Preset("Life", Gear.HEAD, Map.of(Gear.HEAD, target));
@@ -232,8 +232,8 @@ public final class TiangongModuleGameTests {
     @GameTest(template = "empty")
     public static void independentSpeedAndDistanceOptions(GameTestHelper helper) {
         var lookup = helper.getLevel().registryAccess();
-        var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
-        var distance = ModItems.RAILGUN_MODULE_RANGE.toStack();
+        var speed = ModItems.MODULE_SPEED.toStack();
+        var distance = ModItems.MODULE_DISTANCE.toStack();
         for (var gear : List.of(Gear.CHEST, Gear.LEGS, Gear.FEET)) {
             var armor = TiangongGameTests.equippedWithCore(gear);
             for (var module : List.of(speed, distance)) {
@@ -250,7 +250,7 @@ public final class TiangongModuleGameTests {
             helper.assertTrue(!PhaseProjection.validSetup(gear == Gear.LEGS ? Gear.FEET : Gear.LEGS, plan),
                     "rejected settings for a different piece");
             helper.assertTrue(!PhaseProjection.validSetup(gear,
-                    PhaseRows.withOption(plan, "acceleration/" + option, "bad")), "rejected invalid tier");
+                    PhaseRows.withOption(plan, "speed/" + option, "bad")), "rejected invalid tier");
             var restored = TiangongGameTests.equippedWithCore(gear);
             var projection = PhaseResolver.resolve(lookup, gear, restored, plan, List.of(speed, distance), ItemEnchantments.EMPTY);
             PhaseResolver.publish(lookup, gear, restored, projection);
@@ -260,7 +260,7 @@ public final class TiangongModuleGameTests {
             helper.assertTrue(functions.getLast().id().equals(switch (gear) {
                 case CHEST -> "reach_extension";
                 case FEET -> "dash";
-                default -> "range";
+                default -> "distance";
             }), "distance function " + gear);
         }
         helper.succeed();
@@ -272,7 +272,7 @@ public final class TiangongModuleGameTests {
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "TunePresets"));
         var storage = PhaseStorage.get(player);
         var bank = storage.own(player);
-        var speed = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        var speed = ModItems.MODULE_SPEED.toStack();
         helper.assertTrue(bank.deposit(speed.copy()) && bank.deposit(speed.copy()), "two shared originals");
         var legs = TiangongGameTests.equippedWithCore(Gear.LEGS);
         var feet = TiangongGameTests.equippedWithCore(Gear.FEET);
@@ -355,16 +355,16 @@ public final class TiangongModuleGameTests {
         var level = helper.getLevel();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "SharedStock"));
         var bank = PhaseStorage.get(player).own(player);
-        var compute = ModItems.RAILGUN_MODULE_COMPUTE.toStack();
-        var acceleration = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
-        var execution = ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack();
-        var multi = ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack();
+        var compute = ModItems.MODULE_COMPUTE.toStack();
+        var acceleration = ModItems.MODULE_SPEED.toStack();
+        var execution = ModItems.MODULE_OVERLOAD_EXECUTION.toStack();
+        var multi = ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.toStack();
         for (var module : List.of(compute, acceleration)) {
             helper.assertTrue(bank.deposit(module.copy()) && bank.deposit(module.copy()) && !bank.deposit(module.copy()),
                     "two originals per type");
         }
-        for (var module : List.of(execution, multi, ModItems.MAGNET_MODULE.toStack(), ModItems.RAILGUN_MODULE_CHARGE.toStack(),
-                ModItems.RAILGUN_MODULE_EHV_BEAM.toStack(), ModItems.RAILGUN_MODULE_RANGE.toStack())) {
+        for (var module : List.of(execution, multi, ModItems.MODULE_MAGNET.toStack(), ModItems.MODULE_CHARGE.toStack(),
+                ModItems.MODULE_EHV_BEAM.toStack(), ModItems.MODULE_DISTANCE.toStack())) {
             helper.assertTrue(bank.deposit(module.copy()), "store original");
         }
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
@@ -376,12 +376,12 @@ public final class TiangongModuleGameTests {
         var context = new PhaseActions(player, player.getUUID(), bank);
         var demand = PhaseOrders.demand(context, List.of(preset));
         helper.assertTrue(context.preview(preset).valid() && demand.items().get(compute.getItem()) == 2
-                && !demand.items().containsKey(ModItems.RAILGUN_FORM_MODULE.get()), "no gun form dependency in orders");
+                && !demand.items().containsKey(ModItems.MODULE_RAILGUN_FORM.get()), "no gun form dependency in orders");
         PhaseRuntime.refresh(player);
         var active = TiangongModuleStorage.effective(tool);
         helper.assertTrue(active.computeCount() == 2 && active.accelerationCount() == 2 && active.hasMultidimensionalExecution()
                 && !active.hasOverloadExecution() && active.getCount(RailgunModuleType.MAGNET) == 1
-                && !active.hasCharge() && !active.hasEhvBeam() && active.getCount(RailgunModuleType.RANGE) == 0,
+                && !active.hasCharge() && !active.hasEhvBeam() && active.getCount(RailgunModuleType.DISTANCE) == 0,
                 "only shared modules project, highest execution tier wins");
         helper.assertTrue(ModuleInventory.installed(tool).isEmpty() && !TiangongModuleStorage.INSTANCE.installOne(tool, compute)
                 && TiangongModuleStorage.INSTANCE.uninstallAll(tool, PhaseResolver.id(compute)).isEmpty()
@@ -389,7 +389,7 @@ public final class TiangongModuleGameTests {
         var gun = TiangongGameTests.equippedWithCore(Gear.GUN);
         var gunView = PhaseResolver.resolve(level.registryAccess(), Gear.GUN, gun, Setup.DEFAULT, bank.originals,
                 ItemEnchantments.EMPTY).gun();
-        helper.assertTrue(gunView.hasCharge() && gunView.hasEhvBeam() && gunView.getCount(RailgunModuleType.RANGE) == 1
+        helper.assertTrue(gunView.hasCharge() && gunView.hasEhvBeam() && gunView.getCount(RailgunModuleType.DISTANCE) == 1
                 && gunView.computeCount() == 2, "the standalone gun keeps its original projection");
         helper.assertTrue(bank.withdraw(player, 3) && bank.withdraw(player, 0), "withdraw higher tier and compute");
         PhaseRuntime.refresh(player);

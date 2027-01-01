@@ -9,11 +9,11 @@ import com.mojang.serialization.Codec;
 
 public enum RailgunModuleType implements StringRepresentable {
     CHARGE("charge"),
-    COMPENSATION("compensation"),
+    LIGHTNING_COMPENSATION("lightning_compensation"),
     COMPUTE("compute"),
-    ACCELERATION("acceleration"),
+    SPEED("speed"),
     OVERLOAD_EXECUTION("overload_execution"),
-    RANGE("range"),
+    DISTANCE("distance"),
     MULTIDIMENSIONAL_EXECUTION("multidimensional_execution"),
     EHV_BEAM("ehv_beam"),
     MAGNET("magnet");

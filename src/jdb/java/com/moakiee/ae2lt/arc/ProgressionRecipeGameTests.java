@@ -121,8 +121,8 @@ public final class ProgressionRecipeGameTests {
                     "breakdown_arc_electrode", "arc_breaker", "instant_discharge_matrix", "arc_deflector")) {
                 helper.assertTrue(stock.contains("ae2lt:" + advanced) == lattice, "Unexpected unlock " + advanced);
             }
-            for (String tool : Set.of("tiangong", "magnet_module", "trident_form_module", "mace_form_module",
-                    "enchantment_module")) {
+            for (String tool : Set.of("tiangong", "module_magnet", "module_trident_form", "module_mace_form",
+                    "module_enchantment")) {
                 helper.assertTrue(stock.contains("ae2lt:" + tool), "Missing pre-quantum tool " + tool);
             }
             for (String blank : new String[]{"ionized_alloy", "phase_crystal", "phase_core", "firmament_arc", "celestial"}) {
@@ -158,7 +158,7 @@ public final class ProgressionRecipeGameTests {
             }
             for (String target : Set.of("large_overload_core_t3", "tianshu_overload_main_core",
                     "matter_warping_matrix_overload_main_core", "module_overload_protection",
-                    "railgun_module_overload_execution")) {
+                    "module_overload_execution")) {
                 helper.assertTrue(stock.contains("ae2lt:" + target) == lattice, "Unexpected endgame unlock " + target);
             }
         }

@@ -6,17 +6,17 @@ navigation:
   position: 10
 item_ids:
   - ae2lt:electromagnetic_railgun
-  - ae2lt:railgun_module_charge
-  - ae2lt:module_compensation
-  - ae2lt:railgun_module_compute
-  - ae2lt:railgun_module_acceleration
-  - ae2lt:railgun_module_ehv_beam
-  - ae2lt:railgun_module_range
-  - ae2lt:railgun_module_overload_execution
-  - ae2lt:railgun_module_multidimensional_execution
-  - ae2lt:energy_module_t1
-  - ae2lt:energy_module_t2
-  - ae2lt:energy_module_t3
+  - ae2lt:module_charge
+  - ae2lt:module_lightning_compensation
+  - ae2lt:module_compute
+  - ae2lt:module_speed
+  - ae2lt:module_ehv_beam
+  - ae2lt:module_distance
+  - ae2lt:module_overload_execution
+  - ae2lt:module_multidimensional_execution
+  - ae2lt:module_energy_t1
+  - ae2lt:module_energy_t2
+  - ae2lt:module_energy_t3
 ---
 
 # Electromagnetic Railgun
@@ -82,7 +82,7 @@ Base capacity is **1,000,000 FE**, expanding to **100,000,000**, **500,000,000**
 <OptionalSection modId="apotheosis">
 ### Mythic Enhancement (Apotheosis)
 
-With Apotheosis installed, both the standalone Railgun and Tiangong's Railgun form support the <ItemLink id="ae2lt:mythic_module" /> (mapped to the melee loot category):
+With Apotheosis installed, both the standalone Railgun and Tiangong's Railgun form support the <ItemLink id="ae2lt:module_mythic_enhancement" /> (mapped to the melee loot category):
 
 * Supports compatible gems and raycast-integrated affixes: **attack damage attributes (Violent / Murderous)**, **Executing**, and **Telepathic** (requires mainhand).
 * Blocked from Apotheosis Reforging, Augmenting, Salvaging, and Smithing recipes. See [Tiangong](tiangong.md) for module enhancement and sigil rules.
@@ -90,7 +90,7 @@ With Apotheosis installed, both the standalone Railgun and Tiangong's Railgun fo
 
 ## Tiangong Railgun Form
 
-Installing a <ItemLink id="ae2lt:railgun_form_module" /> on [Tiangong](tiangong.md) unlocks Railgun form using the same beam, charging, recoil, and energy mechanics:
+Installing a <ItemLink id="ae2lt:module_railgun_form" /> on [Tiangong](tiangong.md) unlocks Railgun form using the same beam, charging, recoil, and energy mechanics:
 
 * The form includes all three charge tiers. Tiangong still needs an Ultimate Overload Core and an ME network binding.
 * The FE buffer, network binding, and firing toggles remain stored on Tiangong itself.

@@ -64,11 +64,11 @@ final class MythicChecks {
         var upgrades = List.of(Apoth.Components.RARITY, Apoth.Components.AFFIXES, Apoth.Components.AFFIX_NAME,
                 Apoth.Components.SOCKETS, Apoth.Components.SOCKETED_GEMS);
         var enchanted = chest.copy();
-        helper.assertTrue(ModuleInventory.install(enchanted, ModItems.ENCHANTMENT_MODULE.toStack())
+        helper.assertTrue(ModuleInventory.install(enchanted, ModItems.MODULE_ENCHANTMENT.toStack())
                 && upgrades.stream().allMatch(component -> chest.get(component).equals(enchanted.get(component))),
                 "an enchantment module leaves native Apotheosis upgrades in place");
 
-        var module = ModItems.MYTHIC_MODULE.toStack();
+        var module = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
         var surge = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:the_end/endersurge")).get().toStack(Purity.PERFECT);
         helper.assertTrue(ModuleInventory.insert(module, surge.copy()), "stock the mythic module with a different gem");
         var originalModule = module.copy();
@@ -106,7 +106,7 @@ final class MythicChecks {
         var returned = ModuleInventory.remove(reloaded, PhaseResolver.id(module));
         helper.assertTrue(ItemStack.matches(returned, originalModule), "uninstall after reload returns the original module and gem");
         helper.assertTrue(originalArmor.equals(reloaded.save(registry)), "uninstall restores the exact native armor including socket order");
-        var books = ModItems.ENCHANTMENT_MODULE.toStack();
+        var books = ModItems.MODULE_ENCHANTMENT.toStack();
         ModuleInventory.syncLinked(reloaded, List.of(books, returned));
         helper.assertTrue(PhaseEnchantments.managed(reloaded) && upgrades.stream().noneMatch(reloaded::has),
                 "both projected modules seal their respective upgrades");
@@ -123,7 +123,7 @@ final class MythicChecks {
     static void wearablesAndSigils(GameTestHelper helper) {
         var level = helper.getLevel();
         var registry = level.registryAccess();
-        var module = ModItems.MYTHIC_MODULE.toStack();
+        var module = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
         var ordinary = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/ballast")).get();
         var group = ordinary.toStack(Purity.NORMAL).copyWithCount(6);
         var high = ordinary.toStack(Purity.PERFECT).copyWithCount(5);
@@ -140,7 +140,7 @@ final class MythicChecks {
                 && tool.get(Apoth.Components.SOCKETED_GEMS).stream().filter(item -> !item.isEmpty()).count() == 4
                 && ModuleInventory.contents(module).getFirst().getCount() == 4, "four gems project from one stack without spending it");
         var surge = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:the_end/endersurge")).get().toStack(Purity.PERFECT);
-        var wearable = ModItems.MYTHIC_MODULE.toStack();
+        var wearable = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
         ModuleInventory.insert(wearable, surge.copy());
         for (var gear : List.of(Gear.HEAD, Gear.CHEST, Gear.LEGS, Gear.FEET, Gear.GUN)) {
             var device = TiangongGameTests.equippedWithCore(gear);
@@ -271,7 +271,7 @@ final class MythicChecks {
         books.set(fortune, 7);
         books.set(efficiency, 9);
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
-        var module = ModItems.MYTHIC_MODULE.toStack();
+        var module = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
         var surge = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:the_end/endersurge")).get().toStack(Purity.PERFECT);
         var earth = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:overworld/earth")).get().toStack(Purity.PERFECT);
         var options = Map.of("gem/0", MythicIntegration.gemId(surge), "gem/1", MythicIntegration.gemId(earth));
@@ -584,7 +584,7 @@ final class MythicChecks {
         levels.set(sharpness, 2);
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
         var gem = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:overworld/earth")).get().toStack(Purity.FLAWED);
-        var stock = List.of(ModItems.MYTHIC_MODULE.toStack(), gem, gem.copy());
+        var stock = List.of(ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack(), gem, gem.copy());
         var id = MythicIntegration.gemId(gem);
         var base = ToolSettings.DEFAULT.withEffects(List.of("minecraft:fortune", "minecraft:sharpness"));
         var setup = new PhaseProfile.Setup(base, Map.of(), Map.of("gem/0", id,
@@ -658,7 +658,7 @@ final class MythicChecks {
         var session = new PhaseSession(player, station, false);
         var bank = new PhaseStorage().own(player);
         session.context = new PhaseActions(player, player.getUUID(), bank);
-        bank.deposit(ModItems.MYTHIC_MODULE.toStack());
+        bank.deposit(ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack());
         var savedModule = bank.originals.getFirst();
         var higherEarth = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:overworld/earth")).get().toStack(Purity.PERFECT);
         helper.assertTrue(ModuleInventory.insert(savedModule, gem.copy()) && !ModuleInventory.insert(savedModule, gem.copy())
@@ -880,8 +880,8 @@ final class MythicChecks {
         player.setPos(station.getBlockPos().above().getCenter());
         var store = PhaseStorage.get(player);
         var library = store.banks.get(store.station(station));
-        var untouched = ModItems.MYTHIC_MODULE.toStack();
-        var second = ModItems.MYTHIC_MODULE.toStack();
+        var untouched = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
+        var second = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
         library.originals.add(untouched);
         library.originals.add(second);
         var workbench = new com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu(6, player.getInventory(), station);
@@ -929,7 +929,7 @@ final class MythicChecks {
         workbench.navigate("projected", 0);
         helper.assertTrue(workbench.gridVisible() && workbench.parent == 0, "projection inventory targets the first original");
         workbench.navigate("back", 0);
-        station.getDeviceInventory().setItemDirect(0, ModItems.MYTHIC_MODULE.toStack());
+        station.getDeviceInventory().setItemDirect(0, ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack());
         workbench.broadcastChanges();
         workbench.navigate("forge", 0);
         helper.assertTrue(workbench.forging == 1 && workbench.parent < 0, "standalone module opens its own page");
@@ -962,14 +962,14 @@ final class MythicChecks {
         helper.assertTrue(workbench.gridVisible(), "return to gem inventory");
         var localTool = TiangongGameTests.equippedWithCore(Gear.TOOL);
         station.getDeviceInventory().setItemDirect(0, localTool);
-        helper.assertTrue(station.installOneModule(registry, ModItems.MYTHIC_MODULE.toStack()), "install local mythic module");
+        helper.assertTrue(station.installOneModule(registry, ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack()), "install local mythic module");
         workbench.broadcastChanges();
         workbench.navigate("forge", 0);
         helper.assertTrue(workbench.forging == 1 && ModuleInventory.mythic(workbench.managedModule()),
                 "assembly opens the installed module directly");
         workbench.navigate("back", 0);
         helper.assertTrue(workbench.assemblyRoot(), "management returns to installed modules");
-        helper.assertTrue(station.installOneModule(registry, ModItems.ENCHANTMENT_MODULE.toStack()), "install enchantment alongside mythic");
+        helper.assertTrue(station.installOneModule(registry, ModItems.MODULE_ENCHANTMENT.toStack()), "install enchantment alongside mythic");
         workbench.broadcastChanges();
         int enchantIndex = ModuleInventory.mythic(workbench.getInstalledModuleList().getFirst()) ? 1 : 0;
         workbench.navigate("forge", enchantIndex);
@@ -977,7 +977,7 @@ final class MythicChecks {
         workbench.navigate("manage", enchantIndex);
         workbench.navigate("forge", 0);
         helper.assertTrue(workbench.gridVisible() && workbench.mythicAvailable == 0
-                && workbench.managedModule().is(ModItems.ENCHANTMENT_MODULE), "enchantment module is inventory only");
+                && workbench.managedModule().is(ModItems.MODULE_ENCHANTMENT), "enchantment module is inventory only");
         workbench.removed(player);
     }
 }

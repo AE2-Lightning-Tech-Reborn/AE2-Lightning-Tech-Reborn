@@ -15,11 +15,11 @@ class OverloadCoreModuleTest {
     void chargeIsExclusiveToTheGunAndIndependentOfCompensation() {
         for (var kind : DeviceKind.values()) {
             assertEquals(kind == DeviceKind.RAILGUN ? 1 : 0, RailgunModuleItem.limit(RailgunModuleType.CHARGE, kind));
-            assertEquals(1, RailgunModuleItem.limit(RailgunModuleType.COMPENSATION, kind));
+            assertEquals(1, RailgunModuleItem.limit(RailgunModuleType.LIGHTNING_COMPENSATION, kind));
             assertFalse(RailgunModuleItem.accepts(RailgunModuleType.CHARGE, kind, DeviceSlotType.CORE));
         }
         assertEquals(0, LightningCompensationPolicy.bestRatio(RailgunModuleItem.capabilitiesFor(RailgunModuleType.CHARGE)));
-        var capabilities = RailgunModuleItem.capabilitiesFor(RailgunModuleType.COMPENSATION);
+        var capabilities = RailgunModuleItem.capabilitiesFor(RailgunModuleType.LIGHTNING_COMPENSATION);
         int ratio = LightningCompensationPolicy.bestRatio(java.util.Collections.nCopies(4, capabilities.getFirst()));
         assertEquals(16, ratio);
         var payment = LightningCompensationPolicy.plan(0, 5, 32, 3, ratio);

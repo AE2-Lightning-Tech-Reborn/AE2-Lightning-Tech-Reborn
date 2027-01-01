@@ -37,12 +37,12 @@ class MeleeSettingsTest {
     void pausedBonusSurvivesPresetsEnchantmentAndFormChanges() {
         var melee = MeleeSettings.DEFAULT.adjust(true, 100, "7.3", 0).adjust(false, 32, "24", 0);
         var tool = ToolSettings.DEFAULT.withMelee(melee).withForm(Form.RAILGUN).withTime(0.2, 3).withEffects(java.util.List.of());
-        var paused = HandheldModules.toggle(Setup.DEFAULT.tool(tool), HandheldModules.ACCELERATION, false);
+        var paused = HandheldModules.toggle(Setup.DEFAULT.tool(tool), HandheldModules.SPEED, false);
         var saved = Setup.CODEC.encodeStart(JsonOps.INSTANCE, paused).getOrThrow();
         var restored = Setup.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow();
         assertEquals(0, restored.tool().melee().speedBonus(2));
         assertEquals(24, restored.tool().melee().damageBonus(2));
-        var resumed = HandheldModules.toggle(restored, HandheldModules.ACCELERATION, true);
+        var resumed = HandheldModules.toggle(restored, HandheldModules.SPEED, true);
         assertEquals(melee, resumed.tool().withForm(Form.SWORD).melee());
     }
 }

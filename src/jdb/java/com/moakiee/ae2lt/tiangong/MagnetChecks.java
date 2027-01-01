@@ -93,7 +93,7 @@ final class MagnetChecks {
         try {
             player.setGameMode(GameType.SURVIVAL);
             var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
-            TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MAGNET_MODULE.toStack());
+            TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MODULE_MAGNET.toStack());
             player.setItemInHand(InteractionHand.MAIN_HAND, tool);
             var start = helper.absolutePos(BASE.above());
             player.setPos(start.getX() + 0.5, start.getY() - 1, start.getZ() - 1.5);
@@ -132,9 +132,9 @@ final class MagnetChecks {
         var level = helper.getLevel();
         var weapon = TiangongGameTests.equippedWithCore(gear);
         weapon.set(ModDataComponents.PHASE_OWNER, player.getUUID());
-        var mythic = ModItems.MYTHIC_MODULE.toStack();
+        var mythic = ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack();
         mythic.set(ModDataComponents.MYTHIC_LEVEL, 4);
-        var stock = List.of(ModItems.MAGNET_MODULE.toStack(), mythic, ModItems.RAILGUN_FORM_MODULE.toStack());
+        var stock = List.of(ModItems.MODULE_MAGNET.toStack(), mythic, ModItems.MODULE_RAILGUN_FORM.toStack());
         String scavenger = "apothic_enchanting:scavenger";
         String festive = "affix/apotheosis:melee/festive";
         var enchant = PhaseEnchantments.lookup(level.registryAccess(), scavenger);
@@ -190,7 +190,7 @@ final class MagnetChecks {
         var level = helper.getLevel();
         var player = player(helper);
         var inventory = player.getInventory();
-        var module = ModItems.MAGNET_MODULE.toStack();
+        var module = ModItems.MODULE_MAGNET.toStack();
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
         var gun = TiangongGameTests.equippedWithCore(Gear.GUN);
         var tools = TiangongModuleStorage.INSTANCE;
@@ -233,9 +233,9 @@ final class MagnetChecks {
                 damage, gun, RailgunChargeTier.HV);
         helper.assertTrue(inventory.countItem(Items.BEEF) > beef, "offhand railgun kill uses firing stack");
         var terrain = gun.copy();
-        helper.assertTrue(guns.uninstallOne(gun, "magnet").is(ModItems.MAGNET_MODULE)
+        helper.assertTrue(guns.uninstallOne(gun, "magnet").is(ModItems.MODULE_MAGNET)
                 && drops(player, gun, 1).size() == 1 && drops(player, terrain, 1).isEmpty(), "queued terrain uses shot snapshot");
-        helper.assertTrue(tools.uninstallOne(tool, TiangongModuleEntries.id(module)).is(ModItems.MAGNET_MODULE)
+        helper.assertTrue(tools.uninstallOne(tool, TiangongModuleEntries.id(module)).is(ModItems.MODULE_MAGNET)
                 && !MagnetDrops.installed(tool), "physical removal disables magnet");
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var bank = PhaseStorage.get(player).own(player);
@@ -253,7 +253,7 @@ final class MagnetChecks {
                 RailgunSettings.MagnetMode.OFF)) {
             session.actions.clear();
             var rows = new PhaseRows(session).build().stream().filter(entry -> entry.page() == PhasePackets.Page.MODULES
-                    && entry.icon() == ModItems.MAGNET_MODULE.get()).toList();
+                    && entry.icon() == ModItems.MODULE_MAGNET.get()).toList();
             var header = rows.getFirst();
             var destination = rows.get(1);
             var filters = rows.getLast();
@@ -300,7 +300,7 @@ final class MagnetChecks {
         var weapon = TiangongGameTests.equippedWithCore(gear);
         weapon.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         weapon.set(AEComponents.WIRELESS_LINK_TARGET, GlobalPos.of(level.dimension(), helper.absolutePos(BASE.north())));
-        var stock = List.of(ModItems.MAGNET_MODULE.toStack(), ModItems.MYTHIC_MODULE.toStack(), ModItems.RAILGUN_FORM_MODULE.toStack());
+        var stock = List.of(ModItems.MODULE_MAGNET.toStack(), ModItems.MODULE_MYTHIC_ENHANCEMENT.toStack(), ModItems.MODULE_RAILGUN_FORM.toStack());
         var setup = new PhaseProfile.Setup(ToolSettings.DEFAULT.withForm(form), Map.of(),
                 Map.of("affix/apotheosis:generic/telepathic", "max"), RailgunSettings.DEFAULT);
         var result = PhaseResolver.resolve(level.registryAccess(), gear, weapon, setup, stock, ItemEnchantments.EMPTY);
@@ -343,13 +343,13 @@ final class MagnetChecks {
         var drive = (DriveBlockEntity) level.getBlockEntity(helper.absolutePos(BASE.east()));
         drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
-        TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MAGNET_MODULE.toStack());
+        TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MODULE_MAGNET.toStack());
         tool.set(AEComponents.WIRELESS_LINK_TARGET, GlobalPos.of(level.dimension(), helper.absolutePos(BASE.north())));
         helper.runAfterDelay(55, () -> {
             var binding = RailgunBinding.resolve(tool, player);
             helper.assertTrue(binding.success(), "active bound wireless grid: " + binding.failure());
             var storage = binding.grid().getStorageService().getInventory();
-            if (ModItems.MYTHIC_MODULE != null) {
+            if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) {
                 telepathicNetwork(helper, storage, Gear.TOOL, Form.PICK);
                 telepathicNetwork(helper, storage, Gear.TOOL, Form.SWORD);
                 telepathicNetwork(helper, storage, Gear.TOOL, Form.RAILGUN);

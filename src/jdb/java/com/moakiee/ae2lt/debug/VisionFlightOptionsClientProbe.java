@@ -9,7 +9,7 @@ import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.PhaseFlightPlayerState;
 import com.moakiee.ae2lt.celestweave.PhaseWingFlight;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseLockSubmodule;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
@@ -79,7 +79,7 @@ public final class VisionFlightOptionsClientProbe {
                     var helmet = poweredArmor(new ItemStack(ModItems.CELESTWEAVE_OCULUS.get()));
                     var legs = poweredArmor(new ItemStack(ModItems.CELESTWEAVE_CONDUIT.get()));
                     require(CelestweaveArmorState.installOneModule(helmet, player.registryAccess(),
-                            new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get())), "night vision rejected");
+                            new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get())), "night vision rejected");
                     require(CelestweaveArmorState.installOneModule(legs, player.registryAccess(),
                             new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_FLIGHT.get())), "flight rejected");
                     supplyLightning(player, legs);
@@ -161,7 +161,7 @@ public final class VisionFlightOptionsClientProbe {
                     var helmet = poweredArmor(new ItemStack(ModItems.CELESTWEAVE_OCULUS.get()));
                     var chest = poweredArmor(new ItemStack(ModItems.CELESTWEAVE_CORE.get()));
                     require(CelestweaveArmorState.installOneModule(helmet, player.registryAccess(),
-                            new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get())), "locked night vision rejected");
+                            new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get())), "locked night vision rejected");
                     require(CelestweaveArmorState.installOneModule(chest, player.registryAccess(),
                             new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_PHASE_LOCK.get())), "phase lock rejected");
                     PhaseLockSubmodule.INSTANCE.setConfig(chest, PhaseLockSubmodule.FLIGHT_LOCK_CONFIG_KEY, ByteTag.valueOf(false));
@@ -220,7 +220,7 @@ public final class VisionFlightOptionsClientProbe {
     private static void setOptions(boolean enabled) {
         var player = serverPlayer();
         cycleHubOption(player, EquipmentSlot.HEAD, DeviceHubMenu.TAB_HELMET,
-                NightVisionSubmodule.INSTANCE, NightVisionSubmodule.REMOVE_FOG_CONFIG_KEY, enabled);
+                VisualEnhancementSubmodule.INSTANCE, VisualEnhancementSubmodule.REMOVE_FOG_CONFIG_KEY, enabled);
         cycleHubOption(player, EquipmentSlot.LEGS, DeviceHubMenu.TAB_LEGGINGS,
                 FlightSubmodule.INSTANCE, FlightSubmodule.ELYTRA_CONFIG_KEY, enabled);
     }
@@ -249,7 +249,7 @@ public final class VisionFlightOptionsClientProbe {
         var registries = serverPlayer().registryAccess();
         CelestweaveArmorState.setSlot(stack, registries, CelestweaveArmorState.SLOT_CORE,
                 new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
-        require(CelestweaveArmorState.installOneModule(stack, registries, new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "energy rejected");
+        require(CelestweaveArmorState.installOneModule(stack, registries, new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "energy rejected");
         ArmorEnergyBuffer.write(stack, registries, 20_000_000_000L);
         return stack;
     }

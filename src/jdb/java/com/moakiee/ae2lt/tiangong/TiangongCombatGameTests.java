@@ -50,7 +50,7 @@ public final class TiangongCombatGameTests {
     @GameTest(template = "empty")
     public static void meleeControlsAndAttributes(GameTestHelper helper) {
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
-        for (var module : List.of(ModItems.RAILGUN_MODULE_COMPUTE, ModItems.RAILGUN_MODULE_ACCELERATION)) {
+        for (var module : List.of(ModItems.MODULE_COMPUTE, ModItems.MODULE_SPEED)) {
             for (int index = 0; index < 2; index++) {
                 helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, module.toStack()), "install combat module");
             }
@@ -59,7 +59,7 @@ public final class TiangongCombatGameTests {
         var player = wield(helper, tool);
         helper.assertTrue(player.getAttributeValue(Attributes.ATTACK_DAMAGE) == 40
                 && Math.abs(player.getAttributeValue(Attributes.ATTACK_SPEED) - 11.6) < 0.001, "sword 40 / 11.6");
-        helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack()), "execution");
+        helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MODULE_OVERLOAD_EXECUTION.toStack()), "execution");
         helper.assertTrue(wield(helper, tool).getAttributeValue(Attributes.ATTACK_DAMAGE) == 332, "replace base before adding compute");
         tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.RAILGUN));
         helper.assertTrue(wield(helper, tool).getAttributeValue(Attributes.ATTACK_DAMAGE) == 1, "no carry into gun form");
@@ -67,7 +67,7 @@ public final class TiangongCombatGameTests {
         var session = new PhaseSession(player, null, false);
         session.context = new PhaseActions(player, player.getUUID(), PhaseStorage.get(player).own(player));
         var rows = new PhaseRows(session).build();
-        var speed = rows.stream().filter(row -> row.moduleId().equals("TOOL:@acceleration")
+        var speed = rows.stream().filter(row -> row.moduleId().equals("TOOL:@speed")
                 && row.optionKey().equals("speed")).findFirst().orElseThrow();
         helper.assertTrue(session.actions.get(speed.action()).test(new PhasePackets.Request(PhasePackets.START, 0, false, "3.7", 0)),
                 "set precise speed in default form without railgun form");
@@ -80,7 +80,7 @@ public final class TiangongCombatGameTests {
     @GameTest(template = "empty")
     public static void executionStaysOnPrimaryAndCollectsLoot(GameTestHelper helper) {
         var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
-        for (var module : List.of(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION, ModItems.MAGNET_MODULE)) {
+        for (var module : List.of(ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION, ModItems.MODULE_MAGNET)) {
             helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, module.toStack()), "execution and magnet");
         }
         tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.SWORD));
@@ -101,10 +101,10 @@ public final class TiangongCombatGameTests {
     public static void directMeleeExecution(GameTestHelper helper) {
         for (boolean multi : List.of(false, true)) {
             var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
-            var module = multi ? ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION : ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION;
+            var module = multi ? ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION : ModItems.MODULE_OVERLOAD_EXECUTION;
             helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, module.toStack()), "install execution");
-            helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.ENERGY_MODULE_T1.toStack())
-                    && !TiangongModuleStorage.INSTANCE.canInstallOne(tool, ModItems.ENERGY_MODULE_T2.toStack()),
+            helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MODULE_ENERGY_T1.toStack())
+                    && !TiangongModuleStorage.INSTANCE.canInstallOne(tool, ModItems.MODULE_ENERGY_T2.toStack()),
                     "one energy module without railgun form");
             var player = wield(helper, tool);
             for (var mode : RailgunExecutionMode.values()) {

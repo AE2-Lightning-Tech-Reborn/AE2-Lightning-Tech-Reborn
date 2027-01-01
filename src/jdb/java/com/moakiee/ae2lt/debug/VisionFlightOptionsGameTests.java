@@ -9,7 +9,7 @@ import com.moakiee.ae2lt.celestweave.PhaseFlightPlayerState;
 import com.moakiee.ae2lt.celestweave.PhaseWingFlight;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightMode;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
@@ -92,12 +92,12 @@ public final class VisionFlightOptionsGameTests {
     @GameTest(template = "workstation_test")
     public static void fogOptionDefaultsOnAndPersistsIndependently(GameTestHelper h) {
         var helmet = new ItemStack(ModItems.CELESTWEAVE_OCULUS.get());
-        var module = NightVisionSubmodule.INSTANCE;
-        h.assertTrue(NightVisionSubmodule.isFogRemovalEnabled(helmet), "fog removal must default on");
-        h.assertTrue(module.setConfig(helmet, NightVisionSubmodule.REMOVE_FOG_CONFIG_KEY, ByteTag.valueOf(false)), "toggle rejected");
-        h.assertTrue(!NightVisionSubmodule.isFogRemovalEnabled(helmet.copy()), "fog choice did not persist");
+        var module = VisualEnhancementSubmodule.INSTANCE;
+        h.assertTrue(VisualEnhancementSubmodule.isFogRemovalEnabled(helmet), "fog removal must default on");
+        h.assertTrue(module.setConfig(helmet, VisualEnhancementSubmodule.REMOVE_FOG_CONFIG_KEY, ByteTag.valueOf(false)), "toggle rejected");
+        h.assertTrue(!VisualEnhancementSubmodule.isFogRemovalEnabled(helmet.copy()), "fog choice did not persist");
         h.assertTrue(CelestweaveArmorState.isSubmoduleEnabled(helmet, module), "fog option disabled night vision");
-        h.assertTrue(!module.setConfig(helmet, NightVisionSubmodule.REMOVE_FOG_CONFIG_KEY, StringTag.valueOf("bad")), "bad value accepted");
+        h.assertTrue(!module.setConfig(helmet, VisualEnhancementSubmodule.REMOVE_FOG_CONFIG_KEY, StringTag.valueOf("bad")), "bad value accepted");
         h.succeed();
     }
 
@@ -105,12 +105,12 @@ public final class VisionFlightOptionsGameTests {
     public static void fogClientStateDoesNotEnableFlightAndClearsOnReset(GameTestHelper h) {
         UUID id = UUID.randomUUID();
         CelestweaveArmorState.clearClientActiveCache();
-        CelestweaveArmorState.markClientActive(id, NightVisionSubmodule.INSTANCE.id(), true);
+        CelestweaveArmorState.markClientActive(id, VisualEnhancementSubmodule.INSTANCE.id(), true);
         h.assertTrue(CelestweaveArmorState.isClientFogRemovalActive(), "fog sync ignored");
         h.assertTrue(!CelestweaveArmorState.isAnyClientFlightControlActive(), "night vision authorized flight");
         CelestweaveArmorState.forgetSubmoduleActiveCache(id);
         h.assertTrue(!CelestweaveArmorState.isClientFogRemovalActive(), "forgotten helmet retained fog removal");
-        CelestweaveArmorState.markClientActive(id, NightVisionSubmodule.INSTANCE.id(), true);
+        CelestweaveArmorState.markClientActive(id, VisualEnhancementSubmodule.INSTANCE.id(), true);
         CelestweaveArmorState.clearClientActiveCache();
         h.assertTrue(!CelestweaveArmorState.isClientFogRemovalActive(), "logout retained fog removal");
         h.succeed();

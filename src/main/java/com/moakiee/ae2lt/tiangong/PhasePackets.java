@@ -89,7 +89,7 @@ public final class PhasePackets {
         }
 
         public ItemStack iconStack() {
-            if (page == Page.MYTHIC && !optionKey.isEmpty() && ModItems.MYTHIC_MODULE != null) {
+            if (page == Page.MYTHIC && !optionKey.isEmpty() && ModItems.MODULE_MYTHIC_ENHANCEMENT != null) {
                 var gem = MythicIntegration.gemStack(optionKey);
                 if (!gem.isEmpty()) return gem;
             }

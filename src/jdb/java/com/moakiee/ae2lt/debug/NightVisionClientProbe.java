@@ -5,7 +5,7 @@ import java.nio.file.Path;
 
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -50,9 +50,9 @@ public final class NightVisionClientProbe {
                     CelestweaveArmorState.setSlot(helmet, registries, CelestweaveArmorState.SLOT_CORE,
                             new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
                     require(CelestweaveArmorState.installOneModule(helmet, registries,
-                            new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "energy module rejected");
+                            new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "energy module rejected");
                     require(CelestweaveArmorState.installOneModule(helmet, registries,
-                            new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get())), "night vision rejected");
+                            new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get())), "night vision rejected");
                     ArmorEnergyBuffer.write(helmet, registries, 20_000_000_000L);
                     player.setItemSlot(EquipmentSlot.HEAD, helmet);
                     player.inventoryMenu.broadcastChanges();
@@ -95,7 +95,7 @@ public final class NightVisionClientProbe {
                     var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
                     var helmet = player.getItemBySlot(EquipmentSlot.HEAD);
                     require(ArmorEnergyBuffer.read(helmet) > 1_000_000_000L, "helmet unexpectedly ran out of energy");
-                    CelestweaveArmorState.setSubmoduleEnabled(helmet, NightVisionSubmodule.INSTANCE, false);
+                    CelestweaveArmorState.setSubmoduleEnabled(helmet, VisualEnhancementSubmodule.INSTANCE, false);
                 });
                 phase = 3;
                 return;

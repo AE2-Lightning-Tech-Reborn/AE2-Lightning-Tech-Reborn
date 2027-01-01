@@ -46,7 +46,7 @@ import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
 import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PurificationSubmodule;
 import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
-import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
+import com.moakiee.ae2lt.celestweave.module.LifeSupportSubmodule;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.celestweave.phase.PhaseLockService;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
@@ -77,7 +77,7 @@ public final class ArmorProtectionGameTests {
         CelestweaveArmorState.setSlot(armor, h.getLevel().registryAccess(), CelestweaveArmorState.SLOT_CORE,
                 new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         require(CelestweaveArmorState.installOneModule(armor, h.getLevel().registryAccess(),
-                new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "energy module rejected");
+                new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "energy module rejected");
         require(CelestweaveArmorState.installOneModule(armor, h.getLevel().registryAccess(),
                 new ItemStack(module)), "shield module rejected");
         ArmorEnergyBuffer.write(armor, h.getLevel().registryAccess(), CAP);
@@ -138,7 +138,7 @@ public final class ArmorProtectionGameTests {
         armor.set(ModDataComponents.PHASE_OWNER, UUID.randomUUID());
         var low = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack();
         var high = ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.toStack();
-        var energy = ModItems.ENERGY_MODULE_T3.toStack();
+        var energy = ModItems.MODULE_ENERGY_T3.toStack();
         var stock = List.of(low, high, energy);
         var empty = net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY;
         var initial = PhaseResolver.resolve(lookup, Gear.CHEST, armor, PhaseProfile.Setup.DEFAULT, stock, empty);
@@ -175,7 +175,7 @@ public final class ArmorProtectionGameTests {
         for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.FEET)) {
             var piece = (slot == EquipmentSlot.HEAD ? Gear.HEAD : Gear.FEET).item().getDefaultInstance();
             CelestweaveArmorState.setSlot(piece, lookup, CelestweaveArmorState.SLOT_CORE, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-            require(CelestweaveArmorState.installOneModule(piece, lookup, ModItems.MODULE_COMPENSATION.toStack()), "compensation");
+            require(CelestweaveArmorState.installOneModule(piece, lookup, ModItems.MODULE_LIGHTNING_COMPENSATION.toStack()), "compensation");
             player.setItemSlot(slot, piece);
             CelestweaveArmorState.syncSubmoduleActiveState(player, piece, lookup, true, Dist.DEDICATED_SERVER);
         }
@@ -491,8 +491,8 @@ public final class ArmorProtectionGameTests {
         var level = h.getLevel();
         var manager = level.getRecipeManager();
         boolean mek = ModList.get().isLoaded("mekanism");
-        for (String module : List.of("railgun_module_charge", "module_compensation", "railgun_form_module",
-                "railgun_module_range", "module_water_breathing", "module_purification", "module_matrix_shield")) {
+        for (String module : List.of("module_charge", "module_lightning_compensation", "module_railgun_form",
+                "module_distance", "module_life_support", "module_purification", "module_matrix_shield")) {
             boolean conditional = module.equals("module_purification") || module.equals("module_matrix_shield");
             String path = "lightning_assembly/" + module;
             var base = ResourceLocation.fromNamespaceAndPath("ae2lt", path);
@@ -522,7 +522,7 @@ public final class ArmorProtectionGameTests {
         boolean space = ModList.get().isLoaded("ad_astra");
         boolean mek = ModList.get().isLoaded("mekanism");
         var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
-        var life = WaterBreathingSubmodule.INSTANCE;
+        var life = LifeSupportSubmodule.INSTANCE;
         var keys = life.getConfigs(helmet).stream().map(config -> config.key()).toList();
         require(keys.contains("oxygen") == space && keys.contains("temperature") == space, "life support controls");
         require(life.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(false)) == space, "oxygen accepted");
@@ -545,7 +545,7 @@ public final class ArmorProtectionGameTests {
         var registry = h.getLevel().registryAccess();
         var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
         CelestweaveArmorState.setSlot(helmet, registry, CelestweaveArmorState.SLOT_CORE, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-        var module = ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.toStack();
+        var module = ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.toStack();
         var defaults = PhaseProfile.Setup.DEFAULT;
         var settings = Map.of("water_breathing/oxygen", "0b", "water_breathing/temperature", "1b",
                 "water_breathing/food", "0b");
@@ -554,7 +554,7 @@ public final class ArmorProtectionGameTests {
                 net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
         require(result.missing().isEmpty() && result.actual().options().equals(settings), "lost or blocked settings");
         PhaseResolver.publish(registry, Gear.HEAD, helmet, result);
-        var life = WaterBreathingSubmodule.INSTANCE;
+        var life = LifeSupportSubmodule.INSTANCE;
         require(!life.supplies(helmet, "food"), "ordinary option was not applied");
         require(life.getConfigs(helmet).stream().anyMatch(config -> config.key().equals("oxygen")
                 && config.value().equals(net.minecraft.nbt.ByteTag.valueOf(false))) == ModList.get().isLoaded("ad_astra"),
@@ -574,13 +574,13 @@ public final class ArmorProtectionGameTests {
         CelestweaveArmorState.setSlot(helmet, registries, CelestweaveArmorState.SLOT_CORE,
                 new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         require(CelestweaveArmorState.installOneModule(helmet, registries,
-                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.get())), "life support refused");
+                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.get())), "life support refused");
         player.setItemSlot(EquipmentSlot.HEAD, helmet);
         CelestweaveArmorState.syncSubmoduleActiveState(player, helmet, registries, true, Dist.DEDICATED_SERVER);
         require(earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "no personal oxygen");
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.ColdTemperatureTickEvent.fire(h.getLevel(), player), "cold passed through");
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.HotTemperatureTickEvent.fire(h.getLevel(), player), "heat passed through");
-        var support = WaterBreathingSubmodule.INSTANCE;
+        var support = LifeSupportSubmodule.INSTANCE;
         support.setConfig(helmet, "oxygen", net.minecraft.nbt.ByteTag.valueOf(false));
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.EntityOxygenEvent.fire(player, false), "oxygen toggle");
         require(!earth.terrarium.adastra.api.events.AdAstraEvents.ColdTemperatureTickEvent.fire(h.getLevel(), player), "independent heat");
@@ -623,7 +623,7 @@ public final class ArmorProtectionGameTests {
         var boots = ModItems.CELESTWEAVE_STRIDE.toStack();
         var lookup = h.getLevel().registryAccess();
         CelestweaveArmorState.setSlot(boots, lookup, 0, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-        CelestweaveArmorState.installOneModule(boots, lookup, ModItems.ENERGY_MODULE_T3.toStack());
+        CelestweaveArmorState.installOneModule(boots, lookup, ModItems.MODULE_ENERGY_T3.toStack());
         player.setItemSlot(EquipmentSlot.FEET, boots);
         ArmorEnergyBuffer.write(shield, lookup, CAP - 1);
         ArmorEnergyBuffer.write(boots, lookup, 0L);
@@ -706,7 +706,7 @@ public final class ArmorProtectionGameTests {
         var player = equip(h, chest);
         var boots = ModItems.CELESTWEAVE_STRIDE.toStack();
         CelestweaveArmorState.setSlot(boots, lookup, 0, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-        for (var module : List.of(ModItems.ENERGY_MODULE_T3.toStack(), ModItems.RAILGUN_MODULE_RANGE.toStack())) {
+        for (var module : List.of(ModItems.MODULE_ENERGY_T3.toStack(), ModItems.MODULE_DISTANCE.toStack())) {
             require(CelestweaveArmorState.installOneModule(boots, lookup, module), "boot module");
         }
         ArmorEnergyBuffer.write(boots, CAP);

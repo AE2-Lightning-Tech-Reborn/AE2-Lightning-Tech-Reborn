@@ -93,7 +93,7 @@ public final class HandheldSetupGameTests {
         PhaseRuntime.refresh(player);
         helper.assertTrue(Form.of(tool) == Form.AUTO && context.current(Gear.TOOL).equals(target), "only effective form falls back");
         hold(player, TiangongGameTests.equippedWithCore(Gear.TOOL)).form(Form.SWORD);
-        helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MACE_FORM_MODULE.toStack()), "add missing module");
+        helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MODULE_MACE_FORM.toStack()), "add missing module");
         hold(player, tool);
         helper.assertTrue(Form.of(tool) == Form.MACE, "recover desired form from that item");
         helper.succeed();

@@ -15,20 +15,20 @@ class RailgunRangeModuleTest {
 
     @Test
     void installsAtMostTwoRangeModulesOnTheRailgun() {
-        assertEquals(2, RailgunModuleItem.maxInstallAmount(RailgunModuleType.RANGE));
+        assertEquals(2, RailgunModuleItem.maxInstallAmount(RailgunModuleType.DISTANCE));
         assertTrue(RailgunModuleItem.accepts(
-                RailgunModuleType.RANGE,
+                RailgunModuleType.DISTANCE,
                 DeviceKind.RAILGUN,
                 DeviceSlotType.RANGE));
         assertTrue(RailgunModuleItem.accepts(
-                RailgunModuleType.RANGE,
+                RailgunModuleType.DISTANCE,
                 DeviceKind.CELESTWEAVE_CORE,
                 DeviceSlotType.CHEST_MODULE));
     }
 
     @Test
     void tuningUsesTheActualDeviceAndSlot() {
-        for (var type : java.util.List.of(RailgunModuleType.ACCELERATION, RailgunModuleType.RANGE)) {
+        for (var type : java.util.List.of(RailgunModuleType.SPEED, RailgunModuleType.DISTANCE)) {
             for (var device : DeviceKind.values()) {
                 int expected = switch (device) {
                     case RAILGUN, TIANGONG -> 2;
@@ -43,7 +43,7 @@ class RailgunRangeModuleTest {
 
     @Test
     void eachInstalledUnitContributesOneTwoTimesMultiplier() {
-        var capabilities = RailgunModuleItem.capabilitiesFor(RailgunModuleType.RANGE);
+        var capabilities = RailgunModuleItem.capabilitiesFor(RailgunModuleType.DISTANCE);
         assertEquals(1, capabilities.size());
         var range = assertInstanceOf(DeviceCapability.RangeMultiplier.class, capabilities.getFirst());
         assertEquals(2.0D, range.factor());

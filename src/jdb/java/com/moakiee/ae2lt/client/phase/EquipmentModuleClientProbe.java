@@ -24,7 +24,7 @@ import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.EquipmentTuningSubmodule;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.celestweave.state.ArmorPersistentData;
 import com.moakiee.ae2lt.client.hub.DeviceHubKeyMappings;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
@@ -67,8 +67,8 @@ public final class EquipmentModuleClientProbe {
             case 0 -> {
                 CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(), true, mc.level.registryAccess());
                 var items = AE2LightningTech.MAIN_TAB.get().getDisplayItems();
-                for (var module : List.of(ModItems.MODULE_COMPENSATION, ModItems.RAILGUN_MODULE_CHARGE,
-                        ModItems.RAILGUN_MODULE_ACCELERATION, ModItems.RAILGUN_MODULE_RANGE)) {
+                for (var module : List.of(ModItems.MODULE_LIGHTNING_COMPENSATION, ModItems.MODULE_CHARGE,
+                        ModItems.MODULE_SPEED, ModItems.MODULE_DISTANCE)) {
                     if (items.stream().noneMatch(stack -> stack.is(module.get()))) {
                         finish(mc, "Missing from equipment tab " + module.getId());
                         return;
@@ -82,9 +82,9 @@ public final class EquipmentModuleClientProbe {
                     PhaseStorage.get(player).own(player).profile(player).current.remove(gear);
                     var stack = gear.item().getDefaultInstance();
                     ArmorPersistentData.setStructuralCore(stack, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-                    for (var module : List.of(ModItems.ENERGY_MODULE_T3.toStack(),
-                            helmet ? ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack() : ModItems.RAILGUN_MODULE_ACCELERATION.toStack(),
-                            helmet ? ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING.toStack() : ModItems.RAILGUN_MODULE_RANGE.toStack())) {
+                    for (var module : List.of(ModItems.MODULE_ENERGY_T3.toStack(),
+                            helmet ? ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.toStack() : ModItems.MODULE_SPEED.toStack(),
+                            helmet ? ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.toStack() : ModItems.MODULE_DISTANCE.toStack())) {
                         if (!CelestweaveArmorState.installOneModule(stack, player.registryAccess(), module))
                             failure = "Installation failed for " + module;
                     }
@@ -98,10 +98,10 @@ public final class EquipmentModuleClientProbe {
             }
             case 2 -> {
                 GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), 32, 32);
-                hit(screen, helmet ? "module:HEAD:@night_vision" : "module:LEGS:@acceleration");
+                hit(screen, helmet ? "module:HEAD:@visual_enhancement" : "module:LEGS:@speed");
             }
-            case 3 -> hit(screen, helmet ? "module:HEAD:@water_breathing" : "module:LEGS:@range");
-            case 4 -> hit(screen, helmet ? "check:HEAD:@night_vision/night_vision" : "next:LEGS:@acceleration/walk_speed_multiplier");
+            case 3 -> hit(screen, helmet ? "module:HEAD:@life_support" : "module:LEGS:@distance");
+            case 4 -> hit(screen, helmet ? "check:HEAD:@visual_enhancement/night_vision" : "next:LEGS:@speed/walk_speed_multiplier");
             case 5 -> {
                 Screenshot.grab(mc.gameDirectory, helmet ? "helmet.png" : "leggings.png", mc.getMainRenderTarget(), ignored -> {});
                 for (int i = 0; i < 4; i++) screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1);
@@ -111,7 +111,7 @@ public final class EquipmentModuleClientProbe {
                     var player = server.getPlayerList().getPlayer(uuid);
                     var stack = gear.find(player);
                     var functions = CelestweaveArmorState.collectSubmodules(stack, player.registryAccess());
-                    if (helmet && NightVisionSubmodule.grantsNightVision(stack))
+                    if (helmet && VisualEnhancementSubmodule.grantsNightVision(stack))
                         failure = "Night vision still on " + functions.getFirst().getConfigs(stack);
                     if (!helmet && EquipmentTuningSubmodule.SPEED
                             .multiplier(stack, "walk_speed_multiplier") != 1.5)
@@ -121,7 +121,7 @@ public final class EquipmentModuleClientProbe {
             case 6 -> {
                 if (helmet && screen.height < 308)
                     Screenshot.grab(mc.gameDirectory, "life-support.png", mc.getMainRenderTarget(), ignored -> {});
-                if (helmet && screen.hit("check:HEAD:@water_breathing/temperature") != ModList.get().isLoaded("ad_astra")) {
+                if (helmet && screen.hit("check:HEAD:@life_support/temperature") != ModList.get().isLoaded("ad_astra")) {
                     finish(mc, "Temperature control did not match Ad Astra availability");
                     return;
                 }
