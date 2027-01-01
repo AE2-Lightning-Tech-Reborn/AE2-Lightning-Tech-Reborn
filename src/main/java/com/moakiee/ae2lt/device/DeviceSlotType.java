@@ -7,6 +7,8 @@ public enum DeviceSlotType {
     CHEST_MODULE,
     LEGS_MODULE,
     FEET_MODULE,
+    CHARGE,
+    COMPENSATION,
     COMPUTE,
     ACCELERATION,
     RANGE,

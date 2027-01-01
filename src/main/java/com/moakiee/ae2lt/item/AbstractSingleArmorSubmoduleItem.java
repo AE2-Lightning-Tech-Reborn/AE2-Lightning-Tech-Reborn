@@ -1,19 +1,25 @@
 package com.moakiee.ae2lt.item;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 
-import com.moakiee.ae2lt.device.capability.DeviceCapability;
-import com.moakiee.ae2lt.device.module.ModuleTooltip;
+import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
 import com.moakiee.ae2lt.celestweave.ArmorPart;
+import com.moakiee.ae2lt.celestweave.MekanismProtectionRules;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleItem;
+import com.moakiee.ae2lt.celestweave.module.ShieldSubmodule;
+import com.moakiee.ae2lt.device.capability.DeviceCapability;
+import com.moakiee.ae2lt.device.module.ModuleTooltip;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 
 public abstract class AbstractSingleArmorSubmoduleItem extends Item implements CelestweaveArmorSubmoduleItem {
     private final ArmorPart armorPart;
@@ -45,6 +51,20 @@ public abstract class AbstractSingleArmorSubmoduleItem extends Item implements C
     @Override
     public List<DeviceCapability> capabilities(ItemStack stack) {
         return capabilityFactory.apply(stack.copyWithCount(1));
+    }
+
+    @Override
+    public List<DeviceCapability> armorCapabilities(LivingEntity wearer, ItemStack armor, ItemStack module,
+            CelestweaveArmorSubmodule function) {
+        if (!(function instanceof ShieldSubmodule shield)) return capabilities(module);
+        var result = new ArrayList<>(capabilities(module));
+        if (shield.reflects(armor)) {
+            result.add(new DeviceCapability.ReflectTuning(0.30D, ArmorOverloadRules.REFLECT_ACTIVE_COST_FE_PER_DAMAGE));
+        }
+        if (EquipmentIntegrations.MEKANISM) {
+            result.add(new DeviceCapability.DamageTypeImmunity(MekanismProtectionRules.LASER));
+        }
+        return List.copyOf(result);
     }
 
     @Override

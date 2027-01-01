@@ -1,13 +1,14 @@
 package com.moakiee.ae2lt.celestweave;
 
-import com.moakiee.ae2lt.config.AE2LTCommonConfig;
-
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+
+import com.moakiee.ae2lt.config.AE2LTCommonConfig;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 
 public final class PurificationEffectRules {
     public static final TagKey<MobEffect> MEKANISM_SPEED_UP_BLACKLIST = TagKey.create(
@@ -21,7 +22,7 @@ public final class PurificationEffectRules {
         if (effect == null || !isConfiguredCategory(effect.getEffect().value().getCategory())) {
             return false;
         }
-        return !effect.getEffect().is(MEKANISM_SPEED_UP_BLACKLIST);
+        return !EquipmentIntegrations.MEKANISM || !effect.getEffect().is(MEKANISM_SPEED_UP_BLACKLIST);
     }
 
     private static boolean isConfiguredCategory(MobEffectCategory category) {

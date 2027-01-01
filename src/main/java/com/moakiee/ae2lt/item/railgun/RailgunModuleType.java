@@ -8,7 +8,8 @@ import net.minecraft.util.StringRepresentable;
 import com.mojang.serialization.Codec;
 
 public enum RailgunModuleType implements StringRepresentable {
-    CORE("core"),
+    CHARGE("charge"),
+    COMPENSATION("compensation"),
     COMPUTE("compute"),
     ACCELERATION("acceleration"),
     OVERLOAD_EXECUTION("overload_execution"),

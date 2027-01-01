@@ -2,8 +2,10 @@ package com.moakiee.ae2lt.item.railgun;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -13,13 +15,21 @@ import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 import com.moakiee.ae2lt.device.module.ModuleTooltip;
-import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.celestweave.ArmorOverloadRules;
+import com.moakiee.ae2lt.celestweave.ArmorPart;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
+import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
+import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
+import com.moakiee.ae2lt.celestweave.module.EquipmentTuningSubmodule;
+import com.moakiee.ae2lt.celestweave.module.ReachSubmodule;
 import com.moakiee.ae2lt.tiangong.MeleeSettings;
 
-public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem {
+public class RailgunModuleItem extends Item implements ArmorFunctions {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
     private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
-    private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(DeviceKind.RAILGUN, DeviceKind.CELESTWEAVE_CORE);
+    private static final Set<DeviceKind> TUNING = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG,
+            DeviceKind.CELESTWEAVE_CORE, DeviceKind.CELESTWEAVE_CONDUIT, DeviceKind.CELESTWEAVE_STRIDE);
+    private static final Set<DeviceKind> ALL_DEVICES = Set.of(DeviceKind.values());
 
     private final RailgunModuleType type;
 
@@ -38,7 +48,7 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
+            case CHARGE, COMPENSATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
             case COMPUTE, ACCELERATION, RANGE -> 2;
         };
     }
@@ -50,9 +60,10 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     private static Set<DeviceKind> devices(RailgunModuleType type) {
         return switch (type) {
-            case COMPUTE, ACCELERATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
-            case CORE -> CORE_ACCEPTS;
-            case RANGE, EHV_BEAM -> RAILGUN_ONLY;
+            case COMPUTE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
+            case COMPENSATION -> ALL_DEVICES;
+            case ACCELERATION, RANGE -> TUNING;
+            case CHARGE, EHV_BEAM -> RAILGUN_ONLY;
         };
     }
 
@@ -63,7 +74,8 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     private static DeviceSlotType slot(RailgunModuleType type) {
         return switch (type) {
-            case CORE -> DeviceSlotType.CORE;
+            case CHARGE -> DeviceSlotType.CHARGE;
+            case COMPENSATION -> DeviceSlotType.COMPENSATION;
             case COMPUTE -> DeviceSlotType.COMPUTE;
             case ACCELERATION -> DeviceSlotType.ACCELERATION;
             case RANGE -> DeviceSlotType.RANGE;
@@ -79,10 +91,17 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     }
 
     static boolean accepts(RailgunModuleType type, DeviceKind deviceKind, DeviceSlotType slotType) {
-        if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
-            return slotType == DeviceSlotType.CHEST_MODULE;
-        }
-        return deviceKind != null && slotType == slot(type) && devices(type).contains(deviceKind);
+        return deviceKind != null && devices(type).contains(deviceKind) && slotType == deviceKind.moduleSlot(slot(type));
+    }
+
+    @Override
+    public int installLimit(ItemStack stack, DeviceKind target) {
+        return limit(type, target);
+    }
+
+    static int limit(RailgunModuleType type, DeviceKind target) {
+        if (!accepts(type, target, target.moduleSlot(slot(type)))) return 0;
+        return HANDHELD.contains(target) ? maxInstallAmount(type) : 1;
     }
 
     @Override
@@ -99,7 +118,8 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
         // Per-stack contribution. Aggregation (count of N modules) is done by services
         // iterating the resolver output — the same way the legacy *Count() helpers worked.
         return switch (type) {
-            case CORE -> List.of(new DeviceCapability.LightningCompensation(
+            case CHARGE -> List.of();
+            case COMPENSATION -> List.of(new DeviceCapability.LightningCompensation(
                     LightningCompensationPolicy.DEFAULT_HIGH_VOLTAGE_PER_EXTREME_HIGH_VOLTAGE));
             case COMPUTE -> List.of(
                     new DeviceCapability.ChainTuning(2, 1, 0),
@@ -112,6 +132,36 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     }
 
     @Override
+    public void collectSubmodules(ArmorPart part, ItemStack stack, Consumer<CelestweaveArmorSubmodule> output) {
+        if (!accepts(part.deviceKind(), part.moduleSlot())) return;
+        switch (type) {
+            case COMPENSATION -> output.accept(EquipmentTuningSubmodule.COMPENSATION);
+            case ACCELERATION -> output.accept(EquipmentTuningSubmodule.SPEED);
+            case RANGE -> {
+                switch (part) {
+                    case CHEST -> output.accept(ReachSubmodule.INSTANCE);
+                    case LEGS -> output.accept(EquipmentTuningSubmodule.DISTANCE);
+                    case FEET -> output.accept(DashSubmodule.INSTANCE);
+                    case HEAD -> {}
+                }
+            }
+            default -> {}
+        }
+    }
+
+    @Override
+    public List<DeviceCapability> armorCapabilities(LivingEntity wearer, ItemStack armor, ItemStack module,
+            CelestweaveArmorSubmodule function) {
+        if (function == EquipmentTuningSubmodule.COMPENSATION) return capabilitiesFor(type);
+        if (function == ReachSubmodule.INSTANCE) return List.of(new DeviceCapability.InteractionRange(),
+                new DeviceCapability.PassiveDrain(ArmorOverloadRules.REACH_EXTENSION_PASSIVE_DRAIN_FE));
+        if (function == DashSubmodule.INSTANCE) return List.of(new DeviceCapability.DashEffect(1.8D, 40),
+                new DeviceCapability.ActiveCost("dash", ArmorOverloadRules.DASH_ACTIVE_COST_FE));
+        return List.of(new DeviceCapability.MovementAssist(),
+                new DeviceCapability.PassiveDrain(ArmorOverloadRules.MOVEMENT_ASSIST_PASSIVE_DRAIN_FE));
+    }
+
+    @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
@@ -121,7 +171,9 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
             tooltip.accept(Component.translatable("ae2lt.phase.melee.execution",
                     type == RailgunModuleType.OVERLOAD_EXECUTION ? MeleeSettings.OVERLOAD_BASE_DAMAGE : "∞"));
         }
-        if (type == RailgunModuleType.MAGNET) {
+        if (type == RailgunModuleType.CHARGE || type == RailgunModuleType.COMPENSATION || type == RailgunModuleType.RANGE) {
+            tooltip.accept(Component.translatable("ae2lt.railgun." + type.getSerializedName() + ".tooltip"));
+        } else if (type == RailgunModuleType.MAGNET) {
             tooltip.accept(Component.translatable("ae2lt.phase.magnet_hint"));
         } else if (type == RailgunModuleType.EHV_BEAM) {
             tooltip.accept(Component.translatable("ae2lt.railgun.ehv_beam.tooltip"));

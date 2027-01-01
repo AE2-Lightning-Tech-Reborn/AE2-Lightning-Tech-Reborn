@@ -44,12 +44,12 @@ public final class RailgunChargeService {
             return;
         }
         var mods = RailgunModuleStorage.effective(stack);
-        if (!mods.hasCore() || !RailgunStructuralCore.hasCore(stack)) {
-            if (mods.hasCore()) {
+        if (!RailgunModuleStorage.canCharge(stack) || !RailgunStructuralCore.hasCore(stack)) {
+            if (RailgunModuleStorage.canCharge(stack)) {
                 RailgunFireService.sendFail(player, "ae2lt.railgun.structural_core_required");
             } else {
                 com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(
-                        player, RailgunModuleStorage.missingCoreModuleMessage(stack), true);
+                        player, RailgunModuleStorage.missingChargeMessage(stack), true);
             }
             player.stopUsingItem();
             return;
