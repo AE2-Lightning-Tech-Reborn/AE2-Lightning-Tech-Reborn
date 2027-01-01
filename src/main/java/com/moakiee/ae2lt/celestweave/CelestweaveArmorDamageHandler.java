@@ -12,7 +12,6 @@ import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -20,6 +19,7 @@ import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
+import com.moakiee.ae2lt.celestweave.module.ShieldSubmodule;
 import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorShieldPayment;
 import com.moakiee.ae2lt.celestweave.module.MultidimensionalProtectionSubmodule;
@@ -91,25 +91,14 @@ public final class CelestweaveArmorDamageHandler {
                     event.setAmount(afterMitigation);
                 }
                 if (afterMitigation <= 0.0F) {
-                    if (!isReflectingDamage()) {
-                        reflectIncomingDamage(player, event.getSource(), event.getOriginalAmount());
-                    }
                     event.setCanceled(true);
-                    return;
-                }
-                if (!isHitFeedbackEnabled(mitigation.armor(), staged.stage())) {
+                } else if (!isHitFeedbackEnabled(mitigation.armor(), staged.stage())) {
                     markSuppressShieldHitFeedback(player);
                 }
             }
         }
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onPre(LivingDamageEvent.Pre event) {
-        LivingEntity player = event.getEntity();
-        if (!ArmorWearer.canRun(player)) return;
         if (!isReflectingDamage()) {
-            reflectIncomingDamage(player, event.getSource(), event.getOriginalDamage());
+            reflectIncomingDamage(player, event.getSource(), event.getOriginalAmount());
         }
     }
 
@@ -157,6 +146,7 @@ public final class CelestweaveArmorDamageHandler {
                 || source.is(DamageTypes.ON_FIRE)
                 || source.is(DamageTypes.LAVA)
                 || source.is(DamageTypes.HOT_FLOOR)
+                || source.is(DamageTypes.FLY_INTO_WALL)
                 || source.is(DamageTypes.IN_WALL)
                 || source.is(DamageTypes.CRAMMING)
                 || source.is(DamageTypes.CACTUS)
@@ -226,13 +216,7 @@ public final class CelestweaveArmorDamageHandler {
     }
 
     private static boolean isHitFeedbackEnabled(ItemStack armor, String stage) {
-        if (MultidimensionalProtectionSubmodule.ID.equals(stage)) {
-            return MultidimensionalProtectionSubmodule.isHitFeedbackEnabled(armor);
-        }
-        if (OverloadProtectionSubmodule.ID.equals(stage)) {
-            return OverloadProtectionSubmodule.isHitFeedbackEnabled(armor);
-        }
-        return ResistanceSubmodule.isHitFeedbackEnabled(armor, stage);
+        return ShieldSubmodule.forStage(stage).hitFeedback(armor);
     }
 
     public static boolean shouldSuppressShieldHitFeedback(LivingEntity entity) {
@@ -268,7 +252,7 @@ public final class CelestweaveArmorDamageHandler {
     }
 
     private static void reflectIncomingDamage(LivingEntity player, DamageSource source, float incomingDamage) {
-        if (!(source.getEntity() instanceof LivingEntity attacker)) return;
+        if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == player || isEnvironmentDamage(source)) return;
         float reflected = collectReflectedDamage(player, incomingDamage);
         if (reflected > 0.0F) {
             hurtWithReflectGuard(attacker, source, reflected);
@@ -296,14 +280,12 @@ public final class CelestweaveArmorDamageHandler {
         if (damage <= 0.0F) {
             return 0.0F;
         }
-        float reflected = 0.0F;
         for (var active : ArmorCapabilityCollector.collectPerInstalledUnit(player)) {
             if (!(active.capability() instanceof DeviceCapability.ReflectTuning reflect)
                     || reflect.reflectPct() <= 0.0D) {
                 continue;
             }
-            float remaining = Math.max(0.0F, damage - reflected);
-            float amount = Math.min(remaining, damage * (float) reflect.reflectPct());
+            float amount = (float) Math.min(damage, damage * reflect.reflectPct());
             if (amount <= 0.0F) {
                 continue;
             }
@@ -314,14 +296,11 @@ public final class CelestweaveArmorDamageHandler {
                     cost);
             if (!payment.paid()) {
                 ArmorResourceFeedback.noFe(player);
-                continue;
+                return 0.0F;
             }
-            reflected += amount;
-            if (reflected >= damage) {
-                break;
-            }
+            return amount;
         }
-        return reflected;
+        return 0.0F;
     }
 
 }

@@ -27,7 +27,7 @@ import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleOptionUi;
 import com.moakiee.ae2lt.celestweave.module.DashSubmodule;
-import com.moakiee.ae2lt.celestweave.module.SaturationSubmodule;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.item.railgun.RailgunEnergyRules;
 import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
@@ -308,7 +308,7 @@ final class PhaseRows {
                             appendRow(details, sub.name().copy().append(" · ").append(option.label()), option.value());
                     }
                     int cooldown = sub == DashSubmodule.INSTANCE ? DashSubmodule.getCooldown(stack, s.player)
-                            : sub == SaturationSubmodule.INSTANCE ? SaturationSubmodule.getCooldown(stack, s.player) : -1;
+                            : sub == WaterBreathingSubmodule.INSTANCE ? WaterBreathingSubmodule.getCooldown(stack, s.player) : -1;
                     if (cooldown >= 0) appendRow(details, sub.name(), tr("module_cooldown", Math.ceilDiv(cooldown, 20)));
                 }
             } else {
@@ -585,8 +585,8 @@ final class PhaseRows {
                     || s.gear == Gear.TOOL && !TiangongModuleStorage.isSharedModule(item)
                     && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
-        if (s.gear == Gear.GUN && !projection.gun().hasCore()) {
-            line(page, "projected", ModItems.RAILGUN_MODULE_CORE.get(), RailgunModuleStorage.missingCoreModuleMessage(stack)).state(-1).add();
+        if (s.gear == Gear.GUN && !projection.gun().hasCharge()) {
+            line(page, "projected", ModItems.RAILGUN_MODULE_CHARGE.get(), RailgunModuleStorage.missingChargeMessage(stack)).state(-1).add();
         } else if (modules.isEmpty()) line(page, "projected", Items.CHEST, tr("empty")).add();
         for (var item : modules) {
             line(page, "projected", item.getItem(), item.getHoverName().copy().append(" ×" + item.getCount()))
@@ -1030,8 +1030,8 @@ final class PhaseRows {
             if (!ctx.usable(gear)) return Map.of();
             var current = ctx.current(gear);
             var setup = custom && !ctx.selected(gear).isEmpty() ? ctx.custom(gear)
-                    : PhaseResolver.capture(s.player.registryAccess(), gear, ctx.equipment.get(gear), current);
-            targets.put(gear, new Setup(setup.tool(), Map.of(), setup.options(), setup.gun()));
+                    : PhaseResolver.snapshot(s.player.registryAccess(), gear, ctx.equipment.get(gear), current);
+            targets.put(gear, setup);
         }
         return targets;
     }
@@ -1155,7 +1155,8 @@ final class PhaseRows {
             for (var entry : setup.options().entrySet()) {
                 String key = entry.getKey();
                 String value = entry.getValue();
-                if (key.equals(HandheldModules.DESTINATION) || key.equals(HandheldModules.MODE)) continue;
+                if (key.equals(HandheldModules.DESTINATION) || key.equals(HandheldModules.MODE)
+                        || PhaseProjection.pausedOption(key)) continue;
                 if (ModuleInventory.mythicOption(key)) {
                     var label = ModItems.MYTHIC_MODULE != null
                             ? MythicIntegration.optionSummary(gear, setup.tool(), key, value)

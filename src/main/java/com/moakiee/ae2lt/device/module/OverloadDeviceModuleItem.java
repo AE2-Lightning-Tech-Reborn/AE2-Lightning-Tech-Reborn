@@ -40,6 +40,13 @@ public interface OverloadDeviceModuleItem {
         return 0;
     }
 
+    /** Zero rejects this target. Unbounded modules are limited by the storage at the call site. */
+    default int installLimit(ItemStack stack, DeviceKind target) {
+        if (!accepts(target, target.moduleSlot(acceptableSlot()))) return 0;
+        int max = getMaxInstallAmount();
+        return max > 0 ? max : Integer.MAX_VALUE;
+    }
+
     List<DeviceCapability> capabilities(ItemStack stack);
 
     @Nullable

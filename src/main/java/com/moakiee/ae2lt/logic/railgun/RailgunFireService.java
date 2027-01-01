@@ -25,6 +25,7 @@ import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.item.railgun.RailgunChargeTier;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.me.key.LightningKey;
@@ -103,11 +104,11 @@ public final class RailgunFireService {
             sendFail(player, "ae2lt.railgun.structural_core_required");
             return;
         }
-        RailgunModuleEntries mods = com.moakiee.ae2lt.item.railgun.RailgunModuleStorage.effective(stack);
-        if (!mods.hasCore()) {
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
+        if (!RailgunModuleStorage.canCharge(stack)) {
             if (player != null) {
                 com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(
-                        player, com.moakiee.ae2lt.item.railgun.RailgunModuleStorage.missingCoreModuleMessage(stack), true);
+                        player, RailgunModuleStorage.missingChargeMessage(stack), true);
             }
             return;
         }

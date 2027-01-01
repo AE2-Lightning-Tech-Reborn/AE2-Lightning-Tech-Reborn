@@ -25,12 +25,22 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     private static int sharedLimit(ItemStack stack) {
         if (stack.getItem() instanceof ArmorEnergyModuleItem) return 1;
-        return stack.getItem() instanceof RailgunModuleItem module && module.acceptableDevices().contains(DeviceKind.TIANGONG)
-                ? module.getMaxInstallAmount() : 0;
+        return stack.getItem() instanceof RailgunModuleItem module
+                ? module.installLimit(stack, DeviceKind.TIANGONG) : 0;
     }
 
     private static TiangongModuleEntries physical(ItemStack device) {
         return device.getOrDefault(ModDataComponents.TIANGONG_MODULES, TiangongModuleEntries.EMPTY);
+    }
+
+    static boolean pausedInForm(ItemStack module, Form form) {
+        return form != Form.RAILGUN && (module.is(ModItems.RAILGUN_MODULE_RANGE)
+                || module.is(ModItems.MODULE_COMPENSATION) || module.is(ModItems.RAILGUN_MODULE_EHV_BEAM));
+    }
+
+    static boolean activeInForm(ItemStack module, Form form) {
+        if (form == Form.RAILGUN && module.is(ModItems.RAILGUN_MODULE_EHV_BEAM)) return true;
+        return isSharedModule(module) && !pausedInForm(module, form);
     }
 
     public static RailgunModuleEntries effective(ItemStack device) {
@@ -40,7 +50,8 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         if (device.has(ModDataComponents.PHASE_OWNER)) return RailgunModuleEntries.EMPTY;
         var entries = physical(device).entries();
         if (entries.isEmpty()) return RailgunModuleEntries.EMPTY;
-        return new RailgunModuleEntries(entries.stream().filter(TiangongModuleStorage::isSharedModule).toList());
+        var form = Form.of(device);
+        return new RailgunModuleEntries(entries.stream().filter(module -> activeInForm(module, form)).toList());
     }
 
     @Override

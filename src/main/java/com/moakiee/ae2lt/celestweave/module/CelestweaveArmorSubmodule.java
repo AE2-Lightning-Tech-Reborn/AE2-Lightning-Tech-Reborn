@@ -23,6 +23,10 @@ public interface CelestweaveArmorSubmodule extends OverloadDeviceSubmodule {
         return true;
     }
 
+    default boolean supportsOption(@Nullable LivingEntity wearer, String key) {
+        return supportsWearer(wearer);
+    }
+
     // Keep the existing Player hooks for third-party modules. Generic hooks never pass the owner.
     default void onInstalled(@Nullable LivingEntity wearer, Dist dist, ItemStack armor) {
         onInstalled(wearer instanceof Player player ? player : null, dist, armor);

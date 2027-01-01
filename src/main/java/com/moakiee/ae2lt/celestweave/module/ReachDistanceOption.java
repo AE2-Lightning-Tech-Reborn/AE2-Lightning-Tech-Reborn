@@ -4,9 +4,9 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 public enum ReachDistanceOption {
-    ONE("1x", 2.0D, 1.0D),
-    TWO("2x", 4.0D, 2.0D),
-    FOUR("4x", 8.0D, 4.0D);
+    ONE("+2 / +1", 2.0D, 1.0D),
+    TWO("+4 / +2", 4.0D, 2.0D),
+    FOUR("+8 / +4", 8.0D, 4.0D);
 
     public static final String CONFIG_KEY = "reach_range";
 
