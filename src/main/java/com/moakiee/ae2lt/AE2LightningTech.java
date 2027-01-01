@@ -15,6 +15,7 @@ import com.moakiee.ae2lt.registry.ModRecipeTypes;
 import com.moakiee.ae2lt.registry.ModSounds;
 import com.moakiee.ae2lt.registry.ModStructureTypes;
 import com.moakiee.ae2lt.registry.LegacyRegistryAliases;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.integration.ae2wtlib.Ae2wtlibIntegration;
 import com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration;
 import com.moakiee.ae2lt.network.NetworkInit;
@@ -336,18 +337,13 @@ public class AE2LightningTech {
                         // 苍穹织雷头部模块
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING);
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_SATURATION);
 
                         // 苍穹织雷胸部模块
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_REACH_EXTENSION);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD);
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_REFLECT);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_OVERLOAD_PROTECTION);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_PURIFICATION);
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_RADIATION_PROTECTION);
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_LASER_PROTECTION);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_PHASE_LOCK);
 
                         // 苍穹织雷腿部模块
@@ -355,9 +351,7 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT);
 
                         // 苍穹织雷足部模块
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_DASH);
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_DIG_AFFINITY);
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST);
 
                         // 电磁炮与模块
                         acceptCreative(output, ModItems.TIANGONG);
@@ -370,7 +364,8 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.TRIDENT_FORM_MODULE);
                         acceptCreative(output, ModItems.RAILGUN_FORM_MODULE);
                         acceptCreative(output, ModItems.ELECTROMAGNETIC_RAILGUN);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_CORE);
+                        acceptCreative(output, ModItems.RAILGUN_MODULE_CHARGE);
+                        acceptCreative(output, ModItems.MODULE_COMPENSATION);
                         acceptCreative(output, ModItems.RAILGUN_MODULE_COMPUTE);
                         acceptCreative(output, ModItems.RAILGUN_MODULE_ACCELERATION);
                         acceptCreative(output, ModItems.RAILGUN_MODULE_RANGE);
@@ -489,7 +484,7 @@ public class AE2LightningTech {
         // AttachCapabilitiesEvent is generic and must be registered through addGenericListener.
         // Reuse this already-registered ItemStack listener for the optional Mekanism providers;
         // registering a second listener from RegisterCapabilitiesEvent crashes Forge's mod load.
-        if (ModList.get().isLoaded("mekanism")) {
+        if (EquipmentIntegrations.MEKANISM) {
             MekanismArmorIntegration.attachCapabilities(event);
         }
 
@@ -881,6 +876,9 @@ public class AE2LightningTech {
         event.enqueueWork(() -> {
             com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine.registerLoopFallback(
                     com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning::capture);
+            if (EquipmentIntegrations.AD_ASTRA) {
+                com.moakiee.ae2lt.integration.adastra.AdAstraLifeSupport.register();
+            }
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();
             com.moakiee.ae2lt.event.FloatingMatterBrewingHandler.register();
             appeng.api.networking.GridServices.register(

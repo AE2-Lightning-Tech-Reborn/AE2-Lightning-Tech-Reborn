@@ -318,6 +318,7 @@ dependencies {
     }
 
     compileOnly fg.deobf("mekanism:Mekanism:${mekanism_version}:all")
+    compileOnly fg.deobf("maven.modrinth:ad-astra:8EwzHQkx")
     compileOnly fg.deobf("maven.modrinth:titanium:${titanium_version}")
     if ((findProperty('enable_mekanism_runtime') ?: 'true').toBoolean()) {
         runtimeOnly fg.deobf("mekanism:Mekanism:${mekanism_version}:all")

@@ -487,7 +487,9 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         var submodules = CelestweaveArmorState.collectSubmodules(deviceStack, player.level().registryAccess());
         if (selectedModuleIndex < 0 || selectedModuleIndex >= submodules.size()) return;
         var submodule = submodules.get(selectedModuleIndex);
-        var configs = submodule.getConfigs(deviceStack);
+        LivingEntity target = wearer == null ? player : wearer;
+        var configs = submodule.getConfigs(deviceStack).stream()
+                .filter(option -> submodule.supportsOption(target, option.key())).toList();
         if (optionIndex < 0 || optionIndex >= configs.size()) return;
         var config = configs.get(optionIndex);
         var next = config.nextValue();
