@@ -56,7 +56,8 @@ public abstract class AbstractCelestweaveArmorSubmodule implements CelestweaveAr
             return false;
         }
 
-        boolean knownConfig = getConfigs(armor).stream().anyMatch(config -> config.key().equals(key));
+        boolean knownConfig = getConfigs(armor).stream().anyMatch(config -> config.key().equals(key)
+                && config.editable() && (value == null || config.choices().stream().anyMatch(c -> c.value().equals(value))));
         if (!knownConfig) {
             return false;
         }
@@ -127,6 +128,17 @@ public abstract class AbstractCelestweaveArmorSubmodule implements CelestweaveAr
 
     protected CelestweaveArmorSubmoduleConfigChoice choice(Tag value, Component label) {
         return new CelestweaveArmorSubmoduleConfigChoice(value, label);
+    }
+
+    protected boolean enabled(ItemStack armor, String key) {
+        var options = getOptions(armor);
+        return !options.contains(key, Tag.TAG_BYTE) || options.getBoolean(key);
+    }
+
+    protected CelestweaveArmorSubmoduleConfig toggle(ItemStack armor, String key) {
+        return config(key, Component.translatable("ae2lt.celestweave.config." + key),
+                ByteTag.valueOf(enabled(armor, key)), booleanChoices(),
+                Component.translatable("ae2lt.celestweave.config." + key + ".hint"));
     }
 
     protected List<CelestweaveArmorSubmoduleConfigChoice> booleanChoices() {

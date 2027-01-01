@@ -16,16 +16,19 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.TickEvent.PlayerTickEvent;
 
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.SaturationSubmodule;
+import com.moakiee.ae2lt.celestweave.module.HelmetEffects;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector.ActiveCapability;
 import com.moakiee.ae2lt.celestweave.service.ArmorInteractionRangeService;
@@ -123,9 +126,9 @@ public final class CelestweaveArmorUtilityHandler {
     public static void onBreakSpeed(PlayerEvent.BreakSpeed event) {
         Player player = event.getEntity();
         var capabilities = ArmorCapabilityCollector.collectPerInstalledStack(player);
+        double miningMultiplier = ArmorMovementAssistService.miningSpeedMultiplier(capabilities);
         double underwaterMultiplier = 1.0D;
         double airborneMultiplier = 1.0D;
-        ActiveCapability pulseSource = null;
         for (var active : capabilities) {
             if (!(active.capability() instanceof DeviceCapability.DigAffinity dig)) {
                 continue;
@@ -135,20 +138,16 @@ public final class CelestweaveArmorUtilityHandler {
             } else if ("airborne".equals(dig.env())) {
                 airborneMultiplier = Math.max(airborneMultiplier, dig.speedMul());
             }
-            pulseSource = active;
-        }
-        if (pulseSource == null) {
-            return;
         }
 
         boolean underwater = player.isEyeInFluid(FluidTags.WATER) || player.isUnderWater();
         boolean airborne = !player.onGround();
-        double multiplier = digSpeedMultiplier(
+        double multiplier = miningMultiplier * digSpeedMultiplier(
                 underwater,
                 airborne,
                 underwaterMultiplier,
                 airborneMultiplier);
-        if (multiplier <= 1.0D) {
+        if (Math.abs(multiplier - 1.0D) <= 1.0E-6D) {
             return;
         }
 
@@ -156,8 +155,41 @@ public final class CelestweaveArmorUtilityHandler {
     }
 
     @SubscribeEvent
+    public static void onLivingJump(LivingEvent.LivingJumpEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (!ArmorWearer.isEligible(entity)) {
+            return;
+        }
+        double jump = ArmorMovementAssistService.jumpHeightMultiplier(
+                ArmorCapabilityCollector.collectPerInstalledStack(entity));
+        if (Math.abs(jump - 1.0D) <= 1.0E-6D) {
+            return;
+        }
+        var motion = entity.getDeltaMovement();
+        // Vertical impulse scales with the square root of the requested jump height.
+        entity.setDeltaMovement(motion.x, motion.y * Math.sqrt(Math.max(0.0D, jump)), motion.z);
+    }
+
+    @SubscribeEvent
+    public static void onMobEffectRemove(MobEffectEvent.Remove event) {
+        LivingEntity entity = event.getEntity();
+        if (!entity.level().isClientSide() && event.getEffect() != null) {
+            HelmetEffects.onEffectRemoved(entity, event.getEffect());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMobEffectExpired(MobEffectEvent.Expired event) {
+        LivingEntity entity = event.getEntity();
+        if (!entity.level().isClientSide() && event.getEffectInstance() != null) {
+            HelmetEffects.onEffectRemoved(entity, event.getEffectInstance().getEffect());
+        }
+    }
+
+    @SubscribeEvent
     public static void onMobEffectApplicable(MobEffectEvent.Applicable event) {
         LivingEntity player = event.getEntity();
+        if (!player.level().isClientSide()) HelmetEffects.yieldToExternalEffect(player, event.getEffectInstance());
         if (!ArmorWearer.canRun(player)
                 || !PurificationEffectRules.canPurify(event.getEffectInstance())) {
             return;
@@ -176,6 +208,9 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.PurificationTuning purification)) {
                 continue;
             }
+            if (EquipmentIntegrations.MEKANISM) {
+                com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration.tickRadiationRegeneration(player);
+            }
             int period = Math.max(1, purification.periodTicks());
             if (player.tickCount % period != 0) {
                 continue;
@@ -185,7 +220,7 @@ public final class CelestweaveArmorUtilityHandler {
         }
     }
 
-    private static int purifyEffects(LivingEntity player, int maxEffects) {
+    public static int purifyEffects(LivingEntity player, int maxEffects) {
         int removed = 0;
         for (var effect : List.copyOf(player.getActiveEffects())) {
             if (removed >= maxEffects) {
@@ -209,7 +244,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (!(active.capability() instanceof DeviceCapability.FoodSustain foodSustain)) {
                 continue;
             }
-            if (SaturationSubmodule.getCooldown(active.armor(), player) > 0) {
+            if (WaterBreathingSubmodule.getCooldown(active.armor(), player) > 0) {
                 continue;
             }
             int intervalTicks = Math.max(1, foodSustain.checkIntervalTicks());
@@ -219,7 +254,7 @@ public final class CelestweaveArmorUtilityHandler {
             int currentFood = foodData.getFoodLevel();
             float currentSaturation = foodData.getSaturationLevel();
             if (currentFood >= targetFood && currentSaturation >= targetSaturation) {
-                SaturationSubmodule.setCooldown(active.armor(), player, intervalTicks);
+                WaterBreathingSubmodule.setCooldown(active.armor(), player, intervalTicks);
                 return;
             }
             if (currentFood < targetFood) {
@@ -228,7 +263,7 @@ public final class CelestweaveArmorUtilityHandler {
             if (currentSaturation < targetSaturation) {
                 foodData.setSaturation(Math.max(currentSaturation, targetSaturation));
             }
-            SaturationSubmodule.setCooldown(active.armor(), player, intervalTicks);
+            WaterBreathingSubmodule.setCooldown(active.armor(), player, intervalTicks);
             return;
         }
     }
@@ -240,7 +275,8 @@ public final class CelestweaveArmorUtilityHandler {
             return;
         }
         for (var active : capabilities) {
-            if (active.capability() instanceof DeviceCapability.StagedMitigation staged
+            if (active.capability() instanceof DeviceCapability.PurificationTuning
+                    || active.capability() instanceof DeviceCapability.StagedMitigation staged
                     && ArmorMitigationRules.extinguishesFire(staged.stage())) {
                 player.clearFire();
                 player.setRemainingFireTicks(0);

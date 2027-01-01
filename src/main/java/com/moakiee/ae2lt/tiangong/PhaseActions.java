@@ -215,6 +215,8 @@ public final class PhaseActions {
     }
 
     boolean apply(String name, Map<Gear, Setup> targets, boolean force) {
+        if (targets.entrySet().stream().anyMatch(e ->
+                !PhaseProjection.validSetup(e.getKey(), e.getValue()))) return false;
         var check = preview(targets);
         if (check.allowed().isEmpty() || !force && !check.valid()) return false;
         if (!name.isEmpty()) {

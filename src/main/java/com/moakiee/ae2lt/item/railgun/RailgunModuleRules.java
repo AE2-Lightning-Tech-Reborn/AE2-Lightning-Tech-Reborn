@@ -12,31 +12,37 @@ import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 final class RailgunModuleRules {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
     private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
-    private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(
+    private static final Set<DeviceKind> TUNING = Set.of(
             DeviceKind.RAILGUN,
-            DeviceKind.CELESTWEAVE_CORE);
+            DeviceKind.TIANGONG,
+            DeviceKind.CELESTWEAVE_CORE,
+            DeviceKind.CELESTWEAVE_CONDUIT,
+            DeviceKind.CELESTWEAVE_STRIDE);
+    private static final Set<DeviceKind> ALL_DEVICES = Set.of(DeviceKind.values());
 
     private RailgunModuleRules() {
     }
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
+            case CHARGE, COMPENSATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
             case COMPUTE, ACCELERATION, RANGE -> 2;
         };
     }
 
     static Set<DeviceKind> acceptableDevices(RailgunModuleType type) {
         return switch (type) {
-            case COMPUTE, ACCELERATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
-            case CORE -> CORE_ACCEPTS;
-            case RANGE, EHV_BEAM -> RAILGUN_ONLY;
+            case COMPUTE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
+            case COMPENSATION -> ALL_DEVICES;
+            case ACCELERATION, RANGE -> TUNING;
+            case CHARGE, EHV_BEAM -> RAILGUN_ONLY;
         };
     }
 
     static DeviceSlotType acceptableSlot(RailgunModuleType type) {
         return switch (type) {
-            case CORE -> DeviceSlotType.CORE;
+            case CHARGE -> DeviceSlotType.CHARGE;
+            case COMPENSATION -> DeviceSlotType.COMPENSATION;
             case COMPUTE -> DeviceSlotType.COMPUTE;
             case ACCELERATION -> DeviceSlotType.ACCELERATION;
             case RANGE -> DeviceSlotType.RANGE;
@@ -47,15 +53,22 @@ final class RailgunModuleRules {
     }
 
     static boolean accepts(RailgunModuleType type, DeviceKind deviceKind, DeviceSlotType slotType) {
-        if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
-            return slotType == DeviceSlotType.CHEST_MODULE;
+        return deviceKind != null
+                && acceptableDevices(type).contains(deviceKind)
+                && slotType == deviceKind.moduleSlot(acceptableSlot(type));
+    }
+
+    static int installLimit(RailgunModuleType type, DeviceKind target) {
+        if (target == null || !accepts(type, target, target.moduleSlot(acceptableSlot(type)))) {
+            return 0;
         }
-        return deviceKind != null && slotType == acceptableSlot(type) && acceptableDevices(type).contains(deviceKind);
+        return HANDHELD.contains(target) ? maxInstallAmount(type) : 1;
     }
 
     static List<DeviceCapability> capabilitiesFor(RailgunModuleType type) {
         return switch (type) {
-            case CORE -> List.of(new DeviceCapability.LightningCompensation(
+            case CHARGE -> List.of();
+            case COMPENSATION -> List.of(new DeviceCapability.LightningCompensation(
                     LightningCompensationPolicy.DEFAULT_HIGH_VOLTAGE_PER_EXTREME_HIGH_VOLTAGE));
             case COMPUTE -> List.of(
                     new DeviceCapability.ChainTuning(2, 1, 0),

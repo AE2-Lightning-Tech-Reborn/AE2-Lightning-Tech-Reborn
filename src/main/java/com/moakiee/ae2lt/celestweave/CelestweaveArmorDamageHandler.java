@@ -1,8 +1,6 @@
 package com.moakiee.ae2lt.celestweave;
 
-import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Set;
 
 import net.minecraft.tags.DamageTypeTags;
@@ -11,15 +9,11 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
 
-import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
+import com.moakiee.ae2lt.celestweave.module.ShieldSubmodule;
 import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorShieldPayment;
 import com.moakiee.ae2lt.celestweave.module.MultidimensionalProtectionSubmodule;
@@ -42,13 +36,10 @@ import com.moakiee.ae2lt.registry.ModDamageTypes;
  * {@code reflectPct} bounces pre-overload-shield damage back to LivingEntity attackers.
  * Environmental damage (fire/fall/drown) is never reflected.
  */
-@EventBusSubscriber(modid = AE2LightningTech.MODID)
 public final class CelestweaveArmorDamageHandler {
     private static final ThreadLocal<Boolean> REFLECTING_DAMAGE = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ThreadLocal<Set<Integer>> SUPPRESSING_SHIELD_HIT_FEEDBACK =
             ThreadLocal.withInitial(HashSet::new);
-    private static final ThreadLocal<IdentityHashMap<LivingEntity, ArrayDeque<Float>>> INCOMING_DAMAGE_STACKS =
-            ThreadLocal.withInitial(IdentityHashMap::new);
 
     private CelestweaveArmorDamageHandler() {}
 
@@ -69,6 +60,7 @@ public final class CelestweaveArmorDamageHandler {
         if (incoming <= 0.0F) {
             return IncomingDamageResult.pass(incoming);
         }
+        float resultAmount = incoming;
         var capabilities = ArmorCapabilityCollector.collectPerInstalledUnit(player);
         ActiveCapability mitigation = collectMitigation(capabilities);
         if (mitigation != null
@@ -89,62 +81,13 @@ public final class CelestweaveArmorDamageHandler {
                 if (!isHitFeedbackEnabled(mitigation.armor(), staged.stage())) {
                     markSuppressShieldHitFeedback(player);
                 }
-                return IncomingDamageResult.pass(afterMitigation);
+                resultAmount = afterMitigation;
             }
         }
-        return IncomingDamageResult.pass(incoming);
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onPre(LivingDamageEvent event) {
-        LivingEntity player = event.getEntity();
-        if (!ArmorWearer.canRun(player)) return;
         if (!isReflectingDamage()) {
-            reflectIncomingDamage(player, event.getSource(), currentIncomingDamage(player, event.getAmount()));
+            reflectIncomingDamage(player, source, incoming);
         }
-    }
-
-    /** Begins the small scope in which Forge processes one call to actuallyHurt. */
-    public static int beginOriginalDamage(LivingEntity entity, float originalDamage) {
-        if (entity == null) {
-            return 0;
-        }
-        ArrayDeque<Float> stack = INCOMING_DAMAGE_STACKS.get().get(entity);
-        int initialDepth = stack == null ? 0 : stack.size();
-        INCOMING_DAMAGE_STACKS.get()
-                .computeIfAbsent(entity, ignored -> new ArrayDeque<>())
-                .push(originalDamage);
-        return initialDepth;
-    }
-
-    /** Restores the original-damage scope, including when another damage handler throws. */
-    public static void finishOriginalDamage(LivingEntity entity, int targetDepth) {
-        if (entity == null) {
-            return;
-        }
-        var stacks = INCOMING_DAMAGE_STACKS.get();
-        ArrayDeque<Float> stack = stacks.get(entity);
-        if (stack == null || stack.isEmpty()) {
-            if (stacks.isEmpty()) {
-                INCOMING_DAMAGE_STACKS.remove();
-            }
-            return;
-        }
-        int safeTargetDepth = Math.max(0, targetDepth);
-        while (stack.size() > safeTargetDepth) {
-            stack.pop();
-        }
-        if (stack.isEmpty()) {
-            stacks.remove(entity);
-        }
-        if (stacks.isEmpty()) {
-            INCOMING_DAMAGE_STACKS.remove();
-        }
-    }
-
-    private static float currentIncomingDamage(LivingEntity entity, float fallback) {
-        ArrayDeque<Float> stack = INCOMING_DAMAGE_STACKS.get().get(entity);
-        return stack == null || stack.isEmpty() ? fallback : stack.peek();
+        return IncomingDamageResult.pass(resultAmount);
     }
 
     private static ActiveCapability collectMitigation(java.util.List<ActiveCapability> capabilities) {
@@ -191,6 +134,7 @@ public final class CelestweaveArmorDamageHandler {
                 || source.is(DamageTypes.ON_FIRE)
                 || source.is(DamageTypes.LAVA)
                 || source.is(DamageTypes.HOT_FLOOR)
+                || source.is(DamageTypes.FLY_INTO_WALL)
                 || source.is(DamageTypes.IN_WALL)
                 || source.is(DamageTypes.CRAMMING)
                 || source.is(DamageTypes.CACTUS)
@@ -260,13 +204,7 @@ public final class CelestweaveArmorDamageHandler {
     }
 
     private static boolean isHitFeedbackEnabled(ItemStack armor, String stage) {
-        if (MultidimensionalProtectionSubmodule.ID.equals(stage)) {
-            return MultidimensionalProtectionSubmodule.isHitFeedbackEnabled(armor);
-        }
-        if (OverloadProtectionSubmodule.ID.equals(stage)) {
-            return OverloadProtectionSubmodule.isHitFeedbackEnabled(armor);
-        }
-        return ResistanceSubmodule.isHitFeedbackEnabled(armor, stage);
+        return ShieldSubmodule.forStage(stage).hitFeedback(armor);
     }
 
     public static boolean shouldSuppressShieldHitFeedback(LivingEntity entity) {
@@ -301,7 +239,7 @@ public final class CelestweaveArmorDamageHandler {
     }
 
     private static void reflectIncomingDamage(LivingEntity player, DamageSource source, float incomingDamage) {
-        if (!(source.getEntity() instanceof LivingEntity attacker)) return;
+        if (!(source.getEntity() instanceof LivingEntity attacker) || attacker == player || isEnvironmentDamage(source)) return;
         float reflected = collectReflectedDamage(player, incomingDamage);
         if (reflected > 0.0F) {
             hurtWithReflectGuard(attacker, source, reflected);
@@ -329,14 +267,12 @@ public final class CelestweaveArmorDamageHandler {
         if (damage <= 0.0F) {
             return 0.0F;
         }
-        float reflected = 0.0F;
         for (var active : ArmorCapabilityCollector.collectPerInstalledUnit(player)) {
             if (!(active.capability() instanceof DeviceCapability.ReflectTuning reflect)
                     || reflect.reflectPct() <= 0.0D) {
                 continue;
             }
-            float remaining = Math.max(0.0F, damage - reflected);
-            float amount = Math.min(remaining, damage * (float) reflect.reflectPct());
+            float amount = (float) Math.min(damage, damage * reflect.reflectPct());
             if (amount <= 0.0F) {
                 continue;
             }
@@ -347,14 +283,11 @@ public final class CelestweaveArmorDamageHandler {
                     cost);
             if (!payment.paid()) {
                 ArmorResourceFeedback.noFe(player);
-                continue;
+                return 0.0F;
             }
-            reflected += amount;
-            if (reflected >= damage) {
-                break;
-            }
+            return amount;
         }
-        return reflected;
+        return 0.0F;
     }
 
     public record IncomingDamageResult(float amount, boolean canceled) {

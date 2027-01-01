@@ -24,11 +24,12 @@ import com.moakiee.ae2lt.network.FlightInertiaSyncPacket;
 import com.moakiee.ae2lt.network.PhaseLockProtectionSyncPacket;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightMode;
 import com.moakiee.ae2lt.celestweave.module.PhaseLockSubmodule;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmodule;
-import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleItem;
+import com.moakiee.ae2lt.celestweave.module.ArmorFunctions;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -108,46 +109,28 @@ public final class CelestweaveArmorState {
                 || ModDataComponents.PHASE_OWNER.has(armor)) {
             return false;
         }
-        if (candidate.getItem() instanceof ArmorEnergyModuleItem energyModule) {
-            ArmorPart part = armorPart(armor);
-            if (!energyModule.acceptableDevices().contains(part.deviceKind())
-                    || ArmorEnergyModuleItem.acceptableSlotFor(part.deviceKind()) != part.moduleSlot()) {
-                return false;
-            }
-            if (getInstalledAmount(armor, registries, ArmorEnergyModuleItem.MODULE_TYPE_ID) >= 1) {
-                return false;
-            }
-            return true;
-        }
-        if (!(candidate.getItem() instanceof OverloadDeviceModuleItem provider)) {
-            return false;
-        }
-        ArmorPart part = armorPart(armor);
-        if (!provider.accepts(part.deviceKind(), part.moduleSlot())) {
-            return false;
-        }
+        if (!(armor.getItem() instanceof BaseCelestweaveArmorItem item)
+                || !(candidate.getItem() instanceof OverloadDeviceModuleItem provider)) return false;
+        ArmorPart part = item.armorPart();
+        int max = provider.installLimit(candidate, part.deviceKind());
+        if (max == 0) return false;
         String id = resolveSubmoduleId(candidate);
         if (id.isBlank()) {
             return false;
         }
-        Set<String> groupIds = resolveSubmoduleGroupIds(candidate);
+        Set<String> groupIds = resolveSubmoduleGroupIds(part, candidate);
         if (!groupIds.isEmpty()) {
             for (var installed : loadModuleStacks(armor, registries)) {
                 if (id.equals(resolveSubmoduleId(installed))) {
                     continue;
                 }
-                var installedGroups = resolveSubmoduleGroupIds(installed);
+                var installedGroups = resolveSubmoduleGroupIds(part, installed);
                 if (groupIds.stream().anyMatch(installedGroups::contains)) {
                     return false;
                 }
             }
         }
-        int current = getInstalledAmount(armor, registries, id);
-        int max = getSubmoduleMaxInstallAmountForStack(candidate);
-        if (max > 0 && current >= max) {
-            return false;
-        }
-        return true;
+        return getInstalledAmount(armor, registries, id) < max;
     }
 
     public static boolean installOneModule(ItemStack armor, HolderLookup.Provider registries, ItemStack candidate) {
@@ -251,37 +234,17 @@ public final class CelestweaveArmorState {
         return resolveSubmoduleId(stack);
     }
 
-    public static int getSubmoduleMaxInstallAmountForStack(ItemStack stack) {
-        if (stack != null && stack.getItem() instanceof ArmorEnergyModuleItem) {
-            return 1;
-        }
-        int max = stack != null && stack.getItem() instanceof OverloadDeviceModuleItem provider
-                ? Math.max(0, provider.getMaxInstallAmount())
-                : 0;
-        if (stack != null && stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider) {
-            var values = new ArrayList<Integer>();
-            provider.collectSubmodules(stack, submodule -> values.add(Math.max(0, submodule.getMaxInstallAmount())));
-            for (int value : values) {
-                if (value > 0) {
-                    max = max == 0 ? value : Math.min(max, value);
-                }
-            }
-        }
-        return max;
-    }
-
     public static int getSubmoduleMaxInstallAmount(CelestweaveArmorSubmodule submodule) {
         return submodule == null ? 0 : Math.max(0, submodule.getMaxInstallAmount());
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, HolderLookup.Provider registries, String submoduleId) {
-        return isSubmoduleInstalled(armor, submoduleId);
+        return collectInstalledSubmoduleEntries(armor, registries).stream()
+                .anyMatch(entry -> entry.submodule().id().equals(submoduleId));
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, String submoduleId) {
-        var phase = ModDataComponents.PHASE_ARMOR.get(armor);
-        if (phase == null) return ArmorPersistentData.hasInstalledSubmodule(armor, submoduleId);
-        return phase.modules().stream().anyMatch(stack -> resolveSubmoduleId(stack).equals(submoduleId));
+        return isSubmoduleInstalled(armor, null, submoduleId);
     }
 
     public static boolean isSubmoduleEnabled(ItemStack armor, CelestweaveArmorSubmodule submodule) {
@@ -471,7 +434,18 @@ public final class CelestweaveArmorState {
             List<InstalledSubmodule> installedSubmodules,
             HolderLookup.Provider registries) {
         UUID id = ensureArmorId(armor);
-        pruneRemovedRuntime(id, installedSubmoduleIds(installedSubmodules));
+        var installed = installedSubmoduleIds(installedSubmodules);
+        if (player != null && !player.level().isClientSide() && armorPart(armor) == ArmorPart.HEAD) {
+            for (var effect : List.of(NightVisionSubmodule.INSTANCE, WaterBreathingSubmodule.INSTANCE)) {
+                if (!installed.contains(effect.id()) && isSubmoduleRuntimeActive(armor, effect.id())) {
+                    effect.onDeactivated(player, Dist.DEDICATED_SERVER, armor);
+                    if (effect == NightVisionSubmodule.INSTANCE && player instanceof ServerPlayer server) {
+                        syncNightVisionSettingsToClient(server, armor);
+                    }
+                }
+            }
+        }
+        pruneRemovedRuntime(id, installed);
         return snapshot(player, armor, registries, true);
     }
 
@@ -610,19 +584,19 @@ public final class CelestweaveArmorState {
         return provider.moduleTypeId(stack);
     }
 
-    private static Set<String> resolveSubmoduleGroupIds(ItemStack stack) {
+    private static Set<String> resolveSubmoduleGroupIds(ArmorPart part, ItemStack stack) {
         if (stack != null && !stack.isEmpty() && stack.getItem() instanceof ArmorEnergyModuleItem) {
             return Set.of(ArmorEnergyModuleItem.MODULE_TYPE_ID);
         }
         if (stack == null || stack.isEmpty()) {
             return Set.of();
         }
-        if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
+        if (!(stack.getItem() instanceof ArmorFunctions provider)) {
             String id = resolveSubmoduleId(stack);
             return id.isBlank() ? Set.of() : Set.of(id);
         }
         var groups = new HashSet<String>();
-        provider.collectSubmodules(stack, submodule -> {
+        provider.collectSubmodules(part, stack, submodule -> {
             if (submodule != null) {
                 submodule.installGroupIds().stream()
                         .filter(group -> group != null && !group.isBlank())
@@ -637,12 +611,14 @@ public final class CelestweaveArmorState {
             HolderLookup.Provider registries) {
         var result = new ArrayList<InstalledSubmodule>();
         for (var stack : effectiveModules(armor, registries)) {
-            if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
+            if (!(stack.getItem() instanceof ArmorFunctions provider)) {
                 continue;
             }
             int count = Math.max(1, stack.getCount());
             ItemStack installedStack = stack.copyWithCount(count);
-            provider.collectSubmodules(installedStack, submodule -> {
+            var part = armorPart(armor);
+            if (!provider.accepts(part.deviceKind(), part.moduleSlot())) continue;
+            provider.collectSubmodules(part, installedStack, submodule -> {
                 if (submodule != null && !submodule.id().isBlank()) {
                     result.add(new InstalledSubmodule(installedStack, submodule, count));
                 }
@@ -707,7 +683,8 @@ public final class CelestweaveArmorState {
         NetworkInit.sendToPlayer(player, new CelestweaveSubmoduleActivePacket(
                 ensureArmorId(armor),
                 NightVisionSubmodule.INSTANCE.id(),
-                isSubmoduleRuntimeActive(armor, NightVisionSubmodule.INSTANCE.id())
+                NightVisionSubmodule.INSTANCE.isInstalled(armor, player.level().registryAccess())
+                        && isSubmoduleRuntimeActive(armor, NightVisionSubmodule.INSTANCE.id())
                         && NightVisionSubmodule.isFogRemovalEnabled(armor)));
     }
 

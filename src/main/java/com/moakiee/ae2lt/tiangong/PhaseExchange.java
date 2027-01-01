@@ -193,6 +193,11 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
     static boolean preview(PhaseSession s, String input) {
         var bundle = parse(input);
         if (bundle == null) return false;
+        for (var preset : bundle.phases()) {
+            for (var entry : preset.targets().entrySet()) {
+                if (!PhaseProjection.validSetup(entry.getKey(), entry.getValue())) return false;
+            }
+        }
         s.preview = bundle;
         s.status = PhaseSession.tr("check_import", bundle.phases().size());
         return true;
@@ -245,7 +250,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         var keys = new java.util.TreeSet<>(old.keySet());
         keys.addAll(next.keySet());
         for (var key : keys) {
-            if (!Objects.equals(old.get(key), next.get(key))) {
+            if (!PhaseProjection.pausedOption(key) && !Objects.equals(old.get(key), next.get(key))) {
                 text.append("\n" + key + " " + (old.containsKey(key) ? old.get(key) : "—")
                         + " → " + (next.containsKey(key) ? next.get(key) : "—"));
             }

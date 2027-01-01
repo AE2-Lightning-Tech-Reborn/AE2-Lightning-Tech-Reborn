@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import java.util.List;
+
 import net.minecraft.world.entity.LivingEntity;
 
 import org.jetbrains.annotations.Nullable;
@@ -57,6 +59,17 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
         return 1;
     }
 
+    private double distanceMultiplier(ItemStack armor) {
+        return MovementSpeedOption.fromTag(getOptions(armor).get("dash_distance")).multiplier();
+    }
+
+    @Override
+    public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
+        return List.of(config("dash_distance", Component.translatable("ae2lt.celestweave.config.dash_distance"),
+                MovementSpeedOption.fromTag(getOptions(armor).get("dash_distance")).toTag(),
+                EquipmentTuningSubmodule.multiplierChoices(), null));
+    }
+
     @Override
     public void onDeactivated(@Nullable Player player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER) {
@@ -71,7 +84,7 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
 
     public static void applyDash(ServerPlayer player, ItemStack armor) {
         var sub = INSTANCE;
-        if (!sub.isActive(armor)) return;
+        if (armor.isEmpty() || !sub.isInstalled(armor, player.level().registryAccess()) || !sub.isActive(armor)) return;
         if (getCooldown(armor, player) > 0) {
             player.displayClientMessage(Component.translatable("ae2lt.celestweave.feature.dash.cooldown"), true);
             return;
@@ -83,12 +96,13 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
             return;
         }
         var look = player.getLookAngle();
+        double impulse = IMPULSE * sub.distanceMultiplier(armor);
         PhaseFlightMovementGuard.runAsSelfMovement(
                 player,
                 () -> player.setDeltaMovement(
-                        player.getDeltaMovement().x + look.x * IMPULSE,
+                        player.getDeltaMovement().x + look.x * impulse,
                         Math.max(player.getDeltaMovement().y, 0.0D) + 0.3D,
-                        player.getDeltaMovement().z + look.z * IMPULSE));
+                        player.getDeltaMovement().z + look.z * impulse));
         player.hurtMarked = true;
         player.resetFallDistance();
         setCooldown(armor, player, COOLDOWN_TICKS);

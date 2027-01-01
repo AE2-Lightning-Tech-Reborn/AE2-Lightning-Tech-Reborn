@@ -25,13 +25,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.PlayLevelSoundEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
-import com.moakiee.ae2lt.celestweave.CelestweaveArmorDamageHandler;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.PhaseFlightMovementGuard;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
@@ -118,8 +116,8 @@ public final class CelestweavePhaseSemanticsGameTests {
 
     @GameTest(templateNamespace = "minecraft", template = EMPTY_TEMPLATE)
     public static void reflectUsesOriginalHurtAmountAcrossInvulnerabilityFrames(GameTestHelper helper) {
-        var player = new FinalDamageDispatchServerPlayer(helper.getLevel());
-        ItemStack chest = equipChest(helper, player, ModItems.CELESTWEAVE_SUBMODULE_REFLECT.get());
+        var player = new ReflectTargetServerPlayer(helper.getLevel());
+        ItemStack chest = equipChest(helper, player, ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.get());
         ArmorEnergyBuffer.write(chest, helper.getLevel().registryAccess(), 100_000L);
         try {
             var attacker = new RecordingServerPlayer(helper.getLevel());
@@ -132,48 +130,11 @@ public final class CelestweavePhaseSemanticsGameTests {
                             .getHolderOrThrow(DamageTypes.GENERIC_KILL),
                     attacker);
 
-            hurtUnconnectedPlayer(player, source, 4.0F);
-            hurtUnconnectedPlayer(player, source, 10.0F);
+            player.hurt(source, 4.0F);
+            player.hurt(source, 10.0F);
 
             assertClose(helper, 4.2F, attacker.reflectedDamage,
                     "The second reflection used the cooldown delta instead of the original 10 damage");
-
-            var fallbackAttacker = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 1));
-            fallbackAttacker.setHealth(fallbackAttacker.getMaxHealth());
-            CelestweaveArmorDamageHandler.onPre(new LivingDamageEvent(
-                    player,
-                    helper.getLevel().damageSources().mobAttack(fallbackAttacker),
-                    2.0F));
-            assertClose(helper, fallbackAttacker.getMaxHealth() - 0.6F, fallbackAttacker.getHealth(),
-                    "The completed hurt call left stale original-damage scope behind");
-            helper.succeed();
-        } finally {
-            cleanupArmorState(player, chest);
-        }
-    }
-
-    @GameTest(templateNamespace = "minecraft", template = EMPTY_TEMPLATE)
-    public static void originalDamageScopeIsClearedWhenActuallyHurtThrows(GameTestHelper helper) {
-        var player = new ThrowingServerPlayer(helper.getLevel());
-        ItemStack chest = equipChest(helper, player, ModItems.CELESTWEAVE_SUBMODULE_REFLECT.get());
-        ArmorEnergyBuffer.write(chest, helper.getLevel().registryAccess(), 100_000L);
-        try {
-            boolean threw = false;
-            try {
-                player.hurt(helper.getLevel().damageSources().genericKill(), 11.0F);
-            } catch (ExpectedDamageException expected) {
-                threw = true;
-            }
-            helper.assertTrue(threw, "The throwing player did not exercise the actuallyHurt wrapper");
-
-            var attacker = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-            attacker.setHealth(attacker.getMaxHealth());
-            CelestweaveArmorDamageHandler.onPre(new LivingDamageEvent(
-                    player,
-                    helper.getLevel().damageSources().mobAttack(attacker),
-                    2.0F));
-            assertClose(helper, attacker.getMaxHealth() - 0.6F, attacker.getHealth(),
-                    "Exceptional damage processing leaked the original 11 damage into the next event");
             helper.succeed();
         } finally {
             cleanupArmorState(player, chest);
@@ -262,23 +223,6 @@ public final class CelestweavePhaseSemanticsGameTests {
                 message + ": expected " + expected + ", got " + actual);
     }
 
-    private static void hurtUnconnectedPlayer(
-            FinalDamageDispatchServerPlayer player,
-            DamageSource source,
-            float amount) {
-        int dispatchesBefore = player.finalDamageDispatches;
-        try {
-            player.hurt(source, amount);
-        } catch (NullPointerException expectedPostDamageBroadcast) {
-            if (player.connection != null || player.finalDamageDispatches != dispatchesBefore + 1) {
-                throw expectedPostDamageBroadcast;
-            }
-        }
-        if (player.finalDamageDispatches != dispatchesBefore + 1) {
-            throw new AssertionError("hurt did not reach the final-damage dispatch");
-        }
-    }
-
     private static ServerPlayer newTestPlayer(GameTestHelper helper, String name) {
         ServerPlayer player = new ServerPlayer(
                 helper.getLevel().getServer(),
@@ -289,36 +233,17 @@ public final class CelestweavePhaseSemanticsGameTests {
         return player;
     }
 
-    private static final class ThrowingServerPlayer extends ServerPlayer {
-        private ThrowingServerPlayer(ServerLevel level) {
+    private static final class ReflectTargetServerPlayer extends ServerPlayer {
+        private ReflectTargetServerPlayer(ServerLevel level) {
             super(
                     level.getServer(),
                     level,
-                    new GameProfile(UUID.randomUUID(), "damage-thrower"));
+                    new GameProfile(UUID.randomUUID(), "reflect-target"));
         }
 
         @Override
         protected void actuallyHurt(DamageSource source, float amount) {
-            throw new ExpectedDamageException();
-        }
-    }
-
-    private static final class FinalDamageDispatchServerPlayer extends ServerPlayer {
-        private int finalDamageDispatches;
-
-        private FinalDamageDispatchServerPlayer(ServerLevel level) {
-            super(
-                    level.getServer(),
-                    level,
-                    new GameProfile(UUID.randomUUID(), "final-damage-dispatcher"));
-        }
-
-        @Override
-        protected void actuallyHurt(DamageSource source, float amount) {
-            // Preserve hurt's cooldown-reduced amount without invoking unrelated handlers that
-            // require a real ServerGamePacketListener connection in the test environment.
-            CelestweaveArmorDamageHandler.onPre(new LivingDamageEvent(this, source, amount));
-            finalDamageDispatches++;
+            // Avoid post-damage packet broadcasts that require a connected listener in GameTests.
         }
 
         @Override
@@ -342,9 +267,6 @@ public final class CelestweavePhaseSemanticsGameTests {
             reflectedDamage += amount;
             return true;
         }
-    }
-
-    private static final class ExpectedDamageException extends RuntimeException {
     }
 
     private static final class ExpectedPayloadException extends RuntimeException {

@@ -48,8 +48,8 @@ public record RailgunModuleEntries(List<ItemStack> entries) {
         entries = compact(entries);
     }
 
-    public boolean hasCore() {
-        return getCount(RailgunModuleType.CORE) > 0;
+    public boolean hasCharge() {
+        return getCount(RailgunModuleType.CHARGE) > 0;
     }
 
     public boolean hasOverloadExecution() {

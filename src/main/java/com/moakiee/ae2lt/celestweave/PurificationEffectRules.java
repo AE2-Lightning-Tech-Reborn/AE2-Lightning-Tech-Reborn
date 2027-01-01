@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.celestweave;
 
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
+import com.moakiee.ae2lt.integration.EquipmentIntegrations;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -25,8 +26,9 @@ public final class PurificationEffectRules {
         }
         // 1.20.1 has no EffectCures set API: milk-curability comes from the curative item list.
         return effect.getCurativeItems().stream().anyMatch(stack -> stack.is(Items.MILK_BUCKET))
-                && !BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect.getEffect())
-                        .is(MEKANISM_SPEED_UP_BLACKLIST);
+                && (!EquipmentIntegrations.MEKANISM
+                        || !BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect.getEffect())
+                                .is(MEKANISM_SPEED_UP_BLACKLIST));
     }
 
     private static boolean isConfiguredCategory(MobEffectCategory category) {

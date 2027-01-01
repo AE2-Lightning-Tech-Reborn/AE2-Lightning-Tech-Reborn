@@ -112,7 +112,7 @@ public final class PhaseStorage extends SavedData {
         int allowance(ItemStack stack) {
             if (!accepts(stack) || slotCount() > CAPACITY) return 0;
             int count = originals.stream().filter(original -> original.is(stack.getItem())).mapToInt(ItemStack::getCount).sum();
-            return Math.max(0, PhaseProjection.limit(stack) - count);
+            return Math.max(0, PhaseProjection.bankLimit(stack) - count);
         }
 
         boolean canDeposit(ItemStack stack) {
@@ -125,7 +125,7 @@ public final class PhaseStorage extends SavedData {
             var counts = new java.util.HashMap<net.minecraft.world.item.Item, Integer>();
             for (var item : originals) counts.merge(item.getItem(), item.getCount(), Integer::sum);
             for (var item : incoming) {
-                if (!accepts(item) || counts.merge(item.getItem(), item.getCount(), Integer::sum) > PhaseProjection.limit(item)) return false;
+                if (!accepts(item) || counts.merge(item.getItem(), item.getCount(), Integer::sum) > PhaseProjection.bankLimit(item)) return false;
             }
             return true;
         }

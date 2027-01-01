@@ -103,7 +103,7 @@ public final class ArmorWorkbenchAdapter implements DeviceWorkbenchAdapter {
 
     @Override
     public int maxInstallAmount(ItemStack stack) {
-        return CelestweaveArmorState.getSubmoduleMaxInstallAmountForStack(stack);
+        return stack.getItem() instanceof OverloadDeviceModuleItem module ? module.installLimit(stack, deviceKind()) : 0;
     }
 
     @Override

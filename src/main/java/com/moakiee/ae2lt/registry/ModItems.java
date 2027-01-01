@@ -24,14 +24,11 @@ import com.moakiee.ae2lt.item.CelestweaveOculusItem;
 import com.moakiee.ae2lt.item.CelestweaveStrideItem;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.item.OverloadProtectionSubmoduleItem;
-import com.moakiee.ae2lt.item.DashSubmoduleItem;
 import com.moakiee.ae2lt.item.DigAffinitySubmoduleItem;
 import com.moakiee.ae2lt.item.ExtendedOverloadedPatternProviderUpgradeItem;
 import com.moakiee.ae2lt.item.FlightSubmoduleItem;
 import com.moakiee.ae2lt.item.FloatingMatterItem;
 import com.moakiee.ae2lt.item.MultidimensionalProtectionSubmoduleItem;
-import com.moakiee.ae2lt.item.MekanismProtectionSubmoduleItem;
-import com.moakiee.ae2lt.item.MovementAssistSubmoduleItem;
 import com.moakiee.ae2lt.item.NightVisionSubmoduleItem;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
 import com.moakiee.ae2lt.item.OverloadedPatternProviderUpgradeItem;
@@ -39,11 +36,8 @@ import com.moakiee.ae2lt.item.PhaseFlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.item.PhaseLockSubmoduleItem;
 import com.moakiee.ae2lt.item.PurificationSubmoduleItem;
-import com.moakiee.ae2lt.item.ReachSubmoduleItem;
-import com.moakiee.ae2lt.item.ReflectSubmoduleItem;
 import com.moakiee.ae2lt.item.ResistanceSubmoduleItem;
 import com.moakiee.ae2lt.item.RisingItem;
-import com.moakiee.ae2lt.item.SaturationSubmoduleItem;
 import com.moakiee.ae2lt.item.WaterBreathingSubmoduleItem;
 import com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTerminalFactory;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
@@ -52,7 +46,6 @@ import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
 import com.moakiee.ae2lt.tiangong.TiangongItem;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyRules;
-import com.moakiee.ae2lt.celestweave.module.MekanismProtectionSubmodule;
 import com.moakiee.ae2lt.celestweave.module.ResistanceSubmodule;
 import com.moakiee.ae2lt.part.OverloadedCablePart;
 import com.moakiee.ae2lt.part.TianshuPatternEncodingTerminalPart;
@@ -346,11 +339,6 @@ public final class ModItems {
             WaterBreathingSubmoduleItem::new,
             new Item.Properties());
 
-    public static final RegistryObject<ReachSubmoduleItem> CELESTWEAVE_SUBMODULE_REACH_EXTENSION = registerItem(
-            "module_reach_extension",
-            ReachSubmoduleItem::new,
-            new Item.Properties());
-
     public static final RegistryObject<ResistanceSubmoduleItem> CELESTWEAVE_SUBMODULE_MATRIX_SHIELD = registerItem(
             "module_matrix_shield",
             properties -> new ResistanceSubmoduleItem(
@@ -365,11 +353,6 @@ public final class ModItems {
                     ResistanceSubmodule.T2),
             new Item.Properties());
 
-    public static final RegistryObject<ReflectSubmoduleItem> CELESTWEAVE_SUBMODULE_REFLECT = registerItem(
-            "module_reflect",
-            ReflectSubmoduleItem::new,
-            new Item.Properties());
-
     public static final RegistryObject<OverloadProtectionSubmoduleItem> CELESTWEAVE_SUBMODULE_OVERLOAD_PROTECTION = registerItem(
             "module_overload_protection",
             OverloadProtectionSubmoduleItem::new,
@@ -381,11 +364,6 @@ public final class ModItems {
                     MultidimensionalProtectionSubmoduleItem::new,
                     new Item.Properties().rarity(Rarity.EPIC).fireResistant());
 
-    public static final RegistryObject<DashSubmoduleItem> CELESTWEAVE_SUBMODULE_DASH = registerItem(
-            "module_dash",
-            DashSubmoduleItem::new,
-            new Item.Properties());
-
     public static final RegistryObject<FlightSubmoduleItem> CELESTWEAVE_SUBMODULE_FLIGHT = registerItem(
             "module_creative_flight",
             FlightSubmoduleItem::new,
@@ -396,35 +374,9 @@ public final class ModItems {
             PurificationSubmoduleItem::new,
             new Item.Properties());
 
-    public static final RegistryObject<MekanismProtectionSubmoduleItem> CELESTWEAVE_SUBMODULE_RADIATION_PROTECTION =
-            registerItem(
-                    "module_radiation_protection",
-                    properties -> new MekanismProtectionSubmoduleItem(
-                            properties,
-                            MekanismProtectionSubmodule.RADIATION),
-                    new Item.Properties());
-
-    public static final RegistryObject<MekanismProtectionSubmoduleItem> CELESTWEAVE_SUBMODULE_LASER_PROTECTION =
-            registerItem(
-                    "module_laser_protection",
-                    properties -> new MekanismProtectionSubmoduleItem(
-                            properties,
-                            MekanismProtectionSubmodule.LASER),
-                    new Item.Properties());
-
-    public static final RegistryObject<SaturationSubmoduleItem> CELESTWEAVE_SUBMODULE_SATURATION = registerItem(
-            "module_saturation",
-            SaturationSubmoduleItem::new,
-            new Item.Properties());
-
     public static final RegistryObject<DigAffinitySubmoduleItem> CELESTWEAVE_SUBMODULE_DIG_AFFINITY = registerItem(
             "module_dig_affinity",
             DigAffinitySubmoduleItem::new,
-            new Item.Properties());
-
-    public static final RegistryObject<MovementAssistSubmoduleItem> CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST = registerItem(
-            "module_movement_assist",
-            MovementAssistSubmoduleItem::new,
             new Item.Properties());
 
     public static final RegistryObject<PhaseFlightSubmoduleItem> CELESTWEAVE_SUBMODULE_PHASE_FLIGHT = registerItem(
@@ -518,11 +470,17 @@ public final class ModItems {
             ElectromagneticRailgunItem::new,
             new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
 
-    public static final RegistryObject<RailgunModuleItem> RAILGUN_MODULE_CORE = ITEMS.register(
-            "railgun_module_core",
+    public static final RegistryObject<RailgunModuleItem> RAILGUN_MODULE_CHARGE = ITEMS.register(
+            "railgun_module_charge",
             () -> new RailgunModuleItem(
                     new Item.Properties().stacksTo(16).rarity(Rarity.RARE),
-                    RailgunModuleType.CORE));
+                    RailgunModuleType.CHARGE));
+
+    public static final RegistryObject<RailgunModuleItem> MODULE_COMPENSATION = ITEMS.register(
+            "module_compensation",
+            () -> new RailgunModuleItem(
+                    new Item.Properties().stacksTo(16).rarity(Rarity.RARE),
+                    RailgunModuleType.COMPENSATION));
 
     public static final RegistryObject<RailgunModuleItem> RAILGUN_MODULE_COMPUTE = ITEMS.register(
             "railgun_module_compute",

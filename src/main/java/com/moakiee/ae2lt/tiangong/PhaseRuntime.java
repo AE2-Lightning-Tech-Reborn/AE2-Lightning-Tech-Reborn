@@ -184,6 +184,12 @@ public final class PhaseRuntime {
             Map<Enchantment, Integer> books = owner == null ? ModuleInventory.availableBooks(stock) : PhaseEnchantments.books(stock);
             var result = PhaseResolver.resolve(player.level().registryAccess(), gear, stack, desired, stock, books);
             PhaseResolver.publish(player.level().registryAccess(), gear, stack, result);
+            if (gear.armor()) {
+                com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector.clearCache(player);
+                if (gear == Gear.HEAD) {
+                    com.moakiee.ae2lt.celestweave.CelestweaveArmorState.syncNightVisionSettingsToClient(player, stack);
+                }
+            }
             if (owner == null && gear != Gear.TOOL) {
                 ModDataComponents.PHASE_ARMOR.remove(stack);
                 ModDataComponents.PHASE_GUN.remove(stack);
