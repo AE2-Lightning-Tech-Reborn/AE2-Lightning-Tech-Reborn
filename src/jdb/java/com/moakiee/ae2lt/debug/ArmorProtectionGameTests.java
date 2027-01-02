@@ -547,8 +547,8 @@ public final class ArmorProtectionGameTests {
         CelestweaveArmorState.setSlot(helmet, registry, CelestweaveArmorState.SLOT_CORE, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
         var module = ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.toStack();
         var defaults = PhaseProfile.Setup.DEFAULT;
-        var settings = Map.of("water_breathing/oxygen", "0b", "water_breathing/temperature", "1b",
-                "water_breathing/food", "0b");
+        var settings = Map.of("life_support/oxygen", "0b", "life_support/temperature", "1b",
+                "life_support/food", "0b");
         var saved = new PhaseProfile.Setup(defaults.tool(), Map.of(PhaseResolver.id(module), 1), settings, defaults.gun());
         var result = PhaseResolver.resolve(registry, Gear.HEAD, helmet, saved, List.of(module),
                 net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);

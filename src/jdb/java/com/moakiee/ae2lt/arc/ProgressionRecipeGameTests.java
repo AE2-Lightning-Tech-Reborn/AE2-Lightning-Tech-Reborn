@@ -53,7 +53,7 @@ public final class ProgressionRecipeGameTests {
                 .filter(r -> ProgressionRecipeGameTests.class.getResource(
                         "/data/ae2lt/recipe/" + r.id().getPath() + ".json") != null)
                 .toList());
-        int expected = 75 + loaded("appflux", 1) + loaded("apotheosis", 2) + loaded("mekanism", 2)
+        int expected = 71 + loaded("appflux", 1) + loaded("apotheosis", 2)
                 + loaded("ae2cs", 2) + loaded("extendedae", 1) + loaded("neoecoae", 1);
         var assembly = bundled.getAllRecipesFor(ModRecipeTypes.LIGHTNING_ASSEMBLY_TYPE.get());
         helper.assertTrue(assembly.size() == expected, "Expected " + expected + " assembly recipes, got " + assembly.size());

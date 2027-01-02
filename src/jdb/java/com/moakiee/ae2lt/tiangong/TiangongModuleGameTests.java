@@ -198,8 +198,8 @@ public final class TiangongModuleGameTests {
 
     @GameTest(template = "empty")
     public static void lifeSupportPresetsValidateDormantSwitches(GameTestHelper helper) {
-        var valid = PhaseRows.withOption(Setup.DEFAULT, "water_breathing/oxygen", "0b");
-        var bad = PhaseRows.withOption(valid, "water_breathing/temperature", "2b");
+        var valid = PhaseRows.withOption(Setup.DEFAULT, "life_support/oxygen", "0b");
+        var bad = PhaseRows.withOption(valid, "life_support/temperature", "2b");
         helper.assertTrue(PhaseProjection.validSetup(Gear.HEAD, valid), "valid oxygen setting");
         helper.assertTrue(!PhaseProjection.validSetup(Gear.HEAD, bad), "invalid temperature setting");
         helper.assertTrue(!PhaseProjection.validSetup(Gear.CHEST, valid), "oxygen on the wrong piece");
@@ -214,7 +214,7 @@ public final class TiangongModuleGameTests {
         helmet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemSlot(EquipmentSlot.HEAD, helmet);
         var life = ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT.toStack();
-        var options = Map.of("water_breathing/oxygen", "0b", "water_breathing/temperature", "1b", "water_breathing/food", "0b");
+        var options = Map.of("life_support/oxygen", "0b", "life_support/temperature", "1b", "life_support/food", "0b");
         var target = new Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(life), 1), options, Setup.DEFAULT.gun());
         var preset = new PhaseProfile.Preset("Life", Gear.HEAD, Map.of(Gear.HEAD, target));
         var session = new PhaseSession(player, null, false);
@@ -286,8 +286,8 @@ public final class TiangongModuleGameTests {
             var walk = fast ? MovementSpeedOption.FOUR : MovementSpeedOption.HALF;
             var swim = fast ? MovementSpeedOption.HALF : MovementSpeedOption.TWO;
             var targets = Map.of(
-                    Gear.LEGS, PhaseRows.withOption(plan, "acceleration/walk_speed_multiplier", walk.toTag().toString()),
-                    Gear.FEET, PhaseRows.withOption(plan, "acceleration/swim_speed", swim.toTag().toString()));
+                    Gear.LEGS, PhaseRows.withOption(plan, "speed/walk_speed_multiplier", walk.toTag().toString()),
+                    Gear.FEET, PhaseRows.withOption(plan, "speed/swim_speed", swim.toTag().toString()));
             helper.assertTrue(profile.save(new PhaseProfile.Preset(fast ? "Land" : "Sea", Gear.LEGS, targets), -1, false),
                     "save preset");
         }
