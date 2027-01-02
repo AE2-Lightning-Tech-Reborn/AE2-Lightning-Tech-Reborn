@@ -1,0 +1,12 @@
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/logic/energy/WirelessFeAllPathsBenchmarkGameTests.java',
+                                        'com/moakiee/ae2lt/logic/energy/WirelessEnergyTestMachine.java'])
+        sourceSets.jdb.resources.setSrcDirs(['src/jdb/resources'])
+        minecraft.runs.gameTestServer {
+            workingDirectory project.layout.buildDirectory.dir(providers.gradleProperty('wirelessEnergyGameTestDirectory')
+                    .getOrElse('wireless-energy-gametest')).get().asFile
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+    }
+}

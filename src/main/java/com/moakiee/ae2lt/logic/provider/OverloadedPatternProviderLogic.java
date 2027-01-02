@@ -1788,7 +1788,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         if (overloadedHost.getProviderMode() == ProviderMode.WIRELESS
                 && gridNode.isActive()
                 && isInductionCardInstalled()
-                && CACHED_APPFLUX_FE_KEY != null) return true;
+                && CACHED_APPFLUX_FE_KEY != null
+                && !overloadedHost.getConnections().isEmpty()) return true;
         if (overloadedHost.getReturnMode() == ReturnMode.AUTO
                 && !getOrBuildOutputFilter().isEmpty()) return true;
         if (!returnInventory.full().isEmpty()) return true;
@@ -2108,7 +2109,9 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     private boolean shouldTickWirelessEnergyNow() {
         if (overloadedHost.getProviderMode() != ProviderMode.WIRELESS) return false;
         if (!gridNode.isActive() || !isInductionCardInstalled()) return false;
-        return CACHED_APPFLUX_FE_KEY != null && CACHED_APPFLUX_TRANSFER_RATE > 0;
+        if (CACHED_APPFLUX_FE_KEY == null || CACHED_APPFLUX_TRANSFER_RATE <= 0) return false;
+        if (overloadedHost.getConnections().isEmpty()) return false;
+        return wirelessDistributor.ticksUntilNextDue() <= 1;
     }
 
     private boolean shouldPollAutoReturnNow(long gameTick) {

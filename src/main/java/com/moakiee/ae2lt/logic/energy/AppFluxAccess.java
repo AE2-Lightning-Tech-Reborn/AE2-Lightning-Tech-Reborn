@@ -219,39 +219,60 @@ final class AppFluxAccess {
             return 0L;
         }
         buffer.settleDelivery(extracted, accepted);
-        return com.moakiee.ae2lt.logic.management.PowerTelemetry.record(source, access, accepted);
+        return accepted;
     }
 
     static long sendToTargetRepeatedOptimistic(@Nullable TargetAccess access, BufferedMEStorage buffer,
                                               IActionSource source, long maxFe, int maxCalls) {
+        return sendToTargetRepeatedOptimistic(access, buffer, source, maxFe, maxCalls, 0L, null);
+    }
+
+    /**
+     * Repeated optimistic push with an optional per-call acceptance hint.
+     *
+     * <p>When {@code initialCallHint > 0}, probes up to {@code min(maxFe, 2 * hint)}
+     * on the first call to detect capacity upgrades immediately, then locks to the
+     * observed per-call acceptance limit so remaining calls stay inside a single
+     * cell extraction without bouncing the entire cell through escrow every iteration.
+     */
+    static long sendToTargetRepeatedOptimistic(@Nullable TargetAccess access, BufferedMEStorage buffer,
+                                              IActionSource source, long maxFe, int maxCalls,
+                                              long initialCallHint, @Nullable AppFluxBridge.DirectSendFeedback feedback) {
         if (!buffer.beginTransfer()) return 0L;
         try {
-            return sendToTargetRepeatedPinned(access, buffer, source, maxFe, maxCalls);
+            return sendToTargetRepeatedPinned(access, buffer, source, maxFe, maxCalls, initialCallHint, feedback);
         } finally {
             buffer.endTransfer();
         }
     }
 
     private static long sendToTargetRepeatedPinned(@Nullable TargetAccess access, BufferedMEStorage buffer,
-                                                  IActionSource source, long maxFe, int maxCalls) {
+                                                   IActionSource source, long maxFe, int maxCalls,
+                                                   long initialCallHint, @Nullable AppFluxBridge.DirectSendFeedback feedback) {
         if (access == null || maxFe <= 0L || maxCalls <= 0) {
             return 0L;
         }
 
+        long callCap = initialCallHint > 0L
+                ? Math.min(maxFe, saturatingAdd(initialCallHint, initialCallHint))
+                : maxFe;
+        long plannedPerCall = initialCallHint > 0L ? Math.min(maxFe, initialCallHint) : callCap;
+        boolean lockedToLimit = false;
+        long observedMaxAccepted = 0L;
         long totalAccepted = 0L;
         long remaining = 0L;
         try {
             for (int i = 0; i < maxCalls; i++) {
-                // A successful receipt can still disconnect the host. Stop
-                // before another delivery and refund the unused batch budget.
                 if (!buffer.isOnline()) break;
-                if (remaining <= 0L) {
-                    try {
-                        remaining = extractRepeatedBudget(access, buffer, source, maxFe, maxCalls - i);
-                    } catch (RuntimeException | LinkageError failure) {
-                        MixinReflectionSupport.logReflectionFailure("prepare direct FE budget "
-                                + access.getClass().getName(), failure);
-                        break;
+                if (remaining < callCap) {
+                    long neededNow = i == 0 && initialCallHint > 0L
+                            ? saturatingAdd(saturatingMul(plannedPerCall, maxCalls), plannedPerCall)
+                            : saturatingMul(callCap, maxCalls - i);
+                    long pullRequest = neededNow > remaining ? neededNow - remaining : 0L;
+                    if (pullRequest > 0L) {
+                        long pulled = extractRepeatedBudget(access, buffer, source, callCap, maxCalls - i,
+                                pullRequest, feedback);
+                        remaining = saturatingAdd(remaining, pulled);
                     }
                     if (remaining <= 0L) {
                         break;
@@ -259,9 +280,7 @@ final class AppFluxAccess {
                 }
 
                 if (!buffer.isOnline()) break;
-
-                long attempt = remaining < maxFe ? remaining : maxFe;
-                // Separate in-flight ownership BEFORE entering third-party code.
+                long attempt = remaining < callCap ? remaining : callCap;
                 remaining -= attempt;
                 buffer.quarantineDelivery(attempt);
                 long accepted;
@@ -275,13 +294,24 @@ final class AppFluxAccess {
                 if (accepted < 0 || accepted > attempt) break;
                 buffer.settleDelivery(attempt, accepted);
                 if (accepted == 0) break;
-                com.moakiee.ae2lt.logic.management.PowerTelemetry.record(source, access, accepted);
+                if (accepted > observedMaxAccepted) observedMaxAccepted = accepted;
                 totalAccepted = saturatingAdd(totalAccepted, accepted);
+
+                if (accepted < attempt) {
+                    // Target hit its per-call limit or filled up: lock callCap to avoid
+                    // over-withdrawing on subsequent calls in this tick.
+                    callCap = accepted;
+                    lockedToLimit = true;
+                } else if (!lockedToLimit && callCap < maxFe) {
+                    // Target consumed the entire probe: double up to track higher-tier machines.
+                    callCap = Math.min(maxFe, saturatingAdd(callCap, callCap));
+                }
             }
         } finally {
             if (remaining > 0L) {
                 buffer.returnFromDirectSend(remaining, source);
             }
+            if (feedback != null) feedback.maxAccepted = observedMaxAccepted;
         }
         return totalAccepted;
     }
@@ -293,16 +323,18 @@ final class AppFluxAccess {
     }
 
     private static long extractRepeatedBudget(TargetAccess access, BufferedMEStorage buffer,
-                                             IActionSource source, long maxFe, int remainingCalls) {
-        long budget = saturatingMul(maxFe, remainingCalls);
+                                             IActionSource source, long perCallCap,
+                                             int remainingCalls, long pullRequest,
+                                             @Nullable AppFluxBridge.DirectSendFeedback feedback) {
+        long budget = Math.min(pullRequest, saturatingMul(perCallCap, remainingCalls));
         long extracted = buffer.extractForDirectSend(budget, source);
         if (extracted > 0L) {
             return extracted;
         }
 
-        long simulated = simulateTarget(access, maxFe);
+        long simulated = simulateTarget(access, perCallCap);
         if (!buffer.isOnline()) return 0L;
-        long currentDemand = simulated < maxFe ? simulated : maxFe;
+        long currentDemand = simulated < perCallCap ? simulated : perCallCap;
         if (currentDemand <= 0L) {
             return 0L;
         }
@@ -311,7 +343,10 @@ final class AppFluxAccess {
             return 0L;
         }
         buffer.refillForDirectSend(refillDemand, source);
-        return buffer.extractForDirectSend(budget, source);
+        long retry = buffer.extractForDirectSend(budget, source);
+        // Only a confirmed demand followed by a failed withdrawal can stall the entire supply.
+        if (retry == 0L && feedback != null) feedback.sourceEmpty = true;
+        return retry;
     }
 
     static long getFluxCellCapacity(ItemStack stack) {
@@ -450,10 +485,28 @@ final class AppFluxAccess {
         }
     }
 
+    static void setCapabilityInvalidationListener(@Nullable Object cache, @Nullable Runnable listener) {
+        if (cache instanceof CapabilityTargetCache target) {
+            target.invalidationCallback = listener;
+            if (listener == null && target.observed != null) {
+                target.observed.removeListener(target.invalidationListener);
+                target.observed = null;
+            }
+        }
+    }
+
     private static final class CapabilityTargetCache {
         private final ServerLevel level;
         private final BlockPos pos;
         private net.minecraftforge.common.util.LazyOptional<?> resolved;
+        private net.minecraftforge.common.util.LazyOptional<Object> observed;
+        private Runnable invalidationCallback;
+        private final net.minecraftforge.common.util.NonNullConsumer<net.minecraftforge.common.util.LazyOptional<Object>> invalidationListener = expired -> {
+            if (observed == expired) {
+                observed = null;
+                if (invalidationCallback != null) invalidationCallback.run();
+            }
+        };
 
         ServerLevel level() { return level; }
         BlockPos pos() { return pos; }
@@ -478,6 +531,14 @@ final class AppFluxAccess {
         }
         var optional = target.getCapability(capability, side.getOpposite());
         cache.resolved = optional;
+        if (cache.invalidationCallback != null && optional.isPresent()) {
+            var observed = optional.<Object>cast();
+            if (cache.observed != observed) {
+                if (cache.observed != null) cache.observed.removeListener(cache.invalidationListener);
+                cache.observed = observed;
+                observed.addListener(cache.invalidationListener);
+            }
+        }
         return optional.resolve().orElse(null);
     }
 

@@ -1,0 +1,19 @@
+// Apply after wireless-energy-test.init.gradle.
+// Example:
+// .\gradlew.bat -I scripts/wireless-energy-test.init.gradle -I scripts/wireless-fe-all-paths-benchmark.init.gradle -PallFeScenario=supply_normal_active_256 runGameTestServer --offline --no-configuration-cache
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes([
+                'com/moakiee/ae2lt/logic/energy/WirelessFeAllPathsBenchmarkGameTests.java',
+                'com/moakiee/ae2lt/logic/energy/WirelessEnergyTestMachine.java'
+        ])
+        minecraft.runs.gameTestServer {
+            jvmArgs '-Xms1g', '-Xmx4g'
+            property 'ae2lt.allFeBench.scenario', providers.gradleProperty('allFeScenario').getOrElse('all')
+            property 'ae2lt.allFeBench.warmup', providers.gradleProperty('allFeWarmup').getOrElse('120')
+            property 'ae2lt.allFeBench.samples', providers.gradleProperty('allFeSamples').getOrElse('300')
+            property 'ae2lt.allFeBench.report', project.file(providers.gradleProperty('allFeReport')
+                    .getOrElse('build/reports/fe-all-bench/suite.json')).absolutePath
+        }
+    }
+}

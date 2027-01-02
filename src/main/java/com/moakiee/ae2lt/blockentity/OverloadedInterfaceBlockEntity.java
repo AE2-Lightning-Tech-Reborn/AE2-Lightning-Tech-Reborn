@@ -33,7 +33,6 @@ import com.moakiee.ae2lt.logic.WirelessConnectionLists;
 import com.moakiee.ae2lt.logic.wireless.WirelessConnectionRange;
 import com.moakiee.ae2lt.logic.WirelessConnectionRef;
 import com.moakiee.ae2lt.logic.wireless.WirelessConnectionValidator;
-import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
 import com.moakiee.ae2lt.logic.energy.PowerCostUtil;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyAPI;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyDistributor;
@@ -926,7 +925,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private long lastIOEntryRefreshTick = Long.MIN_VALUE;
     private int ioScheduleGeneration = 1;
     private boolean ioWheelDirty = true;
-    private final DirectedEnergyCache directedEnergyCache = new DirectedEnergyCache();
+    private final com.moakiee.ae2lt.logic.energy.DirectedEnergyDispatcher directedEnergyDispatcher;
 
     // ── Instance fields ──────────────────────────────────────────────────
 
@@ -1021,6 +1020,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public OverloadedInterfaceBlockEntity(BlockEntityType<?> betype,
                                           BlockPos pos, BlockState state) {
         super(betype, pos, state);
+        this.directedEnergyDispatcher = new com.moakiee.ae2lt.logic.energy.DirectedEnergyDispatcher(
+                getMainNode(), machineSource, this::isRemoved);
     }
 
     public OverloadedInterfaceBlockEntity(BlockPos pos, BlockState state) {
@@ -1068,7 +1069,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public void onMainNodeStateChanged(IGridNodeListener.State reason) {
         super.onMainNodeStateChanged(reason);
         frequencyBinding.onMainNodeStateChanged(reason);
-        if (getMainNode().isActive()) vacuum.wake();
+        if (getMainNode().isActive()) {
+            vacuum.wake();
+            directedEnergyDispatcher.wakeUp();
+        }
     }
 
     @Override
@@ -1223,7 +1227,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         super.setBlockState(state);
         if (oldDirection != getTargetDirection() && normalConnectionStates != null) {
             normalConnectionStates.clear();
-            if (directedEnergyCache != null) directedEnergyCache.clear();
+            if (directedEnergyDispatcher != null) directedEnergyDispatcher.clear();
             if (level instanceof ServerLevel) wakeWirelessIo();
         }
     }
@@ -1241,7 +1245,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     public void invalidateInductionCardCache() {
         inductionCardCacheDirty = true;
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         wakeWirelessIo();
     }
 
@@ -1377,7 +1381,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         validEnergyTargetsVersion++;
         connectionStates.clear();
         normalConnectionStates.clear();
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         resetIOWheel();
         wirelessDistributor.clearTickState(true);
         alertGridTicker();
@@ -2623,63 +2627,11 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     private void tickNormalEnergy(ServerLevel sl) {
-        if (!AppFluxBridge.canUseEnergyHandler()) return;
-        var mainNode = getMainNode();
-        var grid = mainNode.getGrid();
-        if (!mainNode.isActive() || grid == null) return;
         var targetDir = getTargetDirection();
         if (targetDir == null) return;
         // This path only runs for an explicit direction. The automatic
         // same-grid check in AppFlux would otherwise veto the player's choice.
-        var target = directedEnergyCache.resolve(sl, getBlockPos(), targetDir);
-        if (target == null) return;
-        var storage = grid.getStorageService();
-        WirelessEnergyAPI.sendToTarget(target, storage, machineSource, AppFluxBridge.TRANSFER_RATE);
-    }
-
-    private final class DirectedEnergyCache {
-        @Nullable private ServerLevel cachedLevel;
-        @Nullable private Direction cachedDirection;
-        @Nullable private BlockPos cachedHostPos;
-        @Nullable private Object capCache;
-        @Nullable private WeakReference<BlockEntity> targetBeRef;
-        @Nullable private com.moakiee.ae2lt.logic.energy.TargetAccess cachedTarget;
-        @Nullable
-        com.moakiee.ae2lt.logic.energy.TargetAccess resolve(ServerLevel sl, BlockPos hostPos, Direction targetDir) {
-            if (capCache == null || cachedLevel != sl || cachedDirection != targetDir
-                    || !hostPos.equals(cachedHostPos)) {
-                clear();
-                cachedLevel = sl;
-                cachedDirection = targetDir;
-                cachedHostPos = hostPos;
-                capCache = AppFluxBridge.createCapCache(sl, hostPos, () -> null);
-            }
-            if (cachedTarget != null && cachedTarget.isValid()) {
-                var cachedBe = targetBeRef != null ? targetBeRef.get() : null;
-                if (cachedBe != null && !cachedBe.isRemoved()) {
-                    return cachedTarget;
-                }
-            }
-            var target = WirelessEnergyAPI.resolveEnergyTarget(capCache, targetDir.getOpposite());
-            var targetBe = sl.getBlockEntity(hostPos.relative(targetDir));
-            if (targetBe != null) {
-                targetBeRef = new WeakReference<>(targetBe);
-                cachedTarget = target;
-            } else {
-                targetBeRef = null;
-                cachedTarget = null;
-            }
-            return target;
-        }
-
-        void clear() {
-            cachedLevel = null;
-            cachedDirection = null;
-            cachedHostPos = null;
-            capCache = null;
-            targetBeRef = null;
-            cachedTarget = null;
-        }
+        directedEnergyDispatcher.tick(sl, getBlockPos(), targetDir);
     }
 
     // ── Wireless energy: timing-wheel scheduler ──────────────────────────
@@ -2787,7 +2739,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         // Return buffered FE where possible; refused energy remains in the
         // saved buffer or in the dismantled block item's handoff tag.
         wirelessDistributor.flushBufferToNetwork();
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         super.setRemoved();
     }
 
@@ -2802,7 +2754,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         frequencyBinding.onChunkUnloaded();
         unloadingChunk = true;
         wirelessDistributor.flushBufferToNetwork();
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         super.onChunkUnloaded();
     }
 

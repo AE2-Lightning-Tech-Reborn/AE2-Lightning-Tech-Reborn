@@ -124,9 +124,33 @@ public final class AppFluxBridge {
         return LOADED ? com.moakiee.ae2lt.logic.management.PowerTelemetry.record(source, target, AppFluxAccess.sendToTargetKnownDemand(target, buffer, source, requested)) : 0L;
     }
 
+    static long sendToTargetKnownDemandUnmeasured(@Nullable TargetAccess target, BufferedMEStorage buffer,
+                                                  IActionSource source, long requested) {
+        return LOADED ? AppFluxAccess.sendToTargetKnownDemand(target, buffer, source, requested) : 0L;
+    }
+
     public static long sendToTargetRepeatedOptimistic(@Nullable TargetAccess target, BufferedMEStorage buffer,
                                                       IActionSource source, long maxFe, int maxCalls) {
         return LOADED ? com.moakiee.ae2lt.logic.management.PowerTelemetry.record(source, target, AppFluxAccess.sendToTargetRepeatedOptimistic(target, buffer, source, maxFe, maxCalls)) : 0L;
+    }
+
+    /** Reused by a supply to distinguish a failed refill from a receiver declining FE. */
+    static final class DirectSendFeedback {
+        long maxAccepted;
+        boolean sourceEmpty;
+    }
+
+    static long sendToTargetRepeatedOptimisticUnmeasured(@Nullable TargetAccess target, BufferedMEStorage buffer,
+                                                         IActionSource source, long maxFe, int maxCalls,
+                                                         long initialCallHint, DirectSendFeedback feedback) {
+        feedback.maxAccepted = 0L;
+        feedback.sourceEmpty = false;
+        return LOADED ? AppFluxAccess.sendToTargetRepeatedOptimistic(
+                target, buffer, source, maxFe, maxCalls, initialCallHint, feedback) : 0L;
+    }
+
+    public static void setCapabilityInvalidationListener(@Nullable Object cache, @Nullable Runnable listener) {
+        if (LOADED) AppFluxAccess.setCapabilityInvalidationListener(cache, listener);
     }
 
     public static boolean hasEnergyCapability(ServerLevel level, BlockPos pos,

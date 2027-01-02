@@ -61,6 +61,7 @@ public class BufferedMEStorage implements MEStorage {
     private boolean transferring;
     private int nextCostMultiplier = 1;
     private java.util.function.BooleanSupplier online = () -> true;
+    private boolean cellDirty;
     private int historyPointer;
     private int costMultiplier = 1;
 
@@ -281,6 +282,7 @@ public class BufferedMEStorage implements MEStorage {
     public long flush(AEKey feKey, IActionSource source) {
         MEStorage cell = resolveCell();
         long returned = cell == null ? 0 : refundTo(cell, feKey, source);
+        if (returned > 0L) cellDirty = true;
         return saturatingAdd(returned, refundTo(delegate, feKey, source));
     }
 
@@ -323,7 +325,8 @@ public class BufferedMEStorage implements MEStorage {
             pendingPersist.run();
             lastNotifiedPendingEnergy = escrow.available();
         }
-        if (cellPersistCallback != null && resolveCell() != null) {
+        if (cellDirty && cellPersistCallback != null && resolveCell() != null) {
+            cellDirty = false;
             cellPersistCallback.run();
         }
         return flushed;
@@ -334,15 +337,30 @@ public class BufferedMEStorage implements MEStorage {
      * unloaded). Refused refunds remain owned by the escrow; reset only batch state.
      */
     public long flushAll(AEKey feKey, IActionSource source) {
+        if (resolveCell() != null) {
+            cellDirty = true;
+        }
         long flushed = endTick(feKey, source);
         batchOnly = false;
         return flushed;
     }
 
     public void advanceHistory() {
-        if (consumptionHistory == null) return;
-        historyPointer = (historyPointer + 1) % consumptionHistory.length;
-        consumptionHistory[historyPointer] = 0L;
+        advanceHistory(1);
+    }
+
+    public void advanceHistory(int steps) {
+        if (consumptionHistory == null || steps <= 0) return;
+        int len = consumptionHistory.length;
+        if (steps >= len) {
+            java.util.Arrays.fill(consumptionHistory, 0L);
+            historyPointer = (historyPointer + steps) % len;
+            return;
+        }
+        for (int i = 0; i < steps; i++) {
+            historyPointer = (historyPointer + 1) % len;
+            consumptionHistory[historyPointer] = 0L;
+        }
     }
 
     public void setCostMultiplier(int multiplier) {
@@ -435,7 +453,9 @@ public class BufferedMEStorage implements MEStorage {
         long pulled = extractFromStorage(delegate, feKey, refill, Actionable.MODULATE, source);
         if (pulled <= 0L) return;
         escrow.credit(pulled);
-        refundTo(cell, feKey, source, pulled);
+        if (refundTo(cell, feKey, source, pulled) > 0L) {
+            cellDirty = true;
+        }
     }
 
     private long extractFromBuffer(long needed, Actionable mode) {
@@ -451,7 +471,10 @@ public class BufferedMEStorage implements MEStorage {
 
     private long extractFromStorage(MEStorage storage, AEKey key, long amount, Actionable mode, IActionSource source) {
         long receipt = storage.extract(key, amount, mode, source);
-        if (receipt >= 0 && receipt <= amount) return receipt;
+        if (receipt >= 0 && receipt <= amount) {
+            if (mode == Actionable.MODULATE && receipt > 0 && storage != delegate) cellDirty = true;
+            return receipt;
+        }
         com.moakiee.ae2lt.util.MixinReflectionSupport.logReflectionFailure("validate FE withdrawal",
                 new IllegalStateException("Invalid receipt " + receipt + " for " + amount));
         return 0;

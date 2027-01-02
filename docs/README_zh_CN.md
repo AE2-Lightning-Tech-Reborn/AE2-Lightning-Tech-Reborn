@@ -14,3 +14,5 @@
 - [苍穹织雷、天工与电磁炮模块整合](architecture/equipment/module-consolidation.md)
 - [JEI 版本兼容](architecture/compat/jei-compatibility.zh-CN.md) · [无线取料](jei-wireless-supply.md)
 - [样板供应器调度](provider-scheduling/README.md) · [天枢输入分配](timewheel-input-allocation.zh-CN.md)
+
+- [Wireless FE](scheduling/wireless-fe/README.md)
