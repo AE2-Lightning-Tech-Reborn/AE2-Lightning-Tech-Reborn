@@ -114,13 +114,12 @@ public final class WirelessEnergyDistributor {
 
     // ---- adaptive scheduling wheel ---------------------------------------
 
-    private static final int ENERGY_DELAY_MEAN = 5;
-    private static final int ENERGY_DELAY_MAX = 20;
-    private static final int ENERGY_DELAY_MIN = 1;
+    private static final int ENERGY_DELAY_MAX = WirelessEnergyBackoff.MAX_DELAY;
+    private static final int ENERGY_DELAY_MIN = WirelessEnergyBackoff.MIN_DELAY;
     /**
      * Wheel size rounded up to the next power of two so {@code (pointer +
-     * delay) & ENERGY_WHEEL_SLOTS_MASK} replaces the {@code % 20} division
-     * that showed up under tickNormal in profiling.
+     * delay) & ENERGY_WHEEL_SLOTS_MASK} replaces modulo division and a single
+     * 32-bit {@link #activeSlotMask} tracks every non-empty slot in O(1).
      */
     private static final int ENERGY_WHEEL_SLOTS = 32;
     private static final int ENERGY_WHEEL_SLOTS_MASK = ENERGY_WHEEL_SLOTS - 1;
@@ -159,6 +158,8 @@ public final class WirelessEnergyDistributor {
         }
     }
     private IntWheelSlot spareNormalWheelSlot = new IntWheelSlot();
+    private final IntWheelSlot multiStepDueSlot = new IntWheelSlot();
+    private final ReusableNormalBatch reusableNormalBatch = new ReusableNormalBatch();
 
     private final List<WirelessEnergyAPI.Target> cachedValidTargets = new ArrayList<>();
     private final Set<WirelessEnergyAPI.Target> cachedValidTargetSet = new HashSet<>();
@@ -168,6 +169,8 @@ public final class WirelessEnergyDistributor {
     private int normalWheelTargetsVersion = -1;
     private boolean normalWheelDirty = true;
     private int normalWheelPointer;
+    private int activeSlotMask;
+    private long lastWheelGameTime = Long.MIN_VALUE;
 
     private BlockEnergyTargetCache[] connectionTargetCaches = new BlockEnergyTargetCache[0];
     private long[] normalBatchDemand = new long[0];
@@ -218,16 +221,6 @@ public final class WirelessEnergyDistributor {
             return false;
         }
 
-        BufferedStorageService proxy = ensureStorageProxy();
-        BufferedMEStorage buffer = bufferedStorage;
-        if (proxy == null || buffer == null) {
-            setStatus(Status.NO_GRID);
-            return false;
-        }
-
-        buffer.advanceHistory();
-        buffer.setCostMultiplier(1);
-
         refreshTargets();
         if (cachedValidTargets.isEmpty()) {
             enterIdleState(host.getValidTargets().isEmpty()
@@ -237,12 +230,43 @@ public final class WirelessEnergyDistributor {
             return false;
         }
 
+        long gameTime = serverLevel.getGameTime();
+        if (normalWheelDirty || normalWheelTargetsVersion != validTargetsVersion) {
+            rebuildNormalWheel(gameTime);
+        }
+
+        if (lastWheelGameTime == gameTime) {
+            return false;
+        }
+        int steps = lastWheelGameTime == Long.MIN_VALUE || gameTime < lastWheelGameTime
+                ? 1
+                : (int) Math.min(ENERGY_WHEEL_SLOTS, gameTime - lastWheelGameTime);
+        lastWheelGameTime = gameTime;
+
+        IntWheelSlot due = advanceAndPollWheel(steps);
+        if (due.size == 0) {
+            if (bufferedStorage != null) {
+                bufferedStorage.advanceHistory(steps);
+            }
+            return false;
+        }
+
+        BufferedStorageService proxy = ensureStorageProxy();
+        BufferedMEStorage buffer = bufferedStorage;
+        if (proxy == null || buffer == null) {
+            requeueUnprocessed(due);
+            setStatus(Status.NO_GRID);
+            return false;
+        }
+
+        buffer.advanceHistory(steps);
+        buffer.setCostMultiplier(1);
         setStatus(Status.IDLE);
         lastTransferAmount = 0L;
 
         boolean didWork;
         try {
-            didWork = runNormalTick(serverLevel, buffer);
+            didWork = runNormalDue(serverLevel, buffer, due);
         } finally {
             var feKey = AppFluxBridge.FE_KEY;
             if (feKey != null) {
@@ -414,6 +438,23 @@ public final class WirelessEnergyDistributor {
         return cachedValidTargets.size();
     }
 
+    /**
+     * O(1) estimate of ticks until the next scheduled wheel slot has targets.
+     * Lets {@code IGridTickable} hosts modulate down to {@code SLOWER} while all
+     * targets are backed off without missing active 1-tick consumers.
+     */
+    public int ticksUntilNextDue() {
+        if (normalWheelDirty || normalWheelTargetsVersion != validTargetsVersion) {
+            return ENERGY_DELAY_MIN;
+        }
+        int mask = activeSlotMask;
+        if (mask == 0) {
+            return ENERGY_DELAY_MAX;
+        }
+        int rotated = Integer.rotateRight(mask, (normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK);
+        return Integer.numberOfTrailingZeros(rotated) + 1;
+    }
+
     public WirelessEnergyAPI.Target getValidTarget(int index) {
         return cachedValidTargets.get(index);
     }
@@ -557,26 +598,40 @@ public final class WirelessEnergyDistributor {
         return total;
     }
 
-    private boolean runNormalTick(ServerLevel serverLevel, BufferedMEStorage buffer) {
-        if (normalWheelDirty || normalWheelTargetsVersion != validTargetsVersion) {
-            rebuildNormalWheel();
-        }
+    private final class ReusableNormalBatch implements NormalBatch {
+        int dueSize;
+        int[] dueData;
+        long[] demands;
+        TargetAccess[] resolvedTargets;
+        BlockEnergyTargetCache[] caches;
+        long serverTick;
 
-        normalWheelPointer = (normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK;
-        IntWheelSlot due = pollNormalWheel();
-        int dueSize = due.size;
-        if (dueSize == 0) {
-            return false;
+        @Override public int size() { return dueSize; }
+        @Override public long demand(int i) { return demands[i]; }
+        @Override public TargetAccess target(int i) { return resolvedTargets[i]; }
+        @Override public void noEnergy(int i) {
+            adjustAndScheduleNormalEntry(dueData[i], 0L);
+            updateIdleFailureStatus(false, false);
         }
+        @Override public void transferred(int i, long pushed) {
+            int targetIdx = dueData[i];
+            if (pushed > 0L) {
+                lastStatus = Status.ACTIVE;
+                lastTransferAmount += pushed;
+                recordTelemetry(caches[targetIdx], pushed, serverTick);
+            }
+            adjustAndScheduleNormalEntry(targetIdx, pushed);
+        }
+    }
+
+    private boolean runNormalDue(ServerLevel serverLevel, BufferedMEStorage buffer, IntWheelSlot due) {
+        int dueSize = due.size;
         int[] dueData = due.data;
         BlockEnergyTargetCache[] caches = connectionTargetCaches;
 
         var feKey = AppFluxBridge.FE_KEY;
         if (feKey == null || storageProxy == null) {
-            for (int i = 0; i < dueSize; i++) {
-                scheduleNormalEntry(dueData[i]);
-            }
-            due.size = 0;
+            requeueUnprocessed(due);
             return false;
         }
 
@@ -608,30 +663,23 @@ public final class WirelessEnergyDistributor {
         }
 
         IActionSource src = host.actionSource();
-        long serverTick = serverLevel.getServer().getTickCount();
+        var batch = reusableNormalBatch;
+        batch.dueSize = dueSize;
+        batch.dueData = dueData;
+        batch.demands = demands;
+        batch.resolvedTargets = resolvedTargets;
+        batch.caches = caches;
+        batch.serverTick = serverLevel.getServer().getTickCount();
         boolean didWork;
         try {
-            didWork = dispatchNormalBatch(buffer, src, totalDemand, new NormalBatch() {
-                @Override public int size() { return dueSize; }
-                @Override public long demand(int i) { return demands[i]; }
-                @Override public TargetAccess target(int i) { return resolvedTargets[i]; }
-                @Override public void noEnergy(int i) {
-                    normalEnergyWheel[(normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK].add(dueData[i]);
-                    updateIdleFailureStatus(false, false);
-                }
-                @Override public void transferred(int i, long pushed) {
-                    int targetIdx = dueData[i];
-                    if (pushed > 0L) {
-                        lastStatus = Status.ACTIVE;
-                        lastTransferAmount += pushed;
-                        recordTelemetry(caches[targetIdx], pushed, serverTick);
-                    }
-                    adjustAndScheduleNormalEntry(targetIdx, pushed);
-                }
-            }) > 0;
+            didWork = dispatchNormalBatch(buffer, src, totalDemand, batch) > 0;
         } finally {
             buffer.endBatch(feKey, src);
             Arrays.fill(resolvedTargets, 0, dueSize, null);
+            batch.dueData = null;
+            batch.demands = null;
+            batch.resolvedTargets = null;
+            batch.caches = null;
             due.size = 0;
         }
 
@@ -667,7 +715,7 @@ public final class WirelessEnergyDistributor {
     public final class BlockEnergyTargetCache implements ICapabilityInvalidationListener {
         private final WirelessEnergyAPI.Target target;
         /** Per-target NORMAL-mode adaptive schedule delay (1..20 ticks). */
-        int scheduleDelay = ENERGY_DELAY_MEAN;
+        int scheduleDelay = ENERGY_DELAY_MIN;
         @Nullable
         private BlockEntity blockEntity;
         @Nullable
@@ -710,6 +758,7 @@ public final class WirelessEnergyDistributor {
             }
             blockEntity = null;
             energyTarget = null;
+            scheduleDelay = ENERGY_DELAY_MIN;
             return true;
         }
 
@@ -785,40 +834,89 @@ public final class WirelessEnergyDistributor {
 
     // ---- scheduling wheel -----------------------------------------------
 
-    private IntWheelSlot pollNormalWheel() {
-        IntWheelSlot slot = normalEnergyWheel[normalWheelPointer];
-        if (slot.size == 0) {
+    private IntWheelSlot advanceAndPollWheel(int steps) {
+        if (steps <= 1) {
+            normalWheelPointer = (normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK;
+            int bit = 1 << normalWheelPointer;
+            if ((activeSlotMask & bit) == 0) {
+                spareNormalWheelSlot.size = 0;
+                return spareNormalWheelSlot;
+            }
+            activeSlotMask &= ~bit;
+            IntWheelSlot slot = normalEnergyWheel[normalWheelPointer];
+            IntWheelSlot spare = spareNormalWheelSlot;
+            spare.size = 0;
+            normalEnergyWheel[normalWheelPointer] = spare;
+            spareNormalWheelSlot = slot;
             return slot;
         }
-        IntWheelSlot spare = spareNormalWheelSlot;
-        spare.size = 0;
-        normalEnergyWheel[normalWheelPointer] = spare;
-        spareNormalWheelSlot = slot;
-        return slot;
+
+        IntWheelSlot collected = multiStepDueSlot;
+        collected.size = 0;
+        for (int step = 0; step < steps; step++) {
+            normalWheelPointer = (normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK;
+            int bit = 1 << normalWheelPointer;
+            if ((activeSlotMask & bit) == 0) {
+                continue;
+            }
+            activeSlotMask &= ~bit;
+            IntWheelSlot slot = normalEnergyWheel[normalWheelPointer];
+            int count = slot.size;
+            int[] src = slot.data;
+            for (int i = 0; i < count; i++) {
+                collected.add(src[i]);
+            }
+            slot.size = 0;
+        }
+        return collected;
+    }
+
+    private void addToWheelSlot(int slotIndex, int targetIndex) {
+        IntWheelSlot ws = normalEnergyWheel[slotIndex];
+        int[] data = ws.data;
+        int size = ws.size;
+        if (size >= data.length) {
+            data = Arrays.copyOf(data, data.length << 1);
+            ws.data = data;
+        }
+        data[size] = targetIndex;
+        ws.size = size + 1;
+        activeSlotMask |= (1 << slotIndex);
+    }
+
+    private void requeueUnprocessed(IntWheelSlot due) {
+        int[] data = due.data;
+        int size = due.size;
+        for (int i = 0; i < size; i++) {
+            scheduleNormalEntry(data[i]);
+        }
+        due.size = 0;
     }
 
     private void scheduleNormalEntry(int targetIndex) {
         int delay = connectionTargetCaches[targetIndex].scheduleDelay;
         int slot = (normalWheelPointer + delay) & ENERGY_WHEEL_SLOTS_MASK;
-        normalEnergyWheel[slot].add(targetIndex);
+        addToWheelSlot(slot, targetIndex);
     }
 
-    private void rebuildNormalWheel() {
+    private void rebuildNormalWheel(long gameTime) {
         for (var slot : normalEnergyWheel) {
             slot.clear();
         }
         spareNormalWheelSlot.clear();
+        multiStepDueSlot.clear();
         normalWheelPointer = 0;
+        activeSlotMask = 0;
         int size = cachedValidTargets.size();
         for (int i = 0; i < size; i++) {
-            // Stagger initial placement so that 64 connections don't all land
-            // in the same wheel slot. Subsequent reschedules go through
-            // scheduleNormalEntry which uses cache.scheduleDelay alone.
-            int initialSlot = (normalWheelPointer + 1 + i) & ENERGY_WHEEL_SLOTS_MASK;
-            normalEnergyWheel[initialSlot].add(i);
+            // Stagger across the 1..20 tick window so all targets are visited promptly
+            // without bunching into a single tick.
+            int initialSlot = (normalWheelPointer + 1 + (i % ENERGY_DELAY_MAX)) & ENERGY_WHEEL_SLOTS_MASK;
+            addToWheelSlot(initialSlot, i);
         }
         normalWheelTargetsVersion = validTargetsVersion;
         normalWheelDirty = false;
+        lastWheelGameTime = gameTime - 1L;
     }
 
     private void resetNormalWheel() {
@@ -828,7 +926,10 @@ public final class WirelessEnergyDistributor {
         normalBatchDemand = new long[0];
         normalBatchEnergyTargets = new TargetAccess[0];
         spareNormalWheelSlot.clear();
+        multiStepDueSlot.clear();
         normalWheelPointer = 0;
+        activeSlotMask = 0;
+        lastWheelGameTime = Long.MIN_VALUE;
         normalWheelTargetsVersion = -1;
         normalWheelDirty = true;
     }
@@ -842,28 +943,10 @@ public final class WirelessEnergyDistributor {
 
     private void adjustAndScheduleNormalEntry(int targetIndex, long pushed) {
         BlockEnergyTargetCache cache = connectionTargetCaches[targetIndex];
-        int delay = cache.scheduleDelay;
-        if (pushed > 0L) {
-            delay = delay > ENERGY_DELAY_MEAN ? delay / 2 : delay - 1;
-        } else {
-            delay++;
-        }
-        if (delay < ENERGY_DELAY_MIN) {
-            delay = ENERGY_DELAY_MIN;
-        } else if (delay > ENERGY_DELAY_MAX) {
-            delay = ENERGY_DELAY_MAX;
-        }
+        int delay = WirelessEnergyBackoff.nextDelay(cache.scheduleDelay, pushed > 0L);
         cache.scheduleDelay = delay;
         int slot = (normalWheelPointer + delay) & ENERGY_WHEEL_SLOTS_MASK;
-        IntWheelSlot ws = normalEnergyWheel[slot];
-        int[] data = ws.data;
-        int size = ws.size;
-        if (size >= data.length) {
-            data = Arrays.copyOf(data, data.length << 1);
-            ws.data = data;
-        }
-        data[size] = targetIndex;
-        ws.size = size + 1;
+        addToWheelSlot(slot, targetIndex);
     }
 
     // ---- storage proxy lifecycle ----------------------------------------

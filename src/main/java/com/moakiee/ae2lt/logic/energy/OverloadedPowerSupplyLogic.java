@@ -140,7 +140,10 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         }
 
         if (host.getMode() == OverloadedPowerSupplyBlockEntity.PowerMode.NORMAL) {
-            return TickRateModulation.URGENT;
+            if (didWork || distributor.ticksUntilNextDue() <= 1) {
+                return TickRateModulation.URGENT;
+            }
+            return TickRateModulation.SLOWER;
         }
 
         return didWork ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
@@ -479,11 +482,12 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         }
 
         long gameTime = serverLevel.getGameTime();
-        // First-call seed + periodic 5 s sweep (offset per-BE so that 64
-        // wireless supplies don't all spike the same tick). Cap-invalidation
-        // listeners deliver real-time updates between sweeps.
+        // First-call seed + periodic 5 s sweep (staggered per-BE via initial
+        // offset so that 64 supplies don't all spike the same tick, while still
+        // triggering reliably when IGridTickable slows down while idle).
         if (validTargetsCacheTick == Long.MIN_VALUE
-                || (gameTime + revalidationOffset) % REVALIDATION_INTERVAL == 0L) {
+                || gameTime < validTargetsCacheTick
+                || gameTime - validTargetsCacheTick >= REVALIDATION_INTERVAL) {
             nextValidTargets.clear();
             invalidConnections.clear();
 
@@ -511,7 +515,9 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
                 validTargetsVersion++;
                 onValidTargetsChanged();
             }
-            validTargetsCacheTick = gameTime;
+            validTargetsCacheTick = validTargetsCacheTick == Long.MIN_VALUE
+                    ? gameTime - revalidationOffset
+                    : gameTime;
         }
 
         return cachedValidTargets;

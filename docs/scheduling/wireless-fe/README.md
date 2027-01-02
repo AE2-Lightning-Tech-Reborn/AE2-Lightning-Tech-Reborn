@@ -119,6 +119,30 @@
 
 > 注：`batch1` 压测期间因与并行编译进程竞争 CPU，`controller_active_1024` 出现一次偶发 CPU 波动；后续批次均严格串行运行压测以保证延迟对比纯净。
 
+### Batch 2：共享自适应退避、分发器空槽快路径与定向接口安全退避化
+
+- **改动要点**：
+  - 新增共享退避策略 `WirelessEnergyBackoff`：活跃/有效供电立即归 `1t`（0 冷启动爬坡），空闲/阻塞/断电按 `1→2→3→4→6→9→14→20` 温和指数退避（7 步收敛，前 4t 保持逐 tick 细腻探测）。
+  - 升级 `WirelessEnergyDistributor`：引入 32-bit `activeSlotMask` + 基于 `gameTime` 的多步精确时间推进 + O(1) 空槽快路径（空槽跳过代理与 `endTick`）+ `ticksUntilNextDue()` 位运算查询；复用 `ReusableNormalBatch` 消除每 tick 匿名对象分配；修复 `noEnergy` 不退避导致的断电满载空转；能力失效时即时重置目标延迟为 `1t`。
+  - `OverloadedPowerSupplyLogic`（NORMAL 模式）与 `OverloadedPatternProviderLogic`（无线感应卡）解除无条件 `URGENT` 锁死，仅在有工作或 `ticksUntilNextDue() <= 1` 时保持 `URGENT`，并修复供电仪降频下 `revalidation` 周期检查。
+  - 抽出独立的 `DirectedEnergyDispatcher` 接管过载接口普通模式定向供电，补齐 `EnergyEscrow` + `GuardedEnergyStorage` + `BufferedMEStorage` 守恒托管、共享退避与事件即时唤醒。
+- **关键实测对比（`baseline-v1` → `batch2-distributor-backoff`）**：
+
+| Scenario | 指标 | 基线 | Batch 2 | 变化 |
+| --- | --- | ---: | ---: | ---: |
+| `supply_normal_wakeup_64` | 唤醒前 30t 吞吐 (`Wake30`) | 33,200,000 FE | **134,400,000 FE** | **+304.8% (4.05×)** |
+| `supply_normal_wakeup_64` | 300t 平均吞吐 | 5,808,000 FE/t | **6,208,000 FE/t** | **+6.9%** |
+| `supply_normal_no_fe_256` | 无效 `Sims/t` / Mean / P99 | 256.00 / 0.2565ms / 0.4948ms | **12.80 / 0.2120ms / 0.3035ms** | **-95.0% / -17.3% / -38.7%** |
+| `interface_directed_saturated_64` | 无效 `Sims/t` / Alloc | 64.00 / 46.04 KB/t | **3.20 / 41.33 KB/t** | **-95.0% / -10.2%** |
+| `supply_normal_saturated_256` | Mean / P99 / Alloc | 0.2272ms / 0.4812ms / 43.28 KB/t | **0.2048ms / 0.3440ms / 40.43 KB/t** | **-9.9% / -28.5% / -6.6%** |
+| `interface_wireless_active_256` | Mean / P99 / Alloc | 0.7499ms / 2.0321ms / 129.57 KB/t | **0.6838ms / 1.3564ms / 95.12 KB/t** | **-8.8% / -33.2% / -26.6%** |
+| `provider_wireless_active_256` | Alloc(KB/t) | 142.98 | **109.20** | **-23.6%** |
+| `supply_normal_active_256` | Mean / P99 / Alloc | 0.3301ms / 0.4921ms / 144.92 KB/t | **0.3139ms / 0.4500ms / 115.71 KB/t** | **-4.9% / -8.6% / -20.2%** |
+
+- **数据暴露的后续深挖点**：
+  1. 64 个满电目标分散占据全部 20 个槽位，导致 `ticksUntilNextDue()` 恒为 1、满电供电仪/样板供应器无法真正进入 `SLOWER` 降频 → 后续引入“深度休眠定时器合并（Timer Coalescing）+ 跨 BE 相位错峰”。
+  2. `supply_normal_no_fe_256` 虽然 `Sims/t` 已降 95%，但每 tick 仍有 3–4 个槽位触发 1 次失败的 ME `extract`（300t 共 1,200 次）→ 后续引入分发器级 ME 缺电退避窗口。
+
 ---
 
 ## 五、复现命令

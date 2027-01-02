@@ -161,4 +161,16 @@ class WirelessFeSchedulingStressTest {
                 "FE_STRESS_ESCROW iterations=%d elapsedMs=%.2f dirtyCalls=%d%n",
                 iterations, elapsedNanos / 1e6, dirtyCalls.get());
     }
+
+    @Test
+    void sharedBackoffWakesImmediatelyAndConvergesFast() {
+        int[] expectedIdle = {2, 3, 4, 6, 9, 14, 20, 20};
+        int delay = WirelessEnergyBackoff.MIN_DELAY;
+        for (int expected : expectedIdle) {
+            delay = WirelessEnergyBackoff.nextDelay(delay, false);
+            assertEquals(expected, delay);
+        }
+        assertEquals(WirelessEnergyBackoff.MIN_DELAY, WirelessEnergyBackoff.nextDelay(20, true));
+        assertEquals(WirelessEnergyBackoff.MIN_DELAY, WirelessEnergyBackoff.nextDelay(9, true));
+    }
 }

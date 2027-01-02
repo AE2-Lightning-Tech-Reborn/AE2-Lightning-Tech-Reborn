@@ -938,7 +938,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private long lastIOEntryRefreshTick = Long.MIN_VALUE;
     private int ioScheduleGeneration = 1;
     private boolean ioWheelDirty = true;
-    private final DirectedEnergyCache directedEnergyCache = new DirectedEnergyCache();
+    private final com.moakiee.ae2lt.logic.energy.DirectedEnergyDispatcher directedEnergyDispatcher;
 
     // ── Instance fields ──────────────────────────────────────────────────
 
@@ -993,6 +993,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public OverloadedInterfaceBlockEntity(BlockEntityType<?> betype,
                                           BlockPos pos, BlockState state) {
         super(betype, pos, state);
+        this.directedEnergyDispatcher = new com.moakiee.ae2lt.logic.energy.DirectedEnergyDispatcher(
+                getMainNode(), machineSource, this::isRemoved);
     }
 
     public OverloadedInterfaceBlockEntity(BlockPos pos, BlockState state) {
@@ -1040,7 +1042,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public void onMainNodeStateChanged(IGridNodeListener.State reason) {
         super.onMainNodeStateChanged(reason);
         frequencyBinding.onMainNodeStateChanged(reason);
-        if (getMainNode().isActive()) vacuum.wake();
+        if (getMainNode().isActive()) {
+            vacuum.wake();
+            directedEnergyDispatcher.wakeUp();
+        }
     }
 
     @Override
@@ -1194,7 +1199,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         super.setBlockState(state);
         if (oldDirection != getTargetDirection() && normalConnectionStates != null) {
             normalConnectionStates.clear();
-            if (directedEnergyCache != null) directedEnergyCache.clear();
+            if (directedEnergyDispatcher != null) directedEnergyDispatcher.clear();
             if (level instanceof ServerLevel) wakeWirelessIo();
         }
     }
@@ -1212,7 +1217,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     public void invalidateInductionCardCache() {
         inductionCardCacheDirty = true;
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         wakeWirelessIo();
     }
 
@@ -1348,7 +1353,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         validEnergyTargetsVersion++;
         connectionStates.clear();
         normalConnectionStates.clear();
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         resetIOWheel();
         wirelessDistributor.clearTickState(true);
         alertGridTicker();
@@ -2591,131 +2596,11 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     private void tickNormalEnergy(ServerLevel sl) {
-        if (!AppFluxBridge.canUseEnergyHandler()) return;
-        var mainNode = getMainNode();
-        var grid = mainNode.getGrid();
-        if (!mainNode.isActive() || grid == null) return;
         var targetDir = getTargetDirection();
         if (targetDir == null) return;
         // This path only runs for an explicit direction. The automatic
         // same-grid check in AppFlux would otherwise veto the player's choice.
-        var target = directedEnergyCache.resolve(sl, getBlockPos(), targetDir);
-        if (target == null) return;
-        var storage = grid.getStorageService();
-        long accepted = AppFluxBridge.sendToTargetUnmeasured(target, storage, machineSource, AppFluxBridge.TRANSFER_RATE);
-        if (accepted > 0L) {
-            directedEnergyCache.recordTelemetry(mainNode.getNode(), accepted, sl.getServer().getTickCount());
-        }
-    }
-
-    private final class DirectedEnergyCache implements net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener {
-        @Nullable private ServerLevel cachedLevel;
-        @Nullable private Direction cachedDirection;
-        @Nullable private BlockPos cachedHostPos;
-        @Nullable private Object capCache;
-        @Nullable private WeakReference<BlockEntity> targetBeRef;
-        @Nullable private com.moakiee.ae2lt.logic.energy.TargetAccess cachedTarget;
-        @Nullable private appeng.api.networking.IGridNode telemetryNode;
-        @Nullable private Map<com.moakiee.ae2lt.logic.management.PowerTelemetry.Key, com.moakiee.ae2lt.logic.management.PowerTelemetry.Meter> telemetryMeters;
-        @Nullable private com.moakiee.ae2lt.logic.management.PowerTelemetry.Kind telemetryKind;
-        @Nullable private com.moakiee.ae2lt.logic.management.PowerTelemetry.Key telemetryKey;
-        @Nullable private com.moakiee.ae2lt.logic.management.PowerTelemetry.Meter telemetryMeter;
-        @Nullable private Map<com.moakiee.ae2lt.logic.management.PowerTelemetry.Key, com.moakiee.ae2lt.logic.management.PowerTelemetry.Meter> telemetryMeterOwner;
-        private boolean invalidated = true;
-
-        @Override
-        public boolean onInvalidate() {
-            if (isRemoved()) {
-                clear();
-                return false;
-            }
-            invalidated = true;
-            cachedTarget = null;
-            targetBeRef = null;
-            return true;
-        }
-
-        @Nullable
-        com.moakiee.ae2lt.logic.energy.TargetAccess resolve(ServerLevel sl, BlockPos hostPos, Direction targetDir) {
-            if (capCache == null || cachedLevel != sl || cachedDirection != targetDir
-                    || !hostPos.equals(cachedHostPos)) {
-                clear();
-                cachedLevel = sl;
-                cachedDirection = targetDir;
-                cachedHostPos = hostPos;
-                capCache = AppFluxBridge.createCapCache(sl, hostPos, () -> null);
-                sl.registerCapabilityListener(hostPos.relative(targetDir), this);
-                invalidated = true;
-            }
-            if (!invalidated && cachedTarget != null) {
-                var cachedBe = targetBeRef != null ? targetBeRef.get() : null;
-                if (cachedBe != null && !cachedBe.isRemoved()) {
-                    return cachedTarget;
-                }
-            }
-            invalidated = false;
-            var target = WirelessEnergyAPI.resolveEnergyTarget(capCache, targetDir.getOpposite());
-            var targetBe = sl.getBlockEntity(hostPos.relative(targetDir));
-            if (targetBe != null) {
-                targetBeRef = new WeakReference<>(targetBe);
-                cachedTarget = target;
-            } else {
-                targetBeRef = null;
-                cachedTarget = null;
-            }
-            return target;
-        }
-
-        void recordTelemetry(@Nullable appeng.api.networking.IGridNode node, long delivered, long serverTick) {
-            if (node == null || delivered <= 0L || cachedLevel == null || cachedHostPos == null || cachedDirection == null) {
-                return;
-            }
-            if (telemetryNode != node || telemetryMeters == null || telemetryKind == null) {
-                telemetryNode = node;
-                telemetryKind = com.moakiee.ae2lt.logic.management.PowerTelemetry.kindForNode(node, false);
-                telemetryMeters = telemetryKind != null
-                        ? com.moakiee.ae2lt.logic.management.PowerTelemetry.sourceMeters(node) : null;
-                telemetryKey = null;
-                telemetryMeter = null;
-                telemetryMeterOwner = null;
-            }
-            if (telemetryMeters == null || telemetryKind == null) {
-                return;
-            }
-            var meter = telemetryMeter;
-            if (!com.moakiee.ae2lt.logic.management.PowerTelemetry.live(meter, serverTick)
-                    || telemetryMeterOwner != telemetryMeters) {
-                if (telemetryKey == null) {
-                    telemetryKey = new com.moakiee.ae2lt.logic.management.PowerTelemetry.Key(
-                            telemetryKind,
-                            new com.moakiee.ae2lt.logic.management.PowerTelemetry.Target(
-                                    cachedLevel.dimension().location().toString(),
-                                    cachedHostPos.relative(cachedDirection),
-                                    cachedDirection.getOpposite().ordinal()),
-                            null);
-                }
-                telemetryMeter = meter = com.moakiee.ae2lt.logic.management.PowerTelemetry.meterFor(
-                        telemetryMeters, telemetryKey, serverTick);
-                telemetryMeterOwner = telemetryMeters;
-            }
-            com.moakiee.ae2lt.logic.management.PowerTelemetry.record(meter, delivered, serverTick);
-        }
-
-        void clear() {
-            cachedLevel = null;
-            cachedDirection = null;
-            cachedHostPos = null;
-            capCache = null;
-            targetBeRef = null;
-            cachedTarget = null;
-            telemetryNode = null;
-            telemetryMeters = null;
-            telemetryKind = null;
-            telemetryKey = null;
-            telemetryMeter = null;
-            telemetryMeterOwner = null;
-            invalidated = true;
-        }
+        directedEnergyDispatcher.tick(sl, getBlockPos(), targetDir);
     }
 
     // ── Wireless energy: timing-wheel scheduler ──────────────────────────
@@ -2816,7 +2701,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         // the ME network — there is no persistent storage on this side and
         // BufferedMEStorage discards on GC.
         wirelessDistributor.flushBufferToNetwork();
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         super.setRemoved();
     }
 
@@ -2831,7 +2716,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         frequencyBinding.onChunkUnloaded();
         unloadingChunk = true;
         wirelessDistributor.flushBufferToNetwork();
-        directedEnergyCache.clear();
+        directedEnergyDispatcher.clear();
         super.onChunkUnloaded();
     }
 

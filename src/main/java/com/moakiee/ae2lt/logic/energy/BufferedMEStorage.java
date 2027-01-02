@@ -292,9 +292,21 @@ public class BufferedMEStorage implements MEStorage {
     }
 
     public void advanceHistory() {
-        if (consumptionHistory == null) return;
-        historyPointer = (historyPointer + 1) % consumptionHistory.length;
-        consumptionHistory[historyPointer] = 0L;
+        advanceHistory(1);
+    }
+
+    public void advanceHistory(int steps) {
+        if (consumptionHistory == null || steps <= 0) return;
+        int len = consumptionHistory.length;
+        if (steps >= len) {
+            java.util.Arrays.fill(consumptionHistory, 0L);
+            historyPointer = (historyPointer + steps) % len;
+            return;
+        }
+        for (int i = 0; i < steps; i++) {
+            historyPointer = (historyPointer + 1) % len;
+            consumptionHistory[historyPointer] = 0L;
+        }
     }
 
     public void setCostMultiplier(int multiplier) {
