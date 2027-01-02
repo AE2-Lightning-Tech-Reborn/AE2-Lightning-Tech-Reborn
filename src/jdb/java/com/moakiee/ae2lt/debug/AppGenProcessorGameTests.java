@@ -1,7 +1,13 @@
 package com.moakiee.ae2lt.debug;
 
+import appeng.api.stacks.AEItemKey;
 import appeng.recipes.handlers.InscriberRecipe;
 import com.google.gson.JsonParser;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipeService;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipes;
 import com.moakiee.ae2lt.machine.overloadfactory.OverloadProcessingFactoryInventory;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipeInput;
@@ -94,6 +100,52 @@ public final class AppGenProcessorGameTests {
         helper.succeed();
     }
 
+    public static void ignixCatalysisFollowsAvailableAppGenItems(GameTestHelper helper) {
+        checkIgnix(helper, Mode.CRYSTAL, "ignix_block", "appgen:ignix_crystal");
+        checkIgnix(helper, Mode.DUST, "dust/ignix_block", "appgen:ignix_dust");
+        helper.succeed();
+    }
+
+    private static void checkIgnix(GameTestHelper helper, Mode mode, String path, String output) {
+        var level = helper.getLevel();
+        var id = Identifier.parse("ae2lt:crystal_catalyzer/" + path);
+        var items = BuiltInRegistries.ITEM;
+        if (!items.containsKey(Identifier.parse("appgen:ignix_block"))
+                || !items.containsKey(Identifier.parse(output))) {
+            helper.assertTrue(level.getServer().getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id)).isEmpty(), "missing Ignix items must disable " + id);
+            return;
+        }
+        var block = item("appgen:ignix_block");
+        var expected = item(output);
+        var inventory = new CrystalCatalyzerInventory(null, () -> mode);
+        inventory.setLevel(level);
+        helper.assertTrue(inventory.insertItem(CrystalCatalyzerInventory.SLOT_CATALYST, block, false).isEmpty(),
+                "Ignix block accepted in " + mode);
+        var holder = CrystalCatalyzerRecipeService.findRecipe(level, inventory, mode).orElseThrow().recipe();
+        var recipe = holder.value();
+        helper.assertTrue(holder.id().identifier().equals(id) && ItemStack.matches(recipe.getOutputTemplate(), expected)
+                        && recipe.catalystCount() == 1 && recipe.durationTicks() == mode.getMinProcessTicks()
+                        && recipe.isWaterRecipe() && recipe.fluidInput().getAmount() == 1000
+                        && recipe.energyPerCycle() == 100_000 && recipe.lightningCost() == 1
+                        && recipe.lightningTier() == LightningKey.Tier.HIGH_VOLTAGE,
+                "Ignix uses the same yield and costs as Ember in " + mode);
+        helper.assertTrue(LargeFactoryRecipes.get(level.getServer().getRecipeManager()).catalysts().stream()
+                        .anyMatch(entry -> entry.id().equals(id) && entry.catalyst().test(block)
+                                && entry.outputs().equals(java.util.Map.of(AEItemKey.of(expected), 1L))),
+                "crystal hatch exposes " + id);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            var codec = CrystalCatalyzerRecipe.Serializer.INSTANCE.streamCodec();
+            codec.encode(buffer, recipe);
+            var copy = codec.decode(buffer);
+            helper.assertTrue(copy.mode() == mode && copy.catalystMatches(block)
+                            && ItemStack.matches(copy.getOutputTemplate(), expected),
+                    "Ignix mode, catalyst and output survive recipe sync");
+        } finally {
+            buffer.release();
+        }
+    }
+
     private static ItemStack item(String id) {
         return new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).orElseThrow());
     }
@@ -110,12 +162,22 @@ public final class AppGenProcessorGameTests {
         assertReactionRecipe(helper, "charged_ember_crystal");
     }
 
+    public static void ignixSynthesisPreservesUpstreamReaction(GameTestHelper helper) throws Exception {
+        assertReactionRecipe(helper, "ignix_crystal");
+    }
+
+    public static void ignixDuplicationPreservesUpstreamReaction(GameTestHelper helper) throws Exception {
+        assertReactionRecipe(helper, "ignix_crystal_duplicate");
+    }
+
     private static void assertReactionRecipe(GameTestHelper helper, String name) throws Exception {
         var level = helper.getLevel();
         var id = Identifier.parse("appgen:reaction/" + name);
         var holder = OverloadProcessingRecipeService.findRecipeById(level, id);
-        if (!ModList.get().isLoaded("appgen") || !ModList.get().isLoaded("advanced_ae")) {
-            helper.assertTrue(holder.isEmpty(), name + " must be excluded without AppGen");
+        boolean missingIgnix = name.startsWith("ignix_")
+                && !BuiltInRegistries.ITEM.containsKey(Identifier.parse("appgen:ignix_crystal"));
+        if (!ModList.get().isLoaded("appgen") || !ModList.get().isLoaded("advanced_ae") || missingIgnix) {
+            helper.assertTrue(holder.isEmpty(), name + " must be excluded without the upstream content");
             helper.succeed();
             return;
         }
