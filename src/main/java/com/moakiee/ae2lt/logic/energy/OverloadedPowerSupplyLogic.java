@@ -62,7 +62,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
             OverloadedPowerSupplyBlockEntity.MAX_WIRELESS_CONNECTIONS;
     private static final int OVERLOAD_MAX_CALLS = 64;
     private static final int TICKET_DURATION = 20;
-    private static final int SENTINEL_BUCKETS = 5;
+    private static final int OVERLOAD_ZERO_REVOKE_STREAK = 2;
     /**
      * Period (ticks) between full re-validation of valid target connections.
      * Cap-invalidation listeners (registered inside the distributor's
@@ -93,16 +93,16 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
     private int cachedConnectionVersion = -1;
 
     /**
-     * Per-connection ticket expiry, index-aligned with
-     * {@link #cachedValidTargets}. Reset whenever the valid target set
-     * changes (in {@link #onValidTargetsChanged}).
+     * Per-connection OVERLOAD scheduling state, index-aligned with
+     * {@link #cachedValidTargets}. Reset whenever the valid target set changes.
      */
     private long[] connectionTicketExpiry = new long[0];
-    private WirelessEnergyAPI.Target[] overloadBatchTargets = new WirelessEnergyAPI.Target[OVERLOAD_MAX_CONNECTIONS];
-    private TargetAccess[] overloadBatchEnergyTargets = new TargetAccess[OVERLOAD_MAX_CONNECTIONS];
-    private boolean[] overloadBatchTicketed = new boolean[OVERLOAD_MAX_CONNECTIONS];
-    private int overloadBatchSize;
-    private int sentinelIndex;
+    private long[] overloadIdleNextProbeTick = new long[0];
+    private int[] overloadIdleDelay = new int[0];
+    private byte[] overloadZeroStreak = new byte[0];
+    private long[] overloadCallCapHint = new long[0];
+    private final AppFluxBridge.DirectSendFeedback sendFeedback = new AppFluxBridge.DirectSendFeedback();
+    private long lastOverloadGameTime = Long.MIN_VALUE;
 
     private Status lastStatus = Status.IDLE;
     private long lastTransferAmount;
@@ -140,7 +140,10 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         }
 
         if (host.getMode() == OverloadedPowerSupplyBlockEntity.PowerMode.NORMAL) {
-            return TickRateModulation.URGENT;
+            if (didWork || distributor.ticksUntilNextDue() <= 1) {
+                return TickRateModulation.URGENT;
+            }
+            return TickRateModulation.SLOWER;
         }
 
         return didWork ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
@@ -164,7 +167,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         // this BE.
         distributor.flushBufferToNetwork();
         if (!isOverloadActive() && connectionTicketExpiry.length > 0) {
-            Arrays.fill(connectionTicketExpiry, 0L);
+            resetOverloadArrays();
         }
         cachedConnections = List.of();
         cachedConnectionTargets = List.of();
@@ -172,7 +175,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         exposedValidTargets = List.of();
         validTargetsCacheTick = Long.MIN_VALUE;
         cachedConnectionVersion = -1;
-        sentinelIndex = 0;
+        lastOverloadGameTime = Long.MIN_VALUE;
         distributor.clearTickState(false);
         if (!AppFluxBridge.canUseEnergyHandler()) {
             setStatus(Status.APPFLUX_UNAVAILABLE);
@@ -283,10 +286,46 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
     }
 
     private boolean tickOverloadFlow(ServerLevel serverLevel) {
+        distributor.refreshTargets();
+        int targetCount = Math.min(distributor.getValidTargetCount(), OVERLOAD_MAX_CONNECTIONS);
+        if (targetCount == 0) {
+            setStatus(Status.NO_VALID_TARGETS);
+            return false;
+        }
+        ensureOverloadArrayCapacity(targetCount);
+
+        long gameTime = serverLevel.getGameTime();
+        int historySteps = lastOverloadGameTime == Long.MIN_VALUE || gameTime < lastOverloadGameTime
+                ? 1
+                : (int) Math.min(20L, Math.max(1L, gameTime - lastOverloadGameTime));
+        lastOverloadGameTime = gameTime;
+
+        // Fast skip when every target is idle/saturated and not due for a probe this tick:
+        // avoids prepareTick(), endTick(), and target resolution completely.
+        long[] expiry = connectionTicketExpiry;
+        long[] nextProbe = overloadIdleNextProbeTick;
+        boolean anyWorkDue = false;
+        for (int i = 0; i < targetCount; i++) {
+            if (expiry[i] >= gameTime || gameTime >= nextProbe[i]) {
+                anyWorkDue = true;
+                break;
+            }
+        }
+        if (!anyWorkDue) {
+            BufferedMEStorage existing = distributor.getBufferedStorage();
+            if (existing != null) {
+                existing.advanceHistory(historySteps);
+            }
+            return false;
+        }
+
         BufferedMEStorage buffer = distributor.prepareTick();
         if (buffer == null) {
             setStatus(Status.NO_GRID);
             return false;
+        }
+        if (historySteps > 1) {
+            buffer.advanceHistory(historySteps - 1);
         }
         buffer.setCostMultiplier(2);
         setStatus(Status.IDLE);
@@ -294,7 +333,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
 
         boolean didWork;
         try {
-            didWork = tickOverloadStaged(serverLevel);
+            didWork = tickOverloadStaged(serverLevel, targetCount, gameTime, buffer);
         } finally {
             var feKey = AppFluxBridge.FE_KEY;
             if (feKey != null) {
@@ -311,137 +350,92 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
      * entries.
      */
     private void enterIdleState(Status status, boolean flushBuffer) {
-        if (connectionTicketExpiry.length > 0) {
-            Arrays.fill(connectionTicketExpiry, 0L);
-        }
+        resetOverloadArrays();
+        lastOverloadGameTime = Long.MIN_VALUE;
         distributor.clearTickState(flushBuffer);
         setStatus(status);
     }
 
-    private boolean tickOverloadStaged(ServerLevel serverLevel) {
-        long gameTime = serverLevel.getGameTime();
-        try {
-            int targetCount = prepareOverloadTargets(serverLevel);
-            if (targetCount == 0) {
-                setStatus(Status.NO_VALID_TARGETS);
-                return false;
-            }
-
-            long[] expiry = connectionTicketExpiry;
-            boolean[] ticketed = overloadBatchTicketed;
-            TargetAccess[] energyTargets = overloadBatchEnergyTargets;
-
-            int idleCount = 0;
-            for (int i = 0; i < targetCount; i++) {
-                TargetAccess energyTarget = energyTargets[i];
-                if (energyTarget == null) {
-                    ticketed[i] = false;
-                    continue;
-                }
-                boolean hasTicket = expiry[i] >= gameTime;
-                ticketed[i] = hasTicket;
-                if (!hasTicket) {
-                    idleCount++;
-                }
-            }
-
-            boolean didWork = false;
-            int scans = idleCount == 0
-                    ? 0
-                    : Math.max(1, (idleCount + SENTINEL_BUCKETS - 1) / SENTINEL_BUCKETS);
-            if (idleCount > 0) {
-                int index = sentinelIndex % targetCount;
-                int visited = 0;
-                int found = 0;
-                while (visited < targetCount && found < scans) {
-                    int targetIndex = index;
-                    index = (index + 1) % targetCount;
-                    visited++;
-                    TargetAccess energyTarget = energyTargets[targetIndex];
-                    if (ticketed[targetIndex] || energyTarget == null) {
-                        continue;
-                    }
-                    found++;
-                    long pushed = pushPrepared(energyTarget, 1);
-                    if (pushed > 0L) {
-                        expiry[targetIndex] = gameTime + TICKET_DURATION;
-                        ticketed[targetIndex] = true;
-                        didWork = true;
-                    }
-                }
-                sentinelIndex = index;
-            } else {
-                sentinelIndex = 0;
-            }
-
-            for (int i = 0; i < targetCount; i++) {
-                if (!ticketed[i]) {
-                    continue;
-                }
-                long pushed = pushPrepared(energyTargets[i], OVERLOAD_MAX_CALLS);
-                if (pushed > 0L) {
-                    expiry[i] = gameTime + TICKET_DURATION;
-                    didWork = true;
-                }
-            }
-
-            updateIdleFailureStatus(didWork, true);
-            return didWork;
-        } finally {
-            clearOverloadBatch();
-        }
-    }
-
-    private int prepareOverloadTargets(ServerLevel serverLevel) {
-        int targetCount = Math.min(distributor.getValidTargetCount(), OVERLOAD_MAX_CONNECTIONS);
-        ensureOverloadBatchCapacity(targetCount);
+    private boolean tickOverloadStaged(ServerLevel serverLevel, int targetCount, long gameTime,
+                                       BufferedMEStorage buffer) {
+        long serverTick = serverLevel.getServer().getTickCount();
         long[] expiry = connectionTicketExpiry;
-        WirelessEnergyAPI.Target[] batchTargets = overloadBatchTargets;
-        TargetAccess[] batchEnergyTargets = overloadBatchEnergyTargets;
+        long[] nextProbe = overloadIdleNextProbeTick;
+        int[] idleDelay = overloadIdleDelay;
+        byte[] zeroStreak = overloadZeroStreak;
+        long[] callHint = overloadCallCapHint;
+        boolean didWork = false;
+        boolean sourceEmpty = false;
+
         for (int i = 0; i < targetCount; i++) {
-            WirelessEnergyAPI.Target target = distributor.getValidTarget(i);
+            boolean hasTicket = expiry[i] >= gameTime;
+            if (!hasTicket && gameTime < nextProbe[i]) {
+                continue;
+            }
+
+            // Lazy resolution: only touch targets that are ticketed or due for probe.
             TargetAccess energyTarget = distributor.resolveTargetAtIndex(i, serverLevel);
-            batchTargets[i] = target;
-            batchEnergyTargets[i] = energyTarget;
-            if (energyTarget == null && i < expiry.length) {
-                expiry[i] = 0L;
+            if (energyTarget == null) {
+                backOffOverloadTarget(i, gameTime);
+                continue;
+            }
+
+            if (!hasTicket || zeroStreak[i] > 0) {
+                // Probe idle targets and confirm a previous zero receipt before drawing from the cell.
+                long simulated = WirelessEnergyDistributor.simulateNormalDemand(energyTarget);
+                if (simulated <= 0L) {
+                    backOffOverloadTarget(i, gameTime);
+                    continue;
+                }
+                if (callHint[i] <= 0L || zeroStreak[i] > 0) {
+                    callHint[i] = simulated;
+                }
+            }
+
+            long pushed = pushPrepared(i, energyTarget, buffer, serverTick, callHint);
+            if (pushed > 0L) {
+                expiry[i] = gameTime + TICKET_DURATION;
+                zeroStreak[i] = 0;
+                idleDelay[i] = WirelessEnergyBackoff.MIN_DELAY;
+                nextProbe[i] = gameTime + 1L;
+                didWork = true;
+            } else if (sendFeedback.sourceEmpty) {
+                // All targets share this supply. Drop stale tickets so AE2 can slow the host
+                // to one retry per 20 ticks. A partially productive tick remains ACTIVE.
+                if (!didWork) {
+                    Arrays.fill(expiry, 0L);
+                    Arrays.fill(zeroStreak, (byte) 0);
+                    sourceEmpty = true;
+                }
+                break;
+            } else if (!hasTicket || ++zeroStreak[i] >= OVERLOAD_ZERO_REVOKE_STREAK) {
+                backOffOverloadTarget(i, gameTime);
             }
         }
-        overloadBatchSize = targetCount;
-        return targetCount;
+
+        updateIdleFailureStatus(didWork, !sourceEmpty);
+        return didWork;
     }
 
-    private void ensureOverloadBatchCapacity(int size) {
-        if (overloadBatchTargets.length < size) {
-            overloadBatchTargets = new WirelessEnergyAPI.Target[size];
-        }
-        if (overloadBatchEnergyTargets.length < size) {
-            overloadBatchEnergyTargets = new TargetAccess[size];
-        }
-        if (overloadBatchTicketed.length < size) {
-            overloadBatchTicketed = new boolean[size];
-        }
+    private void backOffOverloadTarget(int index, long gameTime) {
+        connectionTicketExpiry[index] = 0L;
+        overloadZeroStreak[index] = 0;
+        int delay = WirelessEnergyBackoff.nextDelay(overloadIdleDelay[index], false);
+        overloadIdleDelay[index] = delay;
+        overloadIdleNextProbeTick[index] = gameTime + delay;
     }
 
-    private void clearOverloadBatch() {
-        for (int i = 0; i < overloadBatchSize; i++) {
-            overloadBatchTargets[i] = null;
-            overloadBatchEnergyTargets[i] = null;
-            overloadBatchTicketed[i] = false;
+    private long pushPrepared(int targetIndex, TargetAccess energyTarget, BufferedMEStorage buffer,
+                              long serverTick, long[] callHint) {
+        long pushed = AppFluxBridge.sendToTargetRepeatedOptimisticUnmeasured(
+                energyTarget, buffer, actionSource, Math.max(0L, AppFluxBridge.TRANSFER_RATE),
+                OVERLOAD_MAX_CALLS, callHint[targetIndex], sendFeedback);
+        if (sendFeedback.maxAccepted > 0L) {
+            callHint[targetIndex] = sendFeedback.maxAccepted;
         }
-        overloadBatchSize = 0;
-    }
-
-    private long pushPrepared(TargetAccess energyTarget, int maxCalls) {
-        BufferedMEStorage buffer = distributor.getBufferedStorage();
-        if (buffer == null) {
-            return 0L;
-        }
-
-        long pushed = WirelessEnergyAPI.sendToTargetRepeatedOptimistic(
-                energyTarget, buffer, actionSource, Math.max(0L, AppFluxBridge.TRANSFER_RATE), maxCalls);
         if (pushed > 0L) {
             setActive(pushed);
+            distributor.recordTelemetryAtIndex(targetIndex, pushed, serverTick);
             return pushed;
         }
         if (pushed < 0L) {
@@ -477,11 +471,12 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         }
 
         long gameTime = serverLevel.getGameTime();
-        // First-call seed + periodic 5 s sweep (offset per-BE so that 64
-        // wireless supplies don't all spike the same tick). Cap-invalidation
-        // listeners deliver real-time updates between sweeps.
+        // First-call seed + periodic 5 s sweep (staggered per-BE via initial
+        // offset so that 64 supplies don't all spike the same tick, while still
+        // triggering reliably when IGridTickable slows down while idle).
         if (validTargetsCacheTick == Long.MIN_VALUE
-                || (gameTime + revalidationOffset) % REVALIDATION_INTERVAL == 0L) {
+                || gameTime < validTargetsCacheTick
+                || gameTime - validTargetsCacheTick >= REVALIDATION_INTERVAL) {
             nextValidTargets.clear();
             invalidConnections.clear();
 
@@ -509,7 +504,9 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
                 validTargetsVersion++;
                 onValidTargetsChanged();
             }
-            validTargetsCacheTick = gameTime;
+            validTargetsCacheTick = validTargetsCacheTick == Long.MIN_VALUE
+                    ? gameTime - revalidationOffset
+                    : gameTime;
         }
 
         return cachedValidTargets;
@@ -523,11 +520,29 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
      * sync.
      */
     private void onValidTargetsChanged() {
-        int n = cachedValidTargets.size();
+        ensureOverloadArrayCapacity(cachedValidTargets.size());
+        resetOverloadArrays();
+    }
+
+    private void ensureOverloadArrayCapacity(int n) {
         if (connectionTicketExpiry.length < n) {
-            connectionTicketExpiry = new long[Math.max(n, OVERLOAD_MAX_CONNECTIONS)];
-        } else if (connectionTicketExpiry.length > 0) {
+            int cap = Math.max(n, OVERLOAD_MAX_CONNECTIONS);
+            connectionTicketExpiry = new long[cap];
+            overloadIdleNextProbeTick = new long[cap];
+            overloadIdleDelay = new int[cap];
+            overloadZeroStreak = new byte[cap];
+            overloadCallCapHint = new long[cap];
+            Arrays.fill(overloadIdleDelay, WirelessEnergyBackoff.MIN_DELAY);
+        }
+    }
+
+    private void resetOverloadArrays() {
+        if (connectionTicketExpiry.length > 0) {
             Arrays.fill(connectionTicketExpiry, 0L);
+            Arrays.fill(overloadIdleNextProbeTick, 0L);
+            Arrays.fill(overloadIdleDelay, WirelessEnergyBackoff.MIN_DELAY);
+            Arrays.fill(overloadZeroStreak, (byte) 0);
+            Arrays.fill(overloadCallCapHint, 0L);
         }
     }
 

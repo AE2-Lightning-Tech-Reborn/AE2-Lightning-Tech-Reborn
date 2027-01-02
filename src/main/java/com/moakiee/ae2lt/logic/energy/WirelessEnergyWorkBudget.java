@@ -19,4 +19,6 @@ final class WirelessEnergyWorkBudget {
     boolean hasTime() { return clock.getAsLong() - started < nanos; }
     boolean canDispatch() { return !dispatched || hasTime(); }
     void dispatched() { dispatched = true; }
+    long elapsedNanos() { return Math.max(0L, clock.getAsLong() - started); }
+    long remainingNanos() { return Math.max(0L, nanos - elapsedNanos()); }
 }

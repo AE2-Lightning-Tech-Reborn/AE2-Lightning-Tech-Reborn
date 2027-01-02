@@ -37,3 +37,4 @@ The implementation and performance notes below are in Chinese, with an English e
 | [Overloaded ME Interface](scheduling/interface/README.md) | [Transfers, restocking and power](scheduling/interface/acceptance.md) | [Interface benchmarks](scheduling/interface/benchmarks.md) |
 | [Overloaded Pattern Provider](scheduling/provider/README.md) | [Throughput, latency and fairness](scheduling/provider/acceptance.md) | [Provider benchmarks](scheduling/provider/benchmarks.md) |
 | [Tianshu CPU](scheduling/tianshu/README.md) | [Scheduling and batch probing](scheduling/tianshu/acceptance-and-stress.md) | [Tianshu benchmarks](scheduling/tianshu/benchmarks.md) |
+| [Wireless FE power](scheduling/wireless-fe/README.md) | [Dispatch rules and conservation](scheduling/wireless-fe/dispatch.md) | [Wireless FE benchmarks](scheduling/wireless-fe/benchmarks.md) |
