@@ -1,0 +1,27 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "appgen"
+    },
+    {
+      "type": "neoforge:registered",
+      "value": "appgen:ignix_block"
+    },
+    {
+      "type": "neoforge:registered",
+      "value": "appgen:ignix_dust"
+    }
+  ],
+  "type": "ae2lt:crystal_catalyzer",
+  "mode": "dust",
+  "catalyst": "appgen:ignix_block",
+  "catalystCount": 1,
+  "output": {
+    "id": "appgen:ignix_dust",
+    "count": 1
+  },
+  "energyPerCycle": 100000,
+  "lightningCost": 1,
+  "lightningTier": "high_voltage"
+}
