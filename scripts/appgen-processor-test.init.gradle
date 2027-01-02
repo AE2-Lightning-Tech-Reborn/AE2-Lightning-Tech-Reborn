@@ -1,0 +1,10 @@
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/AppGenProcessorGameTests.java'])
+        sourceSets.jdb.resources.setSrcDirs(['src/jdb/resources'])
+        minecraft.runs.gameTestServer {
+            workingDirectory project.file('run-gametest/appgen')
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+    }
+}
