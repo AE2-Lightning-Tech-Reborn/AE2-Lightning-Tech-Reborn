@@ -17,8 +17,8 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 final class PhaseConfigurationTest {
     @Test
     void switchesForSharedModulesAreScopedToOnePiece() {
-        var legs = new PhaseActions.Switch(Gear.LEGS, "@acceleration", null, true);
-        var feet = new PhaseActions.Switch(Gear.FEET, "@acceleration", null, false);
+        var legs = new PhaseActions.Switch(Gear.LEGS, "@speed", null, true);
+        var feet = new PhaseActions.Switch(Gear.FEET, "@speed", null, false);
         org.junit.jupiter.api.Assertions.assertNotEquals(legs.id(), feet.id());
     }
 

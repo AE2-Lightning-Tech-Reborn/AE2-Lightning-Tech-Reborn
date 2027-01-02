@@ -4,19 +4,30 @@ import java.util.Arrays;
 import java.util.List;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.registries.DeferredItem;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.registry.ModItems;
 
 public final class EquipmentTuningSubmodule extends AbstractCelestweaveArmorSubmodule {
-    public static final EquipmentTuningSubmodule SPEED = new EquipmentTuningSubmodule("acceleration");
-    public static final EquipmentTuningSubmodule DISTANCE = new EquipmentTuningSubmodule("range");
-    public static final EquipmentTuningSubmodule COMPENSATION = new EquipmentTuningSubmodule("compensation");
+    public static final EquipmentTuningSubmodule SPEED = new EquipmentTuningSubmodule("speed", ModItems.MODULE_SPEED);
+    public static final EquipmentTuningSubmodule DISTANCE = new EquipmentTuningSubmodule("distance", ModItems.MODULE_DISTANCE);
+    public static final EquipmentTuningSubmodule COMPENSATION = new EquipmentTuningSubmodule(
+            "lightning_compensation", ModItems.MODULE_LIGHTNING_COMPENSATION);
     private final String id;
+    private final DeferredItem<? extends Item> item;
 
-    private EquipmentTuningSubmodule(String id) { this.id = id; }
+    private EquipmentTuningSubmodule(String id, DeferredItem<? extends Item> item) {
+        this.id = id;
+        this.item = item;
+    }
+
     @Override public String id() { return id; }
-    @Override public String nameKey() { return this == COMPENSATION ? "item.ae2lt.module_compensation" : "item.ae2lt.railgun_module_" + id; }
+    @Override public String nameKey() {
+        return item.isBound() ? item.get().getDescriptionId() : "item." + item.getId().getNamespace() + "." + item.getId().getPath().replace('/', '.');
+    }
     @Override public String descriptionKey() { return "ae2lt.equipment." + id; }
     @Override public boolean defaultEnabled() { return true; }
     @Override public int getMaxInstallAmount() { return 1; }

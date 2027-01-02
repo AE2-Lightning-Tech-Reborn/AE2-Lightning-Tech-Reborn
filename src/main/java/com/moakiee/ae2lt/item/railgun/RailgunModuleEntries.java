@@ -61,7 +61,7 @@ public record RailgunModuleEntries(List<ItemStack> entries) {
     }
 
     public int accelerationCount() {
-        return getCount(RailgunModuleType.ACCELERATION);
+        return getCount(RailgunModuleType.SPEED);
     }
 
     public int getCount(RailgunModuleType type) {

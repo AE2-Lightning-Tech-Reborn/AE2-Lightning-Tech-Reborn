@@ -12,15 +12,15 @@ import org.junit.jupiter.api.Test;
 final class ArmorModuleTextureContractTest {
 
     private static final List<String> MODULES = List.of(
-            "module_night_vision",
-            "module_water_breathing",
-            "railgun_module_charge",
-            "module_compensation",
-            "railgun_module_compute",
-            "railgun_module_range",
-            "railgun_module_acceleration",
-            "railgun_module_overload_execution",
-            "railgun_module_ehv_beam",
+            "module_visual_enhancement",
+            "module_life_support",
+            "module_charge",
+            "module_lightning_compensation",
+            "module_compute",
+            "module_distance",
+            "module_speed",
+            "module_overload_execution",
+            "module_ehv_beam",
             "module_matrix_shield",
             "module_phase_shield",
             "module_overload_protection",
@@ -60,8 +60,8 @@ final class ArmorModuleTextureContractTest {
         var models = Path.of("src/main/resources/assets/ae2lt/models/item");
         assertTrue(Files.readString(models.resolve("module_multidimensional_protection.json"))
                 .contains("ae2lt:item/module_phase_shield"));
-        assertTrue(Files.readString(models.resolve("railgun_module_multidimensional_execution.json"))
-                .contains("ae2lt:item/railgun_module_overload_execution"));
+        assertTrue(Files.readString(models.resolve("module_multidimensional_execution.json"))
+                .contains("ae2lt:item/module_overload_execution"));
     }
 
     @Test
@@ -87,8 +87,8 @@ final class ArmorModuleTextureContractTest {
         }
         assertTrue(Files.readString(resources.resolve("data/ae2lt/advancement/main/radiation_assimilation.json"))
                 .contains("ae2lt:module_purification"));
-        assertTrue(Files.readString(resources.resolve("data/ae2lt/recipe/lightning_assembly/railgun_form_module.json"))
-                .contains("ae2lt:railgun_module_charge"));
+        assertTrue(Files.readString(resources.resolve("data/ae2lt/recipe/lightning_assembly/module_railgun_form.json"))
+                .contains("ae2lt:module_charge"));
     }
 
     @Test

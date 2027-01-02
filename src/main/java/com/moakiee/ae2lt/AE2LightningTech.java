@@ -312,18 +312,18 @@ public class AE2LightningTech {
                         output.accept(ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
                         output.accept(ModBlocks.PHASE_DEVICE_WORKBENCH);
                         output.accept(ModBlocks.OVERLOAD_ALLOY_ANVIL);
-                        output.accept(ModItems.OVERLOAD_MODULE_BASE);
+                        output.accept(ModItems.MODULE_BASE);
                         output.accept(ModItems.CELESTWEAVE_OCULUS);
                         output.accept(ModItems.CELESTWEAVE_CORE);
                         output.accept(ModItems.CELESTWEAVE_CONDUIT);
                         output.accept(ModItems.CELESTWEAVE_STRIDE);
-                        output.accept(ModItems.ENERGY_MODULE_T1);
-                        output.accept(ModItems.ENERGY_MODULE_T2);
-                        output.accept(ModItems.ENERGY_MODULE_T3);
+                        output.accept(ModItems.MODULE_ENERGY_T1);
+                        output.accept(ModItems.MODULE_ENERGY_T2);
+                        output.accept(ModItems.MODULE_ENERGY_T3);
 
                         // 苍穹织雷头部模块
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION);
-                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING);
+                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT);
+                        output.accept(ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT);
 
                         // 苍穹织雷胸部模块
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
@@ -342,24 +342,24 @@ public class AE2LightningTech {
 
                         // 电磁炮与模块
                         output.accept(ModItems.TIANGONG);
-                        output.accept(ModItems.PHASE_MODULE);
-                        output.accept(ModItems.ENCHANTMENT_MODULE);
-                        if (ModItems.MYTHIC_MODULE != null) output.accept(ModItems.MYTHIC_MODULE);
+                        output.accept(ModItems.MODULE_PHASE);
+                        output.accept(ModItems.MODULE_ENCHANTMENT);
+                        if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) output.accept(ModItems.MODULE_MYTHIC_ENHANCEMENT);
                         if (ModItems.FIRMAMENT_MARROW != null) output.accept(ModItems.FIRMAMENT_MARROW);
-                        output.accept(ModItems.CONSTANT_MINING_MODULE);
-                        output.accept(ModItems.MAGNET_MODULE);
-                        output.accept(ModItems.TRIDENT_FORM_MODULE);
-                        output.accept(ModItems.MACE_FORM_MODULE);
-                        output.accept(ModItems.RAILGUN_FORM_MODULE);
+                        output.accept(ModItems.MODULE_CONSTANT_MINING);
+                        output.accept(ModItems.MODULE_MAGNET);
+                        output.accept(ModItems.MODULE_TRIDENT_FORM);
+                        output.accept(ModItems.MODULE_MACE_FORM);
+                        output.accept(ModItems.MODULE_RAILGUN_FORM);
                         output.accept(ModItems.ELECTROMAGNETIC_RAILGUN);
-                        output.accept(ModItems.RAILGUN_MODULE_CHARGE);
-                        output.accept(ModItems.MODULE_COMPENSATION);
-                        output.accept(ModItems.RAILGUN_MODULE_COMPUTE);
-                        output.accept(ModItems.RAILGUN_MODULE_ACCELERATION);
-                        output.accept(ModItems.RAILGUN_MODULE_RANGE);
-                        output.accept(ModItems.RAILGUN_MODULE_EHV_BEAM);
-                        output.accept(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION);
-                        output.accept(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION);
+                        output.accept(ModItems.MODULE_CHARGE);
+                        output.accept(ModItems.MODULE_LIGHTNING_COMPENSATION);
+                        output.accept(ModItems.MODULE_COMPUTE);
+                        output.accept(ModItems.MODULE_SPEED);
+                        output.accept(ModItems.MODULE_DISTANCE);
+                        output.accept(ModItems.MODULE_EHV_BEAM);
+                        output.accept(ModItems.MODULE_OVERLOAD_EXECUTION);
+                        output.accept(ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION);
 
                         // 世界电弧加工（v4）
                         com.moakiee.ae2lt.arc.ArcRegistration.populateCreativeTab(output);

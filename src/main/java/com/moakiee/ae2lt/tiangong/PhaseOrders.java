@@ -87,7 +87,7 @@ final class PhaseOrders {
     }
 
     static boolean personal(Item item, boolean gearBody) {
-        return gearBody || item == ModItems.PHASE_MODULE.get() || item == ModItems.ULTIMATE_OVERLOAD_CORE.get();
+        return gearBody || item == ModItems.MODULE_PHASE.get() || item == ModItems.ULTIMATE_OVERLOAD_CORE.get();
     }
 
     private static Key key(PhaseSession session, Item item, boolean gearBody) {

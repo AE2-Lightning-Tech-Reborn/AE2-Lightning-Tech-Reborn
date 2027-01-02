@@ -25,8 +25,8 @@ import com.moakiee.ae2lt.item.ExtendedOverloadedPatternProviderUpgradeItem;
 import com.moakiee.ae2lt.item.OverloadedPatternProviderUpgradeItem;
 import com.moakiee.ae2lt.item.OverloadedWirelessConnectorItem;
 import com.moakiee.ae2lt.item.TianshuWirelessPatternEncodingTerminalItem;
-import com.moakiee.ae2lt.item.NightVisionSubmoduleItem;
-import com.moakiee.ae2lt.item.WaterBreathingSubmoduleItem;
+import com.moakiee.ae2lt.item.VisualEnhancementSubmoduleItem;
+import com.moakiee.ae2lt.item.LifeSupportSubmoduleItem;
 import com.moakiee.ae2lt.item.ResistanceSubmoduleItem;
 import com.moakiee.ae2lt.item.OverloadProtectionSubmoduleItem;
 import com.moakiee.ae2lt.item.FlightSubmoduleItem;
@@ -328,14 +328,14 @@ public final class ModItems {
             CelestweaveStrideItem::new,
             () -> new Item.Properties().rarity(Rarity.EPIC));
 
-    public static final DeferredItem<NightVisionSubmoduleItem> CELESTWEAVE_SUBMODULE_NIGHT_VISION = ITEMS.registerItem(
-            "module_night_vision",
-            NightVisionSubmoduleItem::new,
+    public static final DeferredItem<VisualEnhancementSubmoduleItem> CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT = ITEMS.registerItem(
+            "module_visual_enhancement",
+            VisualEnhancementSubmoduleItem::new,
             () -> new Item.Properties());
 
-    public static final DeferredItem<WaterBreathingSubmoduleItem> CELESTWEAVE_SUBMODULE_WATER_BREATHING = ITEMS.registerItem(
-            "module_water_breathing",
-            WaterBreathingSubmoduleItem::new,
+    public static final DeferredItem<LifeSupportSubmoduleItem> CELESTWEAVE_SUBMODULE_LIFE_SUPPORT = ITEMS.registerItem(
+            "module_life_support",
+            LifeSupportSubmoduleItem::new,
             () -> new Item.Properties());
 
     public static final DeferredItem<ResistanceSubmoduleItem> CELESTWEAVE_SUBMODULE_MATRIX_SHIELD = ITEMS.registerItem(
@@ -409,56 +409,56 @@ public final class ModItems {
             properties -> new PhaseLockProjectionItem(properties, net.minecraft.world.entity.EquipmentSlot.FEET),
             () -> new Item.Properties().rarity(Rarity.EPIC));
 
-    public static final DeferredItem<ArmorEnergyModuleItem> ENERGY_MODULE_T1 = ITEMS.register(
-            "energy_module_t1",
+    public static final DeferredItem<ArmorEnergyModuleItem> MODULE_ENERGY_T1 = ITEMS.register(
+            "module_energy_t1",
             registryId -> new ArmorEnergyModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.RARE),
                     ArmorEnergyRules.MODULE_T1_CAPACITY_FE,
                     ArmorEnergyRules.MODULE_T1_LEGACY_CAPACITY_FE));
 
-    public static final DeferredItem<ArmorEnergyModuleItem> ENERGY_MODULE_T2 = ITEMS.register(
-            "energy_module_t2",
+    public static final DeferredItem<ArmorEnergyModuleItem> MODULE_ENERGY_T2 = ITEMS.register(
+            "module_energy_t2",
             registryId -> new ArmorEnergyModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.EPIC),
                     ArmorEnergyRules.MODULE_T2_CAPACITY_FE,
                     ArmorEnergyRules.MODULE_T2_LEGACY_CAPACITY_FE));
 
-    public static final DeferredItem<ArmorEnergyModuleItem> ENERGY_MODULE_T3 = ITEMS.register(
-            "energy_module_t3",
+    public static final DeferredItem<ArmorEnergyModuleItem> MODULE_ENERGY_T3 = ITEMS.register(
+            "module_energy_t3",
             registryId -> new ArmorEnergyModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.EPIC).fireResistant(),
                     ArmorEnergyRules.MODULE_T3_CAPACITY_FE,
                     ArmorEnergyRules.MODULE_T3_LEGACY_CAPACITY_FE));
 
-    public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
-            ITEMS.registerSimpleItem("overload_module_base", () -> new Item.Properties());
+    public static final DeferredItem<Item> MODULE_BASE =
+            ITEMS.registerSimpleItem("module_base", () -> new Item.Properties());
 
     public static final DeferredItem<Item> FIRMAMENT_MARROW =
             net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
                     ? ITEMS.registerSimpleItem("firmament_marrow", () -> new Item.Properties().fireResistant()) : null;
 
-    public static final DeferredItem<Item> MYTHIC_MODULE =
+    public static final DeferredItem<Item> MODULE_MYTHIC_ENHANCEMENT =
             net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
-                    ? ITEMS.register("mythic_module", registryId -> new Item(
+                    ? ITEMS.register("module_mythic_enhancement", registryId -> new Item(
                             registeredProperties(new Item.Properties(), registryId).stacksTo(1).fireResistant()
                                     .component(ModDataComponents.MYTHIC_SOCKET_BASE.get(), 4)
                                     .component(ModDataComponents.MYTHIC_SOCKET_MODIFIER.get(), 0))) : null;
-    public static final DeferredItem<Item> PHASE_MODULE =
-            ITEMS.registerSimpleItem("phase_module", () -> new Item.Properties().stacksTo(16).fireResistant());
-    public static final DeferredItem<Item> CONSTANT_MINING_MODULE =
-            ITEMS.registerSimpleItem("constant_mining_module", () -> new Item.Properties().stacksTo(16).fireResistant());
-    public static final DeferredItem<RailgunModuleItem> MAGNET_MODULE = ITEMS.register("magnet_module",
+    public static final DeferredItem<Item> MODULE_PHASE =
+            ITEMS.registerSimpleItem("module_phase", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MODULE_CONSTANT_MINING =
+            ITEMS.registerSimpleItem("module_constant_mining", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<RailgunModuleItem> MODULE_MAGNET = ITEMS.register("module_magnet",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).fireResistant(),
                     RailgunModuleType.MAGNET));
-    public static final DeferredItem<Item> TRIDENT_FORM_MODULE =
-            ITEMS.registerSimpleItem("trident_form_module", () -> new Item.Properties().stacksTo(16).fireResistant());
-    public static final DeferredItem<Item> MACE_FORM_MODULE =
-            ITEMS.registerSimpleItem("mace_form_module", () -> new Item.Properties().stacksTo(16).fireResistant());
-    public static final DeferredItem<Item> RAILGUN_FORM_MODULE =
-            ITEMS.registerSimpleItem("railgun_form_module", () -> new Item.Properties().stacksTo(16).fireResistant());
-    public static final DeferredItem<Item> ENCHANTMENT_MODULE =
-            ITEMS.registerSimpleItem("enchantment_module", () -> new Item.Properties().stacksTo(1).fireResistant());
+    public static final DeferredItem<Item> MODULE_TRIDENT_FORM =
+            ITEMS.registerSimpleItem("module_trident_form", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MODULE_MACE_FORM =
+            ITEMS.registerSimpleItem("module_mace_form", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MODULE_RAILGUN_FORM =
+            ITEMS.registerSimpleItem("module_railgun_form", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MODULE_ENCHANTMENT =
+            ITEMS.registerSimpleItem("module_enchantment", () -> new Item.Properties().stacksTo(1).fireResistant());
 
     public static final DeferredItem<com.moakiee.ae2lt.tiangong.TiangongItem> TIANGONG = ITEMS.registerItem(
             "tiangong",
@@ -474,50 +474,50 @@ public final class ModItems {
             ElectromagneticRailgunItem::new,
             () -> new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_CHARGE = ITEMS.register(
-            "railgun_module_charge",
+    public static final DeferredItem<RailgunModuleItem> MODULE_CHARGE = ITEMS.register(
+            "module_charge",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.RARE),
                     RailgunModuleType.CHARGE));
 
-    public static final DeferredItem<RailgunModuleItem> MODULE_COMPENSATION = ITEMS.register(
-            "module_compensation",
+    public static final DeferredItem<RailgunModuleItem> MODULE_LIGHTNING_COMPENSATION = ITEMS.register(
+            "module_lightning_compensation",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.RARE),
-                    RailgunModuleType.COMPENSATION));
+                    RailgunModuleType.LIGHTNING_COMPENSATION));
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_COMPUTE = ITEMS.register(
-            "railgun_module_compute",
+    public static final DeferredItem<RailgunModuleItem> MODULE_COMPUTE = ITEMS.register(
+            "module_compute",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.RARE),
                     RailgunModuleType.COMPUTE));
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_ACCELERATION = ITEMS.register(
-            "railgun_module_acceleration",
+    public static final DeferredItem<RailgunModuleItem> MODULE_SPEED = ITEMS.register(
+            "module_speed",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.RARE),
-                    RailgunModuleType.ACCELERATION));
+                    RailgunModuleType.SPEED));
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_EHV_BEAM = ITEMS.register(
-            "railgun_module_ehv_beam",
+    public static final DeferredItem<RailgunModuleItem> MODULE_EHV_BEAM = ITEMS.register(
+            "module_ehv_beam",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.EPIC),
                     RailgunModuleType.EHV_BEAM));
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_RANGE = ITEMS.register(
-            "railgun_module_range",
+    public static final DeferredItem<RailgunModuleItem> MODULE_DISTANCE = ITEMS.register(
+            "module_distance",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.RARE),
-                    RailgunModuleType.RANGE));
+                    RailgunModuleType.DISTANCE));
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_OVERLOAD_EXECUTION = ITEMS.register(
-            "railgun_module_overload_execution",
+    public static final DeferredItem<RailgunModuleItem> MODULE_OVERLOAD_EXECUTION = ITEMS.register(
+            "module_overload_execution",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.EPIC),
                     RailgunModuleType.OVERLOAD_EXECUTION));
 
-    public static final DeferredItem<RailgunModuleItem> RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION = ITEMS.register(
-            "railgun_module_multidimensional_execution",
+    public static final DeferredItem<RailgunModuleItem> MODULE_MULTIDIMENSIONAL_EXECUTION = ITEMS.register(
+            "module_multidimensional_execution",
             registryId -> new RailgunModuleItem(
                     registeredProperties(new Item.Properties(), registryId).stacksTo(16).rarity(Rarity.EPIC).fireResistant(),
                     RailgunModuleType.MULTIDIMENSIONAL_EXECUTION));

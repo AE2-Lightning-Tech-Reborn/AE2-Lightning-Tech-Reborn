@@ -48,8 +48,8 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CHARGE, COMPENSATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
-            case COMPUTE, ACCELERATION, RANGE -> 2;
+            case CHARGE, LIGHTNING_COMPENSATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
+            case COMPUTE, SPEED, DISTANCE -> 2;
         };
     }
 
@@ -61,8 +61,8 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     private static Set<DeviceKind> devices(RailgunModuleType type) {
         return switch (type) {
             case COMPUTE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
-            case COMPENSATION -> ALL_DEVICES;
-            case ACCELERATION, RANGE -> TUNING;
+            case LIGHTNING_COMPENSATION -> ALL_DEVICES;
+            case SPEED, DISTANCE -> TUNING;
             case CHARGE, EHV_BEAM -> RAILGUN_ONLY;
         };
     }
@@ -75,10 +75,10 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     private static DeviceSlotType slot(RailgunModuleType type) {
         return switch (type) {
             case CHARGE -> DeviceSlotType.CHARGE;
-            case COMPENSATION -> DeviceSlotType.COMPENSATION;
+            case LIGHTNING_COMPENSATION -> DeviceSlotType.COMPENSATION;
             case COMPUTE -> DeviceSlotType.COMPUTE;
-            case ACCELERATION -> DeviceSlotType.ACCELERATION;
-            case RANGE -> DeviceSlotType.RANGE;
+            case SPEED -> DeviceSlotType.ACCELERATION;
+            case DISTANCE -> DeviceSlotType.RANGE;
             case EHV_BEAM -> DeviceSlotType.EHV_BEAM;
             case MAGNET -> DeviceSlotType.MAGNET;
             case OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION -> DeviceSlotType.OVERLOAD_EXECUTION;
@@ -119,13 +119,13 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
         // iterating the resolver output — the same way the legacy *Count() helpers worked.
         return switch (type) {
             case CHARGE -> List.of();
-            case COMPENSATION -> List.of(new DeviceCapability.LightningCompensation(
+            case LIGHTNING_COMPENSATION -> List.of(new DeviceCapability.LightningCompensation(
                     LightningCompensationPolicy.DEFAULT_HIGH_VOLTAGE_PER_EXTREME_HIGH_VOLTAGE));
             case COMPUTE -> List.of(
                     new DeviceCapability.ChainTuning(2, 1, 0),
                     new DeviceCapability.PulseTuning(1.5D, 1.0D));
-            case ACCELERATION -> List.of(new DeviceCapability.AccelerationFactor(0.30D));
-            case RANGE -> List.of(new DeviceCapability.RangeMultiplier(2.0D));
+            case SPEED -> List.of(new DeviceCapability.AccelerationFactor(0.30D));
+            case DISTANCE -> List.of(new DeviceCapability.RangeMultiplier(2.0D));
             case OVERLOAD_EXECUTION -> List.of(new DeviceCapability.OverloadExecutionTuning(0.02D, 200, 8));
             case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> List.of();
         };
@@ -135,9 +135,9 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     public void collectSubmodules(ArmorPart part, ItemStack stack, Consumer<CelestweaveArmorSubmodule> output) {
         if (!accepts(part.deviceKind(), part.moduleSlot())) return;
         switch (type) {
-            case COMPENSATION -> output.accept(EquipmentTuningSubmodule.COMPENSATION);
-            case ACCELERATION -> output.accept(EquipmentTuningSubmodule.SPEED);
-            case RANGE -> {
+            case LIGHTNING_COMPENSATION -> output.accept(EquipmentTuningSubmodule.COMPENSATION);
+            case SPEED -> output.accept(EquipmentTuningSubmodule.SPEED);
+            case DISTANCE -> {
                 switch (part) {
                     case CHEST -> output.accept(ReachSubmodule.INSTANCE);
                     case LEGS -> output.accept(EquipmentTuningSubmodule.DISTANCE);
@@ -165,13 +165,15 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
-        if (type == RailgunModuleType.COMPUTE || type == RailgunModuleType.ACCELERATION) {
-            tooltip.accept(Component.translatable("ae2lt.phase.melee." + type.getSerializedName()));
+        if (type == RailgunModuleType.COMPUTE) {
+            tooltip.accept(Component.translatable("ae2lt.phase.melee.compute"));
+        } else if (type == RailgunModuleType.SPEED) {
+            tooltip.accept(Component.translatable("ae2lt.phase.melee.speed_tooltip"));
         } else if (type == RailgunModuleType.OVERLOAD_EXECUTION || type == RailgunModuleType.MULTIDIMENSIONAL_EXECUTION) {
             tooltip.accept(Component.translatable("ae2lt.phase.melee.execution",
                     type == RailgunModuleType.OVERLOAD_EXECUTION ? MeleeSettings.OVERLOAD_BASE_DAMAGE : "∞"));
         }
-        if (type == RailgunModuleType.CHARGE || type == RailgunModuleType.COMPENSATION || type == RailgunModuleType.RANGE) {
+        if (type == RailgunModuleType.CHARGE || type == RailgunModuleType.LIGHTNING_COMPENSATION || type == RailgunModuleType.DISTANCE) {
             tooltip.accept(Component.translatable("ae2lt.railgun." + type.getSerializedName() + ".tooltip"));
         } else if (type == RailgunModuleType.MAGNET) {
             tooltip.accept(Component.translatable("ae2lt.phase.magnet_hint"));

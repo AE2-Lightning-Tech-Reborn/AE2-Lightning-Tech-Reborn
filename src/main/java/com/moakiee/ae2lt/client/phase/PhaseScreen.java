@@ -458,7 +458,7 @@ final class PhaseScreen extends Screen {
             case ORDERS -> Items.CRAFTING_TABLE;
             case MODULES, STATUS -> Items.COMPARATOR;
             case ENCHANT -> Items.ENCHANTED_BOOK;
-            case MYTHIC -> ModItems.MYTHIC_MODULE == null ? Items.AMETHYST_SHARD : ModItems.MYTHIC_MODULE.get();
+            case MYTHIC -> ModItems.MODULE_MYTHIC_ENHANCEMENT == null ? Items.AMETHYST_SHARD : ModItems.MODULE_MYTHIC_ENHANCEMENT.get();
             case FORMS -> Items.NETHERITE_PICKAXE;
             case MINING -> Items.CLOCK;
             case PRESETS -> Items.WRITABLE_BOOK;
