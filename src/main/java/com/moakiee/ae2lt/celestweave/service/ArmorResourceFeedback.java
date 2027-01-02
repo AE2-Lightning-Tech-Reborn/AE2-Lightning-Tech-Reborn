@@ -53,7 +53,7 @@ public final class ArmorResourceFeedback {
     }
 
     private static void notify(LivingEntity player, String key, String resource) {
-        if (!(player instanceof ServerPlayer recipient)) {
+        if (!(player instanceof ServerPlayer recipient) || recipient.connection == null) {
             return;
         }
         long now = player.level().getGameTime();

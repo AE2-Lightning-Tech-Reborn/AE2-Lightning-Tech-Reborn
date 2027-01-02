@@ -247,6 +247,11 @@ public final class CelestweavePhaseSemanticsGameTests {
         }
 
         @Override
+        public void indicateDamage(double x, double z) {
+            // Avoid ClientboundHurtAnimationPacket broadcast when connection is null in GameTests.
+        }
+
+        @Override
         public boolean canHarmPlayer(net.minecraft.world.entity.player.Player other) {
             return true;
         }

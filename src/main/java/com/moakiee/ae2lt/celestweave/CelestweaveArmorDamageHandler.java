@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.celestweave;
 import java.util.HashSet;
 import java.util.Set;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -233,8 +234,10 @@ public final class CelestweaveArmorDamageHandler {
     private static void markSuppressShieldHitFeedback(LivingEntity entity) {
         SUPPRESSING_SHIELD_HIT_FEEDBACK.get().add(entity.getId());
         if (!entity.level().isClientSide()) {
-            NetworkInit.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity),
-                    new ShieldHitFeedbackSuppressionPacket(entity.getId()));
+            var target = entity instanceof ServerPlayer serverPlayer && serverPlayer.connection == null
+                    ? PacketDistributor.TRACKING_ENTITY.with(() -> entity)
+                    : PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity);
+            NetworkInit.CHANNEL.send(target, new ShieldHitFeedbackSuppressionPacket(entity.getId()));
         }
     }
 
