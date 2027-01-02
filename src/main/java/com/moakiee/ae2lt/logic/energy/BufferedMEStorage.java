@@ -55,6 +55,7 @@ public class BufferedMEStorage implements MEStorage {
     /** Persistent ownership of preload and refunds not currently held by an installed cell. */
     private final EnergyEscrow escrow;
     private boolean batchOnly;
+    private boolean cellDirty;
     private int historyPointer;
     private int costMultiplier = 1;
 
@@ -151,6 +152,7 @@ public class BufferedMEStorage implements MEStorage {
         MEStorage cell = resolveCell();
         if (cell == null) return 0;
         long raw = cell.extract(feKey, Math.min(needed, escrow.room()), Actionable.MODULATE, source);
+        if (raw > 0L) cellDirty = true;
         long consumed = raw - raw % costMultiplier;
         // Keep indivisible units owned here, without a lossy best-effort refund chain.
         escrow.credit(raw - consumed);
@@ -211,12 +213,14 @@ public class BufferedMEStorage implements MEStorage {
             // FluxCellInventory.saveChanges → callback → BE.saveChanges →
             // Level.blockEntityChanged → TickHandler.addCallable.
             long pulled = cell.extract(feKey, demand, Actionable.MODULATE, source);
+            if (pulled > 0L) cellDirty = true;
             escrow.credit(pulled);
             if (pulled < demand) {
                 long shortfall = demand - pulled;
                 long ahead = recentConsumptionBeforeCurrentTick();
                 refillFromDelegateInline(cell, feKey, saturatingAdd(shortfall, ahead), source);
                 long retry = cell.extract(feKey, Math.min(shortfall, escrow.room()), Actionable.MODULATE, source);
+                if (retry > 0L) cellDirty = true;
                 escrow.credit(retry);
             }
             return Math.min(retained + demand, escrow.available());
@@ -238,6 +242,7 @@ public class BufferedMEStorage implements MEStorage {
     public long flush(AEKey feKey, IActionSource source) {
         MEStorage cell = resolveCell();
         long returned = cell == null ? 0 : refundTo(cell, feKey, source);
+        if (returned > 0L) cellDirty = true;
         return saturatingAdd(returned, refundTo(delegate, feKey, source));
     }
 
@@ -266,7 +271,8 @@ public class BufferedMEStorage implements MEStorage {
      */
     public long endTick(AEKey feKey, IActionSource source) {
         long flushed = escrow.available() > 0L ? flush(feKey, source) : 0L;
-        if (cellPersistCallback != null && resolveCell() != null) {
+        if (cellDirty && cellPersistCallback != null && resolveCell() != null) {
+            cellDirty = false;
             cellPersistCallback.run();
         }
         return flushed;
@@ -277,6 +283,9 @@ public class BufferedMEStorage implements MEStorage {
      * unloaded). Refused refunds remain owned by the escrow; reset only batch state.
      */
     public long flushAll(AEKey feKey, IActionSource source) {
+        if (resolveCell() != null) {
+            cellDirty = true;
+        }
         long flushed = endTick(feKey, source);
         batchOnly = false;
         return flushed;
@@ -336,11 +345,14 @@ public class BufferedMEStorage implements MEStorage {
                                     IActionSource source) {
         if (mode == Actionable.SIMULATE) return cell.extract(feKey, needed, mode, source);
         long pulled = cell.extract(feKey, needed, mode, source);
+        if (pulled > 0L) cellDirty = true;
         escrow.credit(pulled);
         if (pulled < needed) {
             long shortfall = needed - pulled;
             refillFromDelegateInline(cell, feKey, saturatingAdd(shortfall, recentConsumptionBeforeCurrentTick()), source);
-            escrow.credit(cell.extract(feKey, Math.min(shortfall, escrow.room()), mode, source));
+            long retry = cell.extract(feKey, Math.min(shortfall, escrow.room()), mode, source);
+            if (retry > 0L) cellDirty = true;
+            escrow.credit(retry);
         }
         return extractFromBuffer(needed, mode);
     }
@@ -355,7 +367,9 @@ public class BufferedMEStorage implements MEStorage {
         long pulled = delegate.extract(feKey, refill, Actionable.MODULATE, source);
         if (pulled <= 0L) return;
         escrow.credit(pulled);
-        refundTo(cell, feKey, source, pulled);
+        if (refundTo(cell, feKey, source, pulled) > 0L) {
+            cellDirty = true;
+        }
     }
 
     private long extractFromBuffer(long needed, Actionable mode) {

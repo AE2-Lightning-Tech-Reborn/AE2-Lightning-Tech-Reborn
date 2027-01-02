@@ -16,10 +16,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener;
 
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.storage.MEStorage;
+import com.moakiee.ae2lt.logic.management.PowerTelemetry;
 
 /**
  * Reusable, host-agnostic NORMAL (no-disk) wireless FE distribution engine.
@@ -182,6 +184,12 @@ public final class WirelessEnergyDistributor {
     private BufferedMEStorage bufferedStorage;
     @Nullable
     private BufferedStorageService storageProxy;
+    @Nullable
+    private IGridNode telemetryNode;
+    @Nullable
+    private Map<PowerTelemetry.Key, PowerTelemetry.Meter> telemetryMeters;
+    @Nullable
+    private PowerTelemetry.Kind telemetryKind;
 
     private Status lastStatus = Status.IDLE;
     private long lastTransferAmount;
@@ -285,6 +293,9 @@ public final class WirelessEnergyDistributor {
         cachedValidTargets.clear();
         cachedValidTargetSet.clear();
         hostVersion = Integer.MIN_VALUE;
+        telemetryNode = null;
+        telemetryMeters = null;
+        telemetryKind = null;
         clearTargetCaches();
         resetNormalWheel();
         if (!AppFluxBridge.canUseEnergyHandler()) {
@@ -450,6 +461,56 @@ public final class WirelessEnergyDistributor {
         lastTransferAmount += amount;
     }
 
+    /**
+     * Record a verified FE receipt using the per-target cached telemetry meter,
+     * avoiding per-call {@code DeviceLocation} / registry / {@code WeakHashMap}
+     * lookups on the hot path.
+     */
+    public void recordTelemetryAtIndex(int index, long delivered, long serverTick) {
+        if (delivered <= 0L || index < 0 || index >= cachedValidTargets.size()) {
+            return;
+        }
+        BlockEnergyTargetCache cache = connectionTargetCaches[index];
+        if (cache != null) {
+            recordTelemetry(cache, delivered, serverTick);
+        }
+    }
+
+    private void recordTelemetry(BlockEnergyTargetCache cache, long delivered, long serverTick) {
+        if (delivered <= 0L) {
+            return;
+        }
+        var meters = ensureTelemetryMeters();
+        var kind = telemetryKind;
+        if (meters == null || kind == null) {
+            return;
+        }
+        var meter = cache.telemetryMeter;
+        if (!PowerTelemetry.live(meter, serverTick) || cache.telemetryMeterOwner != meters) {
+            var key = cache.telemetryKey(kind);
+            cache.telemetryMeter = meter = PowerTelemetry.meterFor(meters, key, serverTick);
+            cache.telemetryMeterOwner = meters;
+        }
+        PowerTelemetry.record(meter, delivered, serverTick);
+    }
+
+    @Nullable
+    private Map<PowerTelemetry.Key, PowerTelemetry.Meter> ensureTelemetryMeters() {
+        IGridNode currentNode = host.getMainNode().getNode();
+        if (currentNode == null) {
+            telemetryNode = null;
+            telemetryMeters = null;
+            telemetryKind = null;
+            return null;
+        }
+        if (telemetryNode != currentNode || telemetryMeters == null || telemetryKind == null) {
+            telemetryNode = currentNode;
+            telemetryKind = PowerTelemetry.kindForNode(currentNode, false);
+            telemetryMeters = telemetryKind != null ? PowerTelemetry.sourceMeters(currentNode) : null;
+        }
+        return telemetryMeters;
+    }
+
     // ---- NORMAL tick implementation -------------------------------------
 
     /** Prepared NORMAL work; hosts supply lifecycle checks and scheduling, not another FE sender. */
@@ -482,7 +543,7 @@ public final class WirelessEnergyDistributor {
             if (remaining <= 0) { batch.noEnergy(i); continue; }
             try {
                 var target = batch.target(i);
-                long delivered = target == null ? 0 : AppFluxBridge.sendToTargetKnownDemand(
+                long delivered = target == null ? 0 : AppFluxBridge.sendToTargetKnownDemandUnmeasured(
                         target, buffer, source, Math.min(demand, remaining));
                 remaining -= delivered;
                 total += delivered;
@@ -547,6 +608,7 @@ public final class WirelessEnergyDistributor {
         }
 
         IActionSource src = host.actionSource();
+        long serverTick = serverLevel.getServer().getTickCount();
         boolean didWork;
         try {
             didWork = dispatchNormalBatch(buffer, src, totalDemand, new NormalBatch() {
@@ -558,8 +620,13 @@ public final class WirelessEnergyDistributor {
                     updateIdleFailureStatus(false, false);
                 }
                 @Override public void transferred(int i, long pushed) {
-                    if (pushed > 0L) { lastStatus = Status.ACTIVE; lastTransferAmount += pushed; }
-                    adjustAndScheduleNormalEntry(dueData[i], pushed);
+                    int targetIdx = dueData[i];
+                    if (pushed > 0L) {
+                        lastStatus = Status.ACTIVE;
+                        lastTransferAmount += pushed;
+                        recordTelemetry(caches[targetIdx], pushed, serverTick);
+                    }
+                    adjustAndScheduleNormalEntry(targetIdx, pushed);
                 }
             }) > 0;
         } finally {
@@ -607,9 +674,30 @@ public final class WirelessEnergyDistributor {
         private TargetAccess energyTarget;
         @Nullable
         private ServerLevel registeredLevel;
+        @Nullable
+        private PowerTelemetry.Key telemetryKey;
+        @Nullable
+        private PowerTelemetry.Kind telemetryKeyKind;
+        @Nullable
+        private PowerTelemetry.Meter telemetryMeter;
+        @Nullable
+        private Map<PowerTelemetry.Key, PowerTelemetry.Meter> telemetryMeterOwner;
 
         private BlockEnergyTargetCache(WirelessEnergyAPI.Target target) {
             this.target = target;
+        }
+
+        private PowerTelemetry.Key telemetryKey(PowerTelemetry.Kind kind) {
+            var key = telemetryKey;
+            if (key == null || telemetryKeyKind != kind) {
+                key = new PowerTelemetry.Key(kind,
+                        new PowerTelemetry.Target(target.dimension().location().toString(),
+                                target.pos(), target.face().ordinal()),
+                        null);
+                telemetryKey = key;
+                telemetryKeyKind = kind;
+            }
+            return key;
         }
 
         @Override

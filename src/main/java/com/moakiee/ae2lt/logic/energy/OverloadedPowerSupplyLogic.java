@@ -320,6 +320,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
 
     private boolean tickOverloadStaged(ServerLevel serverLevel) {
         long gameTime = serverLevel.getGameTime();
+        long serverTick = serverLevel.getServer().getTickCount();
         try {
             int targetCount = prepareOverloadTargets(serverLevel);
             if (targetCount == 0) {
@@ -362,7 +363,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
                         continue;
                     }
                     found++;
-                    long pushed = pushPrepared(energyTarget, 1);
+                    long pushed = pushPrepared(targetIndex, energyTarget, 1, serverTick);
                     if (pushed > 0L) {
                         expiry[targetIndex] = gameTime + TICKET_DURATION;
                         ticketed[targetIndex] = true;
@@ -378,7 +379,7 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
                 if (!ticketed[i]) {
                     continue;
                 }
-                long pushed = pushPrepared(energyTargets[i], OVERLOAD_MAX_CALLS);
+                long pushed = pushPrepared(i, energyTargets[i], OVERLOAD_MAX_CALLS, serverTick);
                 if (pushed > 0L) {
                     expiry[i] = gameTime + TICKET_DURATION;
                     didWork = true;
@@ -432,16 +433,17 @@ public class OverloadedPowerSupplyLogic implements IGridTickable {
         overloadBatchSize = 0;
     }
 
-    private long pushPrepared(TargetAccess energyTarget, int maxCalls) {
+    private long pushPrepared(int targetIndex, TargetAccess energyTarget, int maxCalls, long serverTick) {
         BufferedMEStorage buffer = distributor.getBufferedStorage();
         if (buffer == null) {
             return 0L;
         }
 
-        long pushed = WirelessEnergyAPI.sendToTargetRepeatedOptimistic(
+        long pushed = AppFluxBridge.sendToTargetRepeatedOptimisticUnmeasured(
                 energyTarget, buffer, actionSource, Math.max(0L, AppFluxBridge.TRANSFER_RATE), maxCalls);
         if (pushed > 0L) {
             setActive(pushed);
+            distributor.recordTelemetryAtIndex(targetIndex, pushed, serverTick);
             return pushed;
         }
         if (pushed < 0L) {

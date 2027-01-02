@@ -97,7 +97,27 @@
 
 ## 四、分批优化记录与实测对照
 
-> 后续每批优化落地并压测后依次追加。
+### Batch 1：电芯按需持久化与全路径零分配遥测
+
+- **改动要点**：
+  - `BufferedMEStorage` 新增 `cellDirty` 脏标记，仅在真正对 Flux Cell 执行非零 `MODULATE` 读写后才于 `endTick()` 触发 `cellPersistCallback`，消除空闲/满电时每秒 20 次 `FluxCellInventory.persist()` 与区块标脏；生命周期清理 `flushAll()` 仍保守触发持久化。
+  - `PowerTelemetry` 新增按节点缓存的 `kindForNode()` 与 `NODE_META`（`WeakHashMap`），`AppFluxBridge` 提供包内无重复遥测的快速转发方法。
+  - `WirelessEnergyDistributor`、`OverloadedPowerSupplyLogic`（OVERLOAD 模式）与 `OverloadedInterfaceBlockEntity.DirectedEnergyCache` 均接入缓存的 `(sourceMeters, key, meter)` 遥测句柄（复用 `PowerTelemetry.live(meter, serverTick)` 的 1200-tick 过期窗口契约），消除热路径 `DeviceLocation.of(node)`、注册表查询、字符串拼接与 `WeakHashMap` 查表。
+- **关键实测对比（`baseline-v1` → `batch1-telemetry-persist`）**：
+
+| Scenario | 基线 Alloc(KB/t) | Batch 1 Alloc(KB/t) | 变化 | 基线 Mean(ms) | Batch 1 Mean(ms) | 备注 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `interface_wireless_active_256` | 129.57 | **95.17** | **-26.6%** | 0.7499 | **0.6798** | 消除 256 次/t 慢路径遥测 |
+| `provider_wireless_active_256` | 142.98 | **115.17** | **-19.4%** | 0.3579 | **0.3560** | 消除 256 次/t 慢路径遥测 |
+| `supply_normal_active_256` | 144.92 | **118.06** | **-18.5%** | 0.3301 | **0.3190** | 消除 256 次/t 慢路径遥测 |
+| `supply_normal_wakeup_64` | 56.05 | **48.81** | **-12.9%** | 0.2243 | **0.2176** | 消除慢路径遥测 |
+| `supply_overload_mixed_64` | 100.14 | **97.01** | -3.1% | 0.3474 | **0.3173** | P99 `0.7790 → 0.5498 ms`（-29.4%） |
+| `supply_overload_active_64` | 1115.37 | **1102.71** | -1.1% | 1.2225 | 1.2384 | 剩余分配主要来自目标机器每调用一次 `setChanged()` |
+| `supply_normal_saturated_256` | 43.28 | 43.22 | 0% | 0.2272 | **0.2184** | 彻底消除每秒 20 次无意义 `saveChanges()` 标脏区块 |
+
+- **验证**：`logic.energy.*` + `logic.management.*` 单元测试通过；17 场景真实服务端压测全部通过且严格 FE 守恒。
+
+> 注：`batch1` 压测期间因与并行编译进程竞争 CPU，`controller_active_1024` 出现一次偶发 CPU 波动；后续批次均严格串行运行压测以保证延迟对比纯净。
 
 ---
 

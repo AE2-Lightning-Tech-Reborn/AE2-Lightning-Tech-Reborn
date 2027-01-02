@@ -2602,7 +2602,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         var target = directedEnergyCache.resolve(sl, getBlockPos(), targetDir);
         if (target == null) return;
         var storage = grid.getStorageService();
-        WirelessEnergyAPI.sendToTarget(target, storage, machineSource, AppFluxBridge.TRANSFER_RATE);
+        long accepted = AppFluxBridge.sendToTargetUnmeasured(target, storage, machineSource, AppFluxBridge.TRANSFER_RATE);
+        if (accepted > 0L) {
+            directedEnergyCache.recordTelemetry(mainNode.getNode(), accepted, sl.getServer().getTickCount());
+        }
     }
 
     private final class DirectedEnergyCache implements net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener {
@@ -2612,6 +2615,12 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         @Nullable private Object capCache;
         @Nullable private WeakReference<BlockEntity> targetBeRef;
         @Nullable private com.moakiee.ae2lt.logic.energy.TargetAccess cachedTarget;
+        @Nullable private appeng.api.networking.IGridNode telemetryNode;
+        @Nullable private Map<com.moakiee.ae2lt.logic.management.PowerTelemetry.Key, com.moakiee.ae2lt.logic.management.PowerTelemetry.Meter> telemetryMeters;
+        @Nullable private com.moakiee.ae2lt.logic.management.PowerTelemetry.Kind telemetryKind;
+        @Nullable private com.moakiee.ae2lt.logic.management.PowerTelemetry.Key telemetryKey;
+        @Nullable private com.moakiee.ae2lt.logic.management.PowerTelemetry.Meter telemetryMeter;
+        @Nullable private Map<com.moakiee.ae2lt.logic.management.PowerTelemetry.Key, com.moakiee.ae2lt.logic.management.PowerTelemetry.Meter> telemetryMeterOwner;
         private boolean invalidated = true;
 
         @Override
@@ -2657,6 +2666,41 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             return target;
         }
 
+        void recordTelemetry(@Nullable appeng.api.networking.IGridNode node, long delivered, long serverTick) {
+            if (node == null || delivered <= 0L || cachedLevel == null || cachedHostPos == null || cachedDirection == null) {
+                return;
+            }
+            if (telemetryNode != node || telemetryMeters == null || telemetryKind == null) {
+                telemetryNode = node;
+                telemetryKind = com.moakiee.ae2lt.logic.management.PowerTelemetry.kindForNode(node, false);
+                telemetryMeters = telemetryKind != null
+                        ? com.moakiee.ae2lt.logic.management.PowerTelemetry.sourceMeters(node) : null;
+                telemetryKey = null;
+                telemetryMeter = null;
+                telemetryMeterOwner = null;
+            }
+            if (telemetryMeters == null || telemetryKind == null) {
+                return;
+            }
+            var meter = telemetryMeter;
+            if (!com.moakiee.ae2lt.logic.management.PowerTelemetry.live(meter, serverTick)
+                    || telemetryMeterOwner != telemetryMeters) {
+                if (telemetryKey == null) {
+                    telemetryKey = new com.moakiee.ae2lt.logic.management.PowerTelemetry.Key(
+                            telemetryKind,
+                            new com.moakiee.ae2lt.logic.management.PowerTelemetry.Target(
+                                    cachedLevel.dimension().location().toString(),
+                                    cachedHostPos.relative(cachedDirection),
+                                    cachedDirection.getOpposite().ordinal()),
+                            null);
+                }
+                telemetryMeter = meter = com.moakiee.ae2lt.logic.management.PowerTelemetry.meterFor(
+                        telemetryMeters, telemetryKey, serverTick);
+                telemetryMeterOwner = telemetryMeters;
+            }
+            com.moakiee.ae2lt.logic.management.PowerTelemetry.record(meter, delivered, serverTick);
+        }
+
         void clear() {
             cachedLevel = null;
             cachedDirection = null;
@@ -2664,6 +2708,12 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             capCache = null;
             targetBeRef = null;
             cachedTarget = null;
+            telemetryNode = null;
+            telemetryMeters = null;
+            telemetryKind = null;
+            telemetryKey = null;
+            telemetryMeter = null;
+            telemetryMeterOwner = null;
             invalidated = true;
         }
     }
