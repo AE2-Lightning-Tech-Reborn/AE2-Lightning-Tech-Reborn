@@ -203,6 +203,26 @@
 
 - **验证**：79/79 单元测试通过；17 场景压测全员守恒；**149/149 无线 FE 功能与边界 GameTest 全通过**。
 
+### Batch 6：8,192 级尾批精准预算、活 BE 句柄缓存与边际效应验证
+
+- **触发原因**：在 8,192 规模真实 `fe_256m_cell` Drive 压测（`active8192` vs `maxbudget8192`）中发现：全量 `maxbudget8192` 仅耗 `516 ns/端点`，而 2.0ms 预算的 `active8192` 却耗 `729 ns/端点`（吞吐仅 `301.9M FE/t`），根因在于尾批过规划（逼近 2ms 时仍起满 256 批，派发截断后白做模拟与 ME 退款，并把 `adaptiveBatchSize` 打回小批量造成下 tick 锯齿爬坡）。
+- **改动要点**：
+  - `WirelessEnergyEndpoints` 引入单端点耗时滑动均值（`emaNanosPerEndpoint`）驱动的尾批精准限幅（`budgetCap`）：剩余预算不足 4 端点时提前收口不启必废尾批；正常触顶预算不再把 `adaptiveBatchSize` 打回 32；上限放宽至 `MAX_BATCH_SIZE = 512`。
+  - `Endpoint` 缓存受失效监听保护的活 `LevelChunk`/`BlockEntity` 句柄（校验 `!be.isRemoved()` + `FullChunkStatus.FULL`），并对非 `IPartHost` 普通机器跳过重复 `excludedVisit`，对非网关类型跳过重复 `isBackfeed`；无延迟目标时跳过 `requeue` 双遍扫描。
+- **8,192 规模真实 Drive 压测对比（Batch 5 → Batch 6，`warmup=200, samples=400`）**：
+
+| Scenario | 指标 | Batch 5 | Batch 6 | 变化 |
+| --- | --- | ---: | ---: | ---: |
+| `active1024` | 整 tick Mean / Post Mean / Post P99 | 1.1412ms / 0.7660ms / 1.2580ms | **0.8899ms / 0.5449ms / 0.8909ms** | **-22.0% / -28.9% / -29.2%** |
+| `active8192` (2ms 预算) | 吞吐 (`FE/t`) / Post P95 / Post P99 | 301.9M / 2.5082ms / 2.8063ms | **325.6M / 2.3332ms / 2.4977ms** | **+7.9% / -7.0% / -11.0%** |
+| `saturated8192` | 整 tick Mean / Post Mean / Post P95 | 1.0806ms / 0.1988ms / 0.3228ms | **0.9974ms / 0.1738ms / 0.2559ms** | **-7.7% / -12.6% / -20.7%** |
+| `maxbudget8192` (8192 满载) | 整 tick Mean / Post Mean | 5.1692ms / 4.2328ms (`516 ns/端点`) | **5.0027ms / 4.0814ms (`498 ns/端点`)** | **-3.2% / -3.6%** |
+
+- **边际效应判断**：
+  - `maxbudget8192` 单端点总耗时已降至 `498 ns`，其中约 `200–250 ns` 与全部 `~189 B/端点` 分配均来自目标机器原版 `BlockEntity.setChanged()` 内部的 `updateNeighbourForOutputSignal()`；无线 FE 调度框架自身稳态内存分配已趋近 **0 B/端点**。
+  - `saturated8192`（8,192 台满电机器）PostTick 仅占 `0.1738 ms`（占 50ms tick 的 **0.35%**）、每 tick 仅分配 `4.4 KB`、0 GC。
+  - 继续微调时钟检查或弱化托管校验不仅收益低于 2–3%，还会侵蚀慢回调与异常守恒安全边界，因此确认达到最优边际拐点。
+
 ---
 
 ## 五、复现命令

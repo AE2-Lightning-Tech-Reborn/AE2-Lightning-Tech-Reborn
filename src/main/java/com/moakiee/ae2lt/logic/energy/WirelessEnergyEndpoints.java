@@ -46,7 +46,8 @@ import org.jetbrains.annotations.Nullable;
 public final class WirelessEnergyEndpoints extends SavedData {
     private static final int WORLD_LIMIT = 8192;
     private static final int MIN_BATCH_SIZE = 32;
-    private static final int MAX_BATCH_SIZE = 256;
+    private static final int MAX_BATCH_SIZE = 512;
+    private static final long MIN_EMA_NANOS_PER_ENDPOINT = 200L;
     private static final int CONTEXT_IDLE_EVICT_TICKS = 100;
     private static final int MISSING_FE_GRACE_TICKS = 20;
     public record BulkResult(boolean bind, int changed, int unchanged, Map<String, Integer> skippedReasons,
@@ -86,6 +87,12 @@ public final class WirelessEnergyEndpoints extends SavedData {
         transient Map<PowerTelemetry.Key, PowerTelemetry.Meter> telemetryMeterOwner;
         // Listener-backed FE capability resolution; NeoForge invalidation re-resolves it.
         transient BlockCapabilityCache<IEnergyStorage, Direction> capabilityCache;
+        // Listener-invalidated live chunk/BE handle; validated via isRemoved() + FullChunkStatus.FULL.
+        transient ServerLevel cachedLevel;
+        transient LevelChunk cachedChunk;
+        transient BlockEntity cachedBe;
+        transient boolean cachedSimpleNotExcluded;
+        transient boolean cachedNeverBackfeedType;
         final transient EndpointTargetAccess access = new EndpointTargetAccess();
         Endpoint(UUID id, int frequency, Location location, Direction face, UUID actor, String block) {
             this.id = id; this.frequency = frequency; this.location = location; this.face = face;
@@ -234,6 +241,7 @@ public final class WirelessEnergyEndpoints extends SavedData {
     private boolean scheduleDirty = true;
     private boolean ticking;
     private int adaptiveBatchSize = 64;
+    private long emaNanosPerEndpoint = 600L;
     private long lastContextPruneTick = Long.MIN_VALUE;
     // Reused across ticks; pending lists and per-tick references are cleared every tick.
     private final ArrayList<Endpoint> visitScratch = new ArrayList<>();
@@ -285,6 +293,11 @@ public final class WirelessEnergyEndpoints extends SavedData {
             // Never query the world from inside an invalidation callback.
             e.revision++;
             e.capabilityCache = null;
+            e.cachedBe = null;
+            e.cachedChunk = null;
+            e.cachedLevel = null;
+            e.cachedSimpleNotExcluded = false;
+            e.cachedNeverBackfeedType = false;
             e.scheduleDelay = WirelessEnergyBackoff.MIN_DELAY;
             queueValidation(e, server.getTickCount());
             return true;
@@ -363,6 +376,11 @@ public final class WirelessEnergyEndpoints extends SavedData {
             removed.registered = false;
             cancelValidation(removed);
             removed.capabilityCache = null;
+            removed.cachedBe = null;
+            removed.cachedChunk = null;
+            removed.cachedLevel = null;
+            removed.cachedSimpleNotExcluded = false;
+            removed.cachedNeverBackfeedType = false;
             removed.invalidationListener = null;
             scheduleDirty = true;
             setDirty();
@@ -595,6 +613,7 @@ public final class WirelessEnergyEndpoints extends SavedData {
         var work = new WirelessEnergyWorkBudget(WirelessEnergySettings.tickBudgetMillis.get());
         var manager = WirelessFrequencyManager.get(server);
         boolean anyDelivered = false;
+        boolean anyDeferred = false;
         try {
             if (scheduleDirty) {
                 schedule.rebuild(endpoints.values(), now); scheduleDirty = false;
@@ -604,7 +623,18 @@ public final class WirelessEnergyEndpoints extends SavedData {
             var visited = visitScratch;
             visited.clear();
             while (remaining > 0 && (visited.isEmpty() || work.hasTime())) {
-                int pendingTarget = Math.min(adaptiveBatchSize, MAX_BATCH_SIZE - pendingCount);
+                int maxBatch = Math.min(adaptiveBatchSize, MAX_BATCH_SIZE - pendingCount);
+                if (!visited.isEmpty()) {
+                    long remNanos = work.remainingNanos();
+                    long estCost = Math.max(MIN_EMA_NANOS_PER_ENDPOINT, emaNanosPerEndpoint);
+                    int budgetCap = (int) Math.min(maxBatch, remNanos / estCost);
+                    if (budgetCap < 4) {
+                        // Avoid starting an doomed tail batch that would simulate, pull, and refund ME FE.
+                        break;
+                    }
+                    maxBatch = budgetCap;
+                }
+                int pendingTarget = maxBatch;
                 int maxScans = Math.min(remaining, Math.max(pendingTarget, MAX_BATCH_SIZE * 2));
                 long batchStart = work.elapsedNanos();
                 int scanned = 0;
@@ -623,8 +653,13 @@ public final class WirelessEnergyEndpoints extends SavedData {
                     e.lastDelivered = 0;
                     e.state = State.BLOCKED;
                     visited.add(e);
-                    try { planVisit(server, manager, e, now); }
-                    catch (RuntimeException ex) { fault(e, ex); }
+                    try {
+                        if (planVisit(server, manager, e, now)) {
+                            anyDeferred = true;
+                        }
+                    } catch (RuntimeException ex) {
+                        fault(e, ex);
+                    }
                 }
                 int plannedPending = pendingCount - beforePending;
                 if (dispatchBatches(manager, work, now)) {
@@ -632,6 +667,9 @@ public final class WirelessEnergyEndpoints extends SavedData {
                 }
                 clearBatchCaches();
                 boolean dispatchCutShort = !batches.isEmpty() && !work.canDispatch();
+                if (dispatchCutShort) {
+                    anyDeferred = true;
+                }
                 for (var ctx : batches) {
                     ctx.pending.clear();
                     ctx.totalDemand = 0;
@@ -640,16 +678,21 @@ public final class WirelessEnergyEndpoints extends SavedData {
                 }
                 batches.clear();
                 clearPending();
-                // Adapt batch size: ramp up to 256 for fast targets (cutting ME IO 8x),
-                // shrink immediately if slow callbacks or tight time budgets truncate a batch.
-                if (planCutShort || dispatchCutShort) {
+                long batchNanos = Math.max(1L, work.elapsedNanos() - batchStart);
+                if (plannedPending > 0 && !dispatchCutShort) {
+                    long perEndpoint = Math.max(MIN_EMA_NANOS_PER_ENDPOINT, batchNanos / plannedPending);
+                    emaNanosPerEndpoint = (emaNanosPerEndpoint * 3L + perEndpoint) >>> 2;
+                }
+                // Only shrink adaptiveBatchSize when slow callbacks cut short a non-tail batch;
+                // normal budget exhaustion at the end of a fast tick is sized cleanly by budgetCap.
+                if ((planCutShort && plannedPending < pendingTarget / 2)
+                        || (dispatchCutShort && plannedPending >= MIN_BATCH_SIZE && batchNanos > work.elapsedNanos() / 2)) {
                     adaptiveBatchSize = Math.max(MIN_BATCH_SIZE, Math.max(plannedPending, adaptiveBatchSize >>> 1));
-                } else if (plannedPending == pendingTarget && pendingTarget == adaptiveBatchSize
-                        && adaptiveBatchSize < MAX_BATCH_SIZE) {
-                    long batchNanos = Math.max(1L, work.elapsedNanos() - batchStart);
-                    if (work.remainingNanos() > batchNanos * 2L) {
-                        adaptiveBatchSize = Math.min(MAX_BATCH_SIZE, adaptiveBatchSize << 1);
-                    }
+                } else if (!planCutShort && !dispatchCutShort
+                        && plannedPending == pendingTarget && pendingTarget == adaptiveBatchSize
+                        && adaptiveBatchSize < MAX_BATCH_SIZE
+                        && work.remainingNanos() > batchNanos) {
+                    adaptiveBatchSize = Math.min(MAX_BATCH_SIZE, adaptiveBatchSize << 1);
                 }
             }
             if (anyDelivered) {
@@ -658,8 +701,12 @@ public final class WirelessEnergyEndpoints extends SavedData {
         } finally {
             // Deferred deliveries precede serviced endpoints next tick. The ready
             // backlog already precedes both, so slow grids cannot starve later grids.
-            for (var e : visitScratch) if (e.state == State.WAITING) requeue(e, now);
-            for (var e : visitScratch) if (e.state != State.WAITING) requeue(e, now);
+            if (anyDeferred) {
+                for (var e : visitScratch) if (e.state == State.WAITING) requeue(e, now);
+                for (var e : visitScratch) if (e.state != State.WAITING) requeue(e, now);
+            } else {
+                for (var e : visitScratch) requeue(e, now);
+            }
             // Release per-tick world/capability references even when callbacks fail.
             for (var ctx : batches) {
                 ctx.pending.clear();
@@ -760,8 +807,9 @@ public final class WirelessEnergyEndpoints extends SavedData {
         return level;
     }
 
-    private void planVisit(MinecraftServer server, @Nullable WirelessFrequencyManager manager, Endpoint e, long now) {
-        if (manager == null) { remove(e.location); return; }
+    /** Returns true if the endpoint stays WAITING without entering a dispatch batch (e.g. topology pause). */
+    private boolean planVisit(MinecraftServer server, @Nullable WirelessFrequencyManager manager, Endpoint e, long now) {
+        if (manager == null) { remove(e.location); return false; }
         int managerVer = manager.getAccessStateVersion();
         com.moakiee.ae2lt.grid.WirelessFrequency f;
         DispatchContext ctx;
@@ -771,7 +819,7 @@ public final class WirelessEnergyEndpoints extends SavedData {
             batchLastCtx = ctx;
         } else {
             f = manager.getFrequency(e.frequency);
-            if (f == null) { remove(e.location); return; }
+            if (f == null) { remove(e.location); return false; }
             ctx = contextFor(server, e.frequency, now);
             batchLastFreqId = e.frequency;
             batchLastAccessStateVer = managerVer;
@@ -790,46 +838,77 @@ public final class WirelessEnergyEndpoints extends SavedData {
             batchLastFreqAccessVer = freqAccessVer;
             batchLastCanUse = canUse;
         }
-        if (!canUse) { e.state = State.NO_PERMISSION; return; }
+        if (!canUse) { e.state = State.NO_PERMISSION; return false; }
         var level = resolveTickLevel(server, e.location.dimension());
-        if (level == null) { e.state = State.UNLOADED; return; }
-        var pos = e.location.pos();
-        int cx = pos.getX() >> 4;
-        int cz = pos.getZ() >> 4;
-        long chunkKey = ChunkPos.asLong(cx, cz);
+        if (level == null) { e.state = State.UNLOADED; return false; }
         LevelChunk chunk;
-        if (level == batchLastChunkLevel && chunkKey == batchLastChunkKey
-                && batchLastChunk != null && batchLastChunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)) {
-            chunk = batchLastChunk;
+        BlockEntity be;
+        if (e.cachedLevel == level && e.cachedBe != null && !e.cachedBe.isRemoved()
+                && e.cachedChunk != null && e.cachedChunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)) {
+            chunk = e.cachedChunk;
+            be = e.cachedBe;
         } else {
-            chunk = level.getChunkSource().getChunkNow(cx, cz);
-            if (chunk == null) { e.state = State.UNLOADED; return; }
-            batchLastChunkLevel = level;
-            batchLastChunkKey = chunkKey;
-            batchLastChunk = chunk;
+            var pos = e.location.pos();
+            int cx = pos.getX() >> 4;
+            int cz = pos.getZ() >> 4;
+            long chunkKey = ChunkPos.asLong(cx, cz);
+            if (level == batchLastChunkLevel && chunkKey == batchLastChunkKey
+                    && batchLastChunk != null && batchLastChunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)) {
+                chunk = batchLastChunk;
+            } else {
+                chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) {
+                    e.cachedLevel = null;
+                    e.cachedChunk = null;
+                    e.cachedBe = null;
+                    e.cachedSimpleNotExcluded = false;
+                    e.cachedNeverBackfeedType = false;
+                    e.state = State.UNLOADED;
+                    return false;
+                }
+                batchLastChunkLevel = level;
+                batchLastChunkKey = chunkKey;
+                batchLastChunk = chunk;
+            }
+            be = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
+            if (be == null || be.isRemoved()) {
+                e.cachedLevel = null;
+                e.cachedChunk = null;
+                e.cachedBe = null;
+                e.cachedSimpleNotExcluded = false;
+                e.cachedNeverBackfeedType = false;
+                e.state = State.BLOCKED;
+                return false;
+            }
+            e.cachedLevel = level;
+            e.cachedChunk = chunk;
+            e.cachedBe = be;
+            e.cachedSimpleNotExcluded = !(be instanceof appeng.api.parts.IPartHost) && !excludedInput(be);
+            var type = be.getType();
+            e.cachedNeverBackfeedType = type != BackfeedTypes.FLUX_ACCESSOR
+                    && type != BackfeedTypes.ENERGY_ACCEPTOR
+                    && !(be instanceof com.moakiee.ae2lt.blockentity.OverloadedControllerBlockEntity);
         }
-        var be = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
-        if (be == null || be.isRemoved()) { e.state = State.BLOCKED; return; }
         if (ctx == null) {
             // Drop the meter handle so a dead controller's meter table is not pinned.
             e.state = State.NO_CONTROLLER;
             e.telemetryMeter = null;
             e.telemetryMeterOwner = null;
-            return;
+            return false;
         }
-        if (isBackfeed(be, ctx.grid)) { e.state = State.BLOCKED; return; }
-        if (ctx.service.topologyPaused(now)) { e.state = State.WAITING; return; }
+        if (!e.cachedNeverBackfeedType && isBackfeed(be, ctx.grid)) { e.state = State.BLOCKED; return false; }
+        if (ctx.service.topologyPaused(now)) { e.state = State.WAITING; return true; }
         // Per-visit freshness gates stay on the validated BE; the capability
         // instance itself comes from the endpoint's invalidation-backed cache.
-        if (excludedVisit(be, e.face)) { e.state = State.BLOCKED; return; }
+        if (!e.cachedSimpleNotExcluded && excludedVisit(be, e.face)) { e.state = State.BLOCKED; return false; }
         IEnergyStorage target = cachedEnergyTarget(e, level);
-        if (target == null || !target.canReceive()) { e.state = State.BLOCKED; return; }
+        if (target == null || !target.canReceive()) { e.state = State.BLOCKED; return false; }
         long demand;
         e.access.target = target;
         try { demand = WirelessEnergyDistributor.simulateNormalDemand(e.access); }
         finally { e.access.target = null; }
         if (demand == 0 || be.isRemoved() || !e.registered
-                || ctx.controller.getMainNode().getGrid() != ctx.grid) { e.state = State.BLOCKED; return; }
+                || ctx.controller.getMainNode().getGrid() != ctx.grid) { e.state = State.BLOCKED; return false; }
         // Allocate fixed identity before dispatch allocates the larger histories.
         if (e.telemetryKey == null) e.telemetry();
         if (ctx.pending.isEmpty()) batches.add(ctx);
@@ -839,6 +918,7 @@ public final class WirelessEnergyEndpoints extends SavedData {
         ctx.pending.add(pending);
         e.state = State.WAITING;
         ctx.totalDemand = saturatingAdd(ctx.totalDemand, demand);
+        return false;
     }
 
     private boolean dispatchBatches(@Nullable WirelessFrequencyManager manager, WirelessEnergyWorkBudget work, long now) {
