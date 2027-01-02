@@ -159,6 +159,25 @@
 | `supply_overload_saturated_64` | Alloc(KB/t) / Recv/t | 36.15 / 0.00 | **27.81 / 0.00** | **-23.1%** |
 | `supply_overload_active_64` | 吞吐 / Mean / Alloc | 409.6M FE/t / 1.2225ms / 1115.37 KB/t | **409.6M FE/t / 1.2149ms / 1099.35 KB/t** | 吞吐 100% 保持，Alloc -1.4% |
 
+### Batch 4：高级无线过载控制器（`WirelessEnergyEndpoints` + `WirelessEnergySchedule`）批处理与调度优化
+
+- **改动要点**：
+  - `WirelessEnergySchedule.advance()` 在 `ready` 队列为空时 O(1) 交换时间轮槽引用（非空时用 `addAll` 块拷贝），避免稳态 tick 逐元素搬运。
+  - `WirelessEnergyEndpoints` 将固定 `BATCH_SIZE = 32` 改为自适应批量（`32 → 256`）：快速目标批量翻倍放大，遇到慢回调或逼近时间预算立即收缩，保留逐目标时间预算守卫与慢回调单次中断契约。
+  - 跨 tick 复用 `DispatchContext`（含 `BufferedMEStorage` / `GuardedEnergyStorage` / `IActionSource` / `PowerTelemetry` 表），闲置 100t 或失效自动淘汰；直接复用 `DispatchContext` 实现 `NormalBatch` 消除每批匿名对象分配。
+  - 同 tick 对 `maintenanceReserveFe()` 做安全记忆化（绑定 tick、拓扑版本、控制器开关与 AE 存量四重校验）；同 tick 缓存最近维度 `ServerLevel`；合并同 tick `setDirty()`；取消 `resolvePending()` 中对 `level.isLoaded()` 的冗余二次区块查表；接入共享 `WirelessEnergyBackoff` 与能力失效即时重置延迟。
+- **关键实测对比（`baseline-v1` → `batch4-controller-adaptive`）**：
+
+| Scenario | 指标 | 基线 | Batch 4 | 变化 |
+| --- | --- | ---: | ---: | ---: |
+| `controller_active_1024` | ME 往返 (`sim/ext`) / Alloc | 9,600 / 9,600 · 323.25 KB/t | **1,200 / 1,200 · 313.00 KB/t** | **-87.5% (8× 减少)** · -3.2% |
+| `controller_active_512` | ME 往返 (`sim/ext`) / Alloc | 4,800 / 4,800 · 182.21 KB/t | **600 / 600 · 175.50 KB/t** | **-87.5% (8× 减少)** · -3.7% |
+| `controller_mixed_1024` | ME 往返 / Mean / P99 / Post | 2,432 / 0.5732ms / 1.1826ms / 0.2895ms | **300 / 0.5029ms / 0.8121ms / 0.2512ms** | **-87.7% / -12.3% / -31.3% / -13.2%** |
+| `controller_saturated_1024` | Sims/t / Alloc | 53.76 / 32.33 KB/t | **51.20 / 30.74 KB/t** | 精确 `1024/20` · -4.9% |
+| 离线 4096 混合压测 | 活跃最低命中 / 空闲探次 | 519/600 · 139,792 | **529/600 · 121,866** | 仍存在批量同时退避的惊群共振（待 Batch 5 解决） |
+
+- **验证**：`logic.energy.*` + `logic.management.*` 单元测试通过；17 场景压测全员守恒；**149/149 无线 FE 功能与边界 GameTest 一次全通过**。
+
 ---
 
 ## 五、复现命令

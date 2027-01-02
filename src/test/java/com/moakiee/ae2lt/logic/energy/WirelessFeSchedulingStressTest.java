@@ -105,11 +105,10 @@ class WirelessFeSchedulingStressTest {
                 boolean active = e.id < activeCount;
                 if (active) {
                     activeVisits++;
-                    e.delay = 1;
                 } else {
                     idleVisits++;
-                    e.delay = Math.min(WirelessEnergySchedule.MAX_DELAY, e.delay + 1);
                 }
+                e.delay = WirelessEnergyBackoff.nextDelay(e.delay, active);
                 e.due = tick + e.delay;
                 visited.add(e);
             }
