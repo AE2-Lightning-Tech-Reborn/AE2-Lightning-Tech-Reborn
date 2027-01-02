@@ -143,6 +143,22 @@
   1. 64 个满电目标分散占据全部 20 个槽位，导致 `ticksUntilNextDue()` 恒为 1、满电供电仪/样板供应器无法真正进入 `SLOWER` 降频 → 后续引入“深度休眠定时器合并（Timer Coalescing）+ 跨 BE 相位错峰”。
   2. `supply_normal_no_fe_256` 虽然 `Sims/t` 已降 95%，但每 tick 仍有 3–4 个槽位触发 1 次失败的 ME `extract`（300t 共 1,200 次）→ 后续引入分发器级 ME 缺电退避窗口。
 
+### Batch 3：过载供电仪 OVERLOAD 模式深度重构
+
+- **改动要点**：
+  - `OverloadedPowerSupplyLogic` OVERLOAD 模式取消每 tick 全量预解析 64 目标，改为按需解析（仅对持票据或到期探测目标解析能力）。
+  - 哨兵探测由盲抽 Cell 的 `receiveEnergy(..., 1)` 改为轻量只读 `simulateNormalDemand` + `WirelessEnergyBackoff`（1..20t），命中需求后直接签发票据并在同 tick 进入全速 64× 派发；全满电非到期 tick 直接跳过 `prepareTick`/`endTick`。
+  - 持票据目标连续 2 次无输出快速撤票（不再白等 20t 反复抽空 Cell）；首次零输出后下一 tick 先轻量 `simulate` 确认再决定提取。
+  - `AppFluxAccess.sendToTargetRepeatedOptimistic` 增加基于历史单次上限（`callCapHint`）的自适应预提与扩容探测：首调用探 `min(maxFe, 2×hint)`、锁定单机真实上限后剩余 63 次精准消耗同一笔提取，避免每次循环把整个 Cell 在 `escrow` 间来回倒腾。
+- **关键实测对比（`baseline-v1` → `batch3-overload-refactor`）**：
+
+| Scenario | 指标 | 基线 | Batch 3 | 变化 |
+| --- | --- | ---: | ---: | ---: |
+| `supply_overload_mixed_64` | 满电目标无效 `Recv/t` | 12.00（`268 - 256`） | **0.00（`256.00`）** | **-100%** |
+| `supply_overload_mixed_64` | Mean / P99 / Alloc | 0.3474ms / 0.7790ms / 100.14 KB/t | **0.2939ms / 0.5691ms / 89.12 KB/t** | **-15.4% / -26.9% / -11.0%** |
+| `supply_overload_saturated_64` | Alloc(KB/t) / Recv/t | 36.15 / 0.00 | **27.81 / 0.00** | **-23.1%** |
+| `supply_overload_active_64` | 吞吐 / Mean / Alloc | 409.6M FE/t / 1.2225ms / 1115.37 KB/t | **409.6M FE/t / 1.2149ms / 1099.35 KB/t** | 吞吐 100% 保持，Alloc -1.4% |
+
 ---
 
 ## 五、复现命令

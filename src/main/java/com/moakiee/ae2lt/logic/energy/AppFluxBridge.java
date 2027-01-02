@@ -132,6 +132,13 @@ public final class AppFluxBridge {
         return LOADED ? AppFluxAccess.sendToTargetRepeatedOptimistic(target, buffer, source, maxFe, maxCalls) : 0L;
     }
 
+    static long sendToTargetRepeatedOptimisticUnmeasured(@Nullable TargetAccess target, BufferedMEStorage buffer,
+                                                         IActionSource source, long maxFe, int maxCalls,
+                                                         long initialCallHint, @Nullable long[] observedCallCapOut) {
+        return LOADED ? AppFluxAccess.sendToTargetRepeatedOptimistic(
+                target, buffer, source, maxFe, maxCalls, initialCallHint, observedCallCapOut) : 0L;
+    }
+
     public static boolean hasEnergyCapability(ServerLevel level, BlockPos pos,
                                               Direction face) {
         return level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null;
