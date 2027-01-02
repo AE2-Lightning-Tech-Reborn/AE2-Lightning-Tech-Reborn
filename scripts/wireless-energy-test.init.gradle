@@ -1,0 +1,30 @@
+// Native 26.x GameTest registration for the wireless FE benchmark suite.
+allprojects {
+    afterEvaluate {
+        sourceSets {
+            feBenchmark {
+                java.setSrcDirs(['src/jdb/java'])
+                java.setIncludes(['com/moakiee/ae2lt/logic/energy/WirelessFeAllPathsBenchmarkGameTests.java',
+                                  'com/moakiee/ae2lt/logic/energy/WirelessEnergyTestMachine.java'])
+                resources.setSrcDirs(['src/jdb/resources'])
+                compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+                runtimeClasspath += output + sourceSets.main.runtimeClasspath
+            }
+            feRegistrar {
+                java.setSrcDirs(['src/feBenchmark/java'])
+                resources.setSrcDirs(['src/feBenchmark/resources'])
+                compileClasspath += sourceSets.feBenchmark.output + sourceSets.main.output + sourceSets.main.compileClasspath
+                runtimeClasspath += output + sourceSets.feBenchmark.output + sourceSets.main.runtimeClasspath
+            }
+        }
+        neoForge.mods {
+            ae2lt { sourceSet(sourceSets.feBenchmark) }
+            ae2lt_fe_benchmark { sourceSet(sourceSets.feRegistrar) }
+        }
+        neoForge.runs.gameTestServer {
+            gameDirectory = project.layout.buildDirectory.dir(providers.gradleProperty('wirelessEnergyGameTestDirectory')
+                    .getOrElse('wireless-energy-gametest')).get().asFile
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_fe_benchmark'
+        }
+    }
+}

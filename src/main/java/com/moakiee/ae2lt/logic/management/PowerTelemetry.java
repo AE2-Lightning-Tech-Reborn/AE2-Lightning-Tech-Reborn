@@ -28,12 +28,14 @@ public final class PowerTelemetry {
     }
     // Histories follow the physical source node through grid splits and merges. Values never retain the node.
     private static final Map<IGridNode, Map<Key, Meter>> SOURCES = new WeakHashMap<>();
+    private static final Map<IGridNode, NodeMeta> NODE_META = new WeakHashMap<>();
+    private record NodeMeta(Kind pushKind, Kind pullKind, Target selfTarget) {}
     private static int paths;
     private static long incompleteUntil = Long.MIN_VALUE;
     private static long lastCleanup = Long.MIN_VALUE;
     private PowerTelemetry() {}
 
-    public static void clear() { SOURCES.clear(); paths = 0; incompleteUntil = Long.MIN_VALUE; lastCleanup = Long.MIN_VALUE; }
+    public static void clear() { SOURCES.clear(); NODE_META.clear(); paths = 0; incompleteUntil = Long.MIN_VALUE; lastCleanup = Long.MIN_VALUE; }
     public static boolean limited(long now) { return now < incompleteUntil; }
     public static Map<Key, Meter> meters(IGridNode node) {
         var result = SOURCES.get(node);
@@ -104,6 +106,26 @@ public final class PowerTelemetry {
         meter.lastReceipt = now;
     }
 
+    public static Kind kindForNode(IGridNode node, boolean pull) {
+        var meta = nodeMeta(node);
+        if (meta == null) return null;
+        return pull ? meta.pullKind() : meta.pushKind();
+    }
+
+    private static NodeMeta nodeMeta(IGridNode node) {
+        if (node == null) return null;
+        var cached = NODE_META.get(node);
+        if (cached != null) return cached;
+        var location = DeviceLocation.of(node);
+        if (location == null) return null;
+        boolean accessor = location.type().contains("flux_accessor");
+        Kind push = accessor ? Kind.ACCESSOR : location.type().startsWith("ae2lt:") ? Kind.LT_OUTPUT : Kind.INDUCTION;
+        Kind pull = accessor ? Kind.ACCESSOR_PULL : push;
+        var meta = new NodeMeta(push, pull, new Target(location.dimension(), location.pos(), location.face()));
+        NODE_META.put(node, meta);
+        return meta;
+    }
+
     public static long record(IActionSource source, TargetAccess target, long accepted) {
         if (accepted > 0 && target != null && target.telemetryTarget() != null)
             record(source, target.telemetryTarget(), accepted, false);
@@ -114,10 +136,9 @@ public final class PowerTelemetry {
         if (accepted <= 0 || source == null) return;
         var machine = source.machine().orElse(null);
         var node = machine == null ? null : machine.getActionableNode();
-        var location = DeviceLocation.of(node);
-        if (location == null) return;
-        Kind kind = location.type().contains("flux_accessor") ? (pull ? Kind.ACCESSOR_PULL : Kind.ACCESSOR)
-                : location.type().startsWith("ae2lt:") ? Kind.LT_OUTPUT : Kind.INDUCTION;
-        record(node, kind, target == null ? new Target(location.dimension(), location.pos(), location.face()) : target, null, accepted);
+        var meta = nodeMeta(node);
+        if (meta == null) return;
+        Kind kind = pull ? meta.pullKind() : meta.pushKind();
+        record(node, kind, target == null ? meta.selfTarget() : target, null, accepted);
     }
 }

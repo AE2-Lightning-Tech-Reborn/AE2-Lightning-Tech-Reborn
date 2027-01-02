@@ -161,22 +161,50 @@ final class AppFluxAccess {
 
     static long sendToTargetRepeatedOptimistic(@Nullable TargetAccess access, BufferedMEStorage buffer,
                                               IActionSource source, long maxFe, int maxCalls) {
+        return sendToTargetRepeatedOptimistic(access, buffer, source, maxFe, maxCalls, 0L, null);
+    }
+
+    /**
+     * Repeated optimistic push with an optional per-call acceptance hint.
+     *
+     * <p>When {@code initialCallHint > 0}, probes up to {@code min(maxFe, 2 * hint)}
+     * on the first call to detect capacity upgrades immediately, then locks to the
+     * observed per-call acceptance limit so remaining calls stay inside a single
+     * cell extraction without bouncing the entire cell through escrow every iteration.
+     */
+    static long sendToTargetRepeatedOptimistic(@Nullable TargetAccess access, BufferedMEStorage buffer,
+                                              IActionSource source, long maxFe, int maxCalls,
+                                              long initialCallHint, @Nullable AppFluxBridge.DirectSendFeedback feedback) {
         if (access == null || maxFe <= 0L || maxCalls <= 0) {
             return 0L;
         }
 
+        long callCap = initialCallHint > 0L
+                ? Math.min(maxFe, saturatingAdd(initialCallHint, initialCallHint))
+                : maxFe;
+        long plannedPerCall = initialCallHint > 0L ? Math.min(maxFe, initialCallHint) : callCap;
+        boolean lockedToLimit = false;
+        long observedMaxAccepted = 0L;
         long totalAccepted = 0L;
         long remaining = 0L;
         try {
             for (int i = 0; i < maxCalls; i++) {
-                if (remaining <= 0L) {
-                    remaining = extractRepeatedBudget(access, buffer, source, maxFe, maxCalls - i);
+                if (remaining < callCap) {
+                    long neededNow = i == 0 && initialCallHint > 0L
+                            ? saturatingAdd(saturatingMul(plannedPerCall, maxCalls), plannedPerCall)
+                            : saturatingMul(callCap, maxCalls - i);
+                    long pullRequest = neededNow > remaining ? neededNow - remaining : 0L;
+                    if (pullRequest > 0L) {
+                        long pulled = extractRepeatedBudget(access, buffer, source, callCap, maxCalls - i,
+                                pullRequest, feedback);
+                        remaining = saturatingAdd(remaining, pulled);
+                    }
                     if (remaining <= 0L) {
                         break;
                     }
                 }
 
-                long attempt = remaining < maxFe ? remaining : maxFe;
+                long attempt = remaining < callCap ? remaining : callCap;
                 remaining -= attempt;
                 long accepted = deliverWithReceipt(access, buffer, attempt);
                 if (accepted <= 0L) {
@@ -186,13 +214,26 @@ final class AppFluxAccess {
                     accepted = attempt;
                 }
 
-
+                if (accepted > observedMaxAccepted) {
+                    observedMaxAccepted = accepted;
+                }
                 totalAccepted = saturatingAdd(totalAccepted, accepted);
+
+                if (accepted < attempt) {
+                    // Target hit its per-call limit or filled up: lock callCap to avoid
+                    // over-withdrawing on subsequent calls in this tick.
+                    callCap = accepted;
+                    lockedToLimit = true;
+                } else if (!lockedToLimit && callCap < maxFe) {
+                    // Target consumed the entire probe: double up to track higher-tier machines.
+                    callCap = Math.min(maxFe, saturatingAdd(callCap, callCap));
+                }
             }
         } finally {
             if (remaining > 0L) {
                 buffer.returnFromDirectSend(remaining, source);
             }
+            if (feedback != null) feedback.maxAccepted = observedMaxAccepted;
         }
         return totalAccepted;
     }
@@ -206,15 +247,17 @@ final class AppFluxAccess {
     }
 
     private static long extractRepeatedBudget(TargetAccess access, BufferedMEStorage buffer,
-                                             IActionSource source, long maxFe, int remainingCalls) {
-        long budget = saturatingMul(maxFe, remainingCalls);
+                                             IActionSource source, long perCallCap,
+                                             int remainingCalls, long pullRequest,
+                                             @Nullable AppFluxBridge.DirectSendFeedback feedback) {
+        long budget = Math.min(pullRequest, saturatingMul(perCallCap, remainingCalls));
         long extracted = buffer.extractForDirectSend(budget, source);
         if (extracted > 0L) {
             return extracted;
         }
 
-        long simulated = access.simulateReceive(maxFe);
-        long currentDemand = simulated < maxFe ? simulated : maxFe;
+        long simulated = access.simulateReceive(perCallCap);
+        long currentDemand = simulated < perCallCap ? simulated : perCallCap;
         if (currentDemand <= 0L) {
             return 0L;
         }
@@ -223,7 +266,10 @@ final class AppFluxAccess {
             return 0L;
         }
         buffer.refillForDirectSend(refillDemand, source);
-        return buffer.extractForDirectSend(budget, source);
+        long retry = buffer.extractForDirectSend(budget, source);
+        // Only a confirmed demand followed by a failed withdrawal can stall the entire supply.
+        if (retry == 0L && feedback != null) feedback.sourceEmpty = true;
+        return retry;
     }
 
     static long getFluxCellCapacity(ItemStack stack) {
