@@ -154,14 +154,14 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
     public static boolean canCharge(ItemStack device) {
         if (device.getItem() instanceof TiangongItem) {
             return Form.of(device) == Form.RAILGUN && (ModDataComponents.PHASE_GUN.has(device)
-                    || TiangongModuleStorage.INSTANCE.listEntries(device).stream().anyMatch(s -> s.is(ModItems.RAILGUN_FORM_MODULE.get())));
+                    || TiangongModuleStorage.INSTANCE.listEntries(device).stream().anyMatch(s -> s.is(ModItems.MODULE_RAILGUN_FORM.get())));
         }
         return effective(device).hasCharge();
     }
 
     public static Component missingChargeMessage(ItemStack device) {
         return ModDataComponents.PHASE_OWNER.has(device)
-                ? Component.translatable("ae2lt.phase.gun_charge_missing", ModItems.RAILGUN_MODULE_CHARGE.get().getDescription())
+                ? Component.translatable("ae2lt.phase.gun_charge_missing", ModItems.MODULE_CHARGE.get().getDescription())
                 : Component.translatable("ae2lt.railgun.charge_required");
     }
 

@@ -9,8 +9,8 @@ item_ids:
   - ae2lt:celestweave_core
   - ae2lt:celestweave_conduit
   - ae2lt:celestweave_stride
-  - ae2lt:module_night_vision
-  - ae2lt:module_water_breathing
+  - ae2lt:module_visual_enhancement
+  - ae2lt:module_life_support
   - ae2lt:module_matrix_shield
   - ae2lt:module_phase_shield
   - ae2lt:module_overload_protection

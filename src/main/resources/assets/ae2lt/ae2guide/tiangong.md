@@ -6,12 +6,12 @@ navigation:
   position: 30
 item_ids:
   - ae2lt:tiangong
-  - ae2lt:phase_module
-  - ae2lt:enchantment_module
-  - ae2lt:mythic_module
-  - ae2lt:constant_mining_module
-  - ae2lt:trident_form_module
-  - ae2lt:railgun_form_module
+  - ae2lt:module_phase
+  - ae2lt:module_enchantment
+  - ae2lt:module_mythic_enhancement
+  - ae2lt:module_constant_mining
+  - ae2lt:module_trident_form
+  - ae2lt:module_railgun_form
 ---
 
 # Tiangong
@@ -25,8 +25,8 @@ item_ids:
 * **Base Forms**: Auto, Pickaxe, Axe, Shovel, Hoe, Shears, Sword, and Wrench. Fixed forms inherit the corresponding tool's mining rules, attributes, and right-click interactions; Wrench form applies to AE2 devices only.
 * **Auto Form**: Matches mining and right-click interactions according to the enabled list and priority order in **Equipment Settings**. By default, Pickaxe, Axe, Shovel, Hoe, and Sword are enabled for mining, and Axe, Hoe, and Shovel for right-click; Shears and Wrench start disabled.
 * **Module-Unlocked Forms**:
-  * **Trident Form** (requires <ItemLink id="ae2lt:trident_form_module" />): Throws a non-pickup phase projection carrying active enchantments (excluding Loyalty) while the tool stays in hand; Riptide works normally.
-  * **Railgun Form** requires <ItemLink id="ae2lt:railgun_form_module" />. It provides three charge tiers and uses the same beam and energy mechanics as the [Electromagnetic Railgun](electromagnetic-railgun.md).
+  * **Trident Form** (requires <ItemLink id="ae2lt:module_trident_form" />): Throws a non-pickup phase projection carrying active enchantments (excluding Loyalty) while the tool stays in hand; Riptide works normally.
+  * **Railgun Form** requires <ItemLink id="ae2lt:module_railgun_form" />. It provides three charge tiers and uses the same beam and energy mechanics as the [Electromagnetic Railgun](electromagnetic-railgun.md).
 
 Tiangong retains its form appearance when unequipped; projected enchantments and modules from a phase bank are suspended while not held.
 
@@ -36,13 +36,13 @@ For valid breakable blocks, break time is calculated in whole ticks (zero-hardne
 
 `max(1, ceil(30 × hardness × a) + b)`
 
-* **Hardness Factor `a`**: Defaults to `0.1`, step `0.001`, maximum `1`. Active Efficiency level `L > 0` (including active gem bonuses) lowers the minimum to `1 / (9 + L² + 1)` rounded to 3 decimal places (minimum `0.001`), without altering your current setting. Installing a <ItemLink id="ae2lt:constant_mining_module" /> unlocks `a = 0`.
+* **Hardness Factor `a`**: Defaults to `0.1`, step `0.001`, maximum `1`. Active Efficiency level `L > 0` (including active gem bonuses) lowers the minimum to `1 / (9 + L² + 1)` rounded to 3 decimal places (minimum `0.001`), without altering your current setting. Installing a <ItemLink id="ae2lt:module_constant_mining" /> unlocks `a = 0`.
 * **Fixed Extra Time `b`**: Integer `0–200` ticks.
 * **Auto Form Fallback**: When mining forms are enabled, blocks with no dedicated efficient tool and no required tool tag also follow this formula without changing drops.
 
 ## Available Modules
 
-Tiangong accepts up to two each of Compute, Speed and Distance, and one of each other compatible module. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection. Melee modules do not require Railgun form.
+Tiangong accepts up to two each of Compute, Speed and Distance, and one of each other compatible module. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:module_phase" /> switches it to phase-bank projection. Melee modules do not require Railgun form.
 
 | Module | Effect |
 |--------|--------|
@@ -83,7 +83,7 @@ Rejected pickups stay on the ground. In ME-first mode, rejected ME items and net
 <OptionalSection modId="apotheosis">
 ### Mythic Enhancement Module (Apotheosis)
 
-With Apotheosis installed, Tiangong, Celestweave armor, and the standalone Electromagnetic Railgun can install or project a <ItemLink id="ae2lt:mythic_module" />:
+With Apotheosis installed, Tiangong, Celestweave armor, and the standalone Electromagnetic Railgun can install or project a <ItemLink id="ae2lt:module_mythic_enhancement" />:
 
 * **Firmament Ascension**: Spend 64 Firmament Marrow in the workbench's Manage tab at any upgrade level. Ascension is permanent, keeps your settings and sets base strength to 100%. Firmament grants 8 stat and 8 ability slots (including mob effects), and normal affix strength has 10 ranks.
 * **Sockets & Gems**: Mythic has 4 sockets and stores 4 ordinary or 1 unique gem per type and rarity. Firmament has 8 sockets and stores 8 ordinary or 2 unique gems per type and rarity. Mythic allows one unique gem per type across rarities. Firmament allows two for attributes, enchantments, damage reduction, durability, Mage Slayer and drop conversion; other effects still allow one. Each damage reduction applies to the remaining damage.

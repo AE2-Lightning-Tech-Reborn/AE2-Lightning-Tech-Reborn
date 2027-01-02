@@ -71,7 +71,7 @@ public final class PhaseTooltip {
     public static void onItemTooltip(ItemTooltipEvent event) {
         var stack = event.getItemStack();
         var lines = event.getToolTip();
-        if (stack.is(ModItems.ENCHANTMENT_MODULE.get())) {
+        if (stack.is(ModItems.MODULE_ENCHANTMENT.get())) {
             int books = ModuleInventory.contents(stack).size();
             lines.add(Component.translatable("ae2lt.phase.workbench.books", books, PhaseStorage.CAPACITY)
                     .withStyle(ChatFormatting.AQUA));
@@ -88,19 +88,19 @@ public final class PhaseTooltip {
             if (shown > 4) {
                 lines.add(Component.literal("  +" + (shown - 4)).withStyle(ChatFormatting.DARK_GRAY));
             }
-            lines.add(Component.translatable("ae2lt.phase.tip.enchantment_module").withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.translatable("ae2lt.phase.tip.module_enchantment").withStyle(ChatFormatting.DARK_GRAY));
         } else if (ModuleInventory.mythic(stack)) {
             lines.add(MythicIntegration.moduleStatsLine(stack).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
             for (var tip : MythicIntegration.moduleTips(stack)) {
                 lines.add(tip.copy().withStyle(ChatFormatting.DARK_GRAY));
             }
-        } else if (stack.is(ModItems.PHASE_MODULE.get())) {
-            lines.add(Component.translatable("ae2lt.phase.tip.phase_module").withStyle(ChatFormatting.GRAY));
-        } else if (stack.is(ModItems.CONSTANT_MINING_MODULE.get())) {
+        } else if (stack.is(ModItems.MODULE_PHASE.get())) {
+            lines.add(Component.translatable("ae2lt.phase.tip.module_phase").withStyle(ChatFormatting.GRAY));
+        } else if (stack.is(ModItems.MODULE_CONSTANT_MINING.get())) {
             lines.add(Component.translatable("ae2lt.phase.tip.constant_mining").withStyle(ChatFormatting.GRAY));
-        } else if (stack.is(ModItems.TRIDENT_FORM_MODULE.get())) {
+        } else if (stack.is(ModItems.MODULE_TRIDENT_FORM.get())) {
             lines.add(Component.translatable("ae2lt.phase.tip.trident_form").withStyle(ChatFormatting.GRAY));
-        } else if (stack.is(ModItems.RAILGUN_FORM_MODULE.get())) {
+        } else if (stack.is(ModItems.MODULE_RAILGUN_FORM.get())) {
             lines.add(Component.translatable("ae2lt.phase.tip.railgun_form").withStyle(ChatFormatting.GRAY));
         }
     }
@@ -161,7 +161,7 @@ public final class PhaseTooltip {
         var ownedModules = new ArrayList<ModuleEntry>();
         var sharedModules = new ArrayList<ModuleEntry>();
         physical.forEach((item, count) -> ownedModules.add(new ModuleEntry(item.getDescription(), count,
-                item == ModItems.ENCHANTMENT_MODULE.get() ? storedBooks : 0)));
+                item == ModItems.MODULE_ENCHANTMENT.get() ? storedBooks : 0)));
         collectSharedModules(stack, isArmor, physical).forEach((item, count) ->
                 sharedModules.add(new ModuleEntry(item.getDescription(), count, 0)));
 
@@ -171,7 +171,7 @@ public final class PhaseTooltip {
             sharedEnchants.clear();
             sharedModules.clear();
         }
-        var mythic = ModItems.MYTHIC_MODULE != null && ModDataComponents.MYTHIC_PLAN.has(stack)
+        var mythic = ModItems.MODULE_MYTHIC_ENHANCEMENT != null && ModDataComponents.MYTHIC_PLAN.has(stack)
                 ? MythicIntegration.projectionSummary(stack) : null;
         return new Snapshot(owner != null, baseName, presetName, partial,
                 !equipmentBook.isEmpty(), ModDataComponents.SEALED_MYTHIC.has(stack),

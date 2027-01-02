@@ -10,7 +10,7 @@ import com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.ArmorWearer;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern;
@@ -120,8 +120,8 @@ public final class ForgeAlphaPortGameTests {
         CelestweaveArmorState.setSlot(armor, registries, CelestweaveArmorState.SLOT_CORE,
                 new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         helper.assertTrue(CelestweaveArmorState.installOneModule(armor, registries,
-                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get())), "night vision installs");
-        CelestweaveArmorState.setSubmoduleEnabled(armor, NightVisionSubmodule.INSTANCE, true);
+                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get())), "night vision installs");
+        CelestweaveArmorState.setSubmoduleEnabled(armor, VisualEnhancementSubmodule.INSTANCE, true);
         ArmorEnergyBuffer.write(armor, 1_000_000);
         wolf.setItemSlot(EquipmentSlot.HEAD, armor);
         level.addFreshEntity(wolf);

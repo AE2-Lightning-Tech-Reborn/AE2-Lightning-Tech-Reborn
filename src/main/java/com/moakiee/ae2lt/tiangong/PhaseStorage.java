@@ -162,11 +162,11 @@ public final class PhaseStorage extends SavedData {
     }
 
     public static boolean accepts(ItemStack stack) {
-        return !stack.isEmpty() && !stack.is(ModItems.PHASE_MODULE.get()) && (ModuleInventory.managed(stack)
+        return !stack.isEmpty() && !stack.is(ModItems.MODULE_PHASE.get()) && (ModuleInventory.managed(stack)
                 || stack.getItem() instanceof OverloadDeviceModuleItem
-                || stack.is(ModItems.TRIDENT_FORM_MODULE.get())
-                || stack.is(ModItems.RAILGUN_FORM_MODULE.get())
-                || stack.is(ModItems.CONSTANT_MINING_MODULE.get()));
+                || stack.is(ModItems.MODULE_TRIDENT_FORM.get())
+                || stack.is(ModItems.MODULE_RAILGUN_FORM.get())
+                || stack.is(ModItems.MODULE_CONSTANT_MINING.get()));
     }
 
     public static PhaseStorage get(ServerPlayer player) {

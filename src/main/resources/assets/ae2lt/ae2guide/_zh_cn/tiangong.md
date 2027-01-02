@@ -6,12 +6,12 @@ navigation:
   position: 30
 item_ids:
   - ae2lt:tiangong
-  - ae2lt:phase_module
-  - ae2lt:enchantment_module
-  - ae2lt:mythic_module
-  - ae2lt:constant_mining_module
-  - ae2lt:trident_form_module
-  - ae2lt:railgun_form_module
+  - ae2lt:module_phase
+  - ae2lt:module_enchantment
+  - ae2lt:module_mythic_enhancement
+  - ae2lt:module_constant_mining
+  - ae2lt:module_trident_form
+  - ae2lt:module_railgun_form
 ---
 
 # 天工
@@ -25,8 +25,8 @@ item_ids:
 * **基础形态**：自动、镐、斧、锹、锄、剪刀、剑与扳手。固定形态直接复用对应工具的采掘规则、属性与右键交互；扳手形态仅对 AE2 设备生效。
 * **自动形态**：挖掘与右键交互分别按「装备配置」中的启用项与顺序匹配。默认挖掘启用镐、斧、锹、锄、剑，默认右键启用斧、锄、锹；剪刀与扳手默认关闭。
 * **模块解锁形态**：
-  * **三叉戟形态**（需 <ItemLink id="ae2lt:trident_form_module" />）：投掷不可拾取且带当前有效附魔（忠诚除外）的相位投影，天工本体留在手中；激流照常生效。
-  * **电磁炮形态**：需要 <ItemLink id="ae2lt:railgun_form_module" />，自带三档蓄力功能，沿用 [电磁炮](electromagnetic-railgun.md) 的光束与供能流程。
+  * **三叉戟形态**（需 <ItemLink id="ae2lt:module_trident_form" />）：投掷不可拾取且带当前有效附魔（忠诚除外）的相位投影，天工本体留在手中；激流照常生效。
+  * **电磁炮形态**：需要 <ItemLink id="ae2lt:module_railgun_form" />，自带三档蓄力功能，沿用 [电磁炮](electromagnetic-railgun.md) 的光束与供能流程。
 
 天工离手后保持当前形态外观，从相位库投影的附魔与模块效果在离手时收回。
 
@@ -36,13 +36,13 @@ item_ids:
 
 `max(1, ceil(30 × 硬度 × a) + b)`
 
-* **硬度系数 `a`**：默认 `0.1`，步长 `0.001`，上限 `1`。生效效率等级 `L > 0`（含生效宝石加成）将下限降至 `1 / (9 + L² + 1)`（四舍五入至千分位，最低 `0.001`）；效率仅解锁下限，不自动修改当前值。安装 <ItemLink id="ae2lt:constant_mining_module" /> 后允许设为 `0`。
+* **硬度系数 `a`**：默认 `0.1`，步长 `0.001`，上限 `1`。生效效率等级 `L > 0`（含生效宝石加成）将下限降至 `1 / (9 + L² + 1)`（四舍五入至千分位，最低 `0.001`）；效率仅解锁下限，不自动修改当前值。安装 <ItemLink id="ae2lt:module_constant_mining" /> 后允许设为 `0`。
 * **固定附加时间 `b`**：`0–200` 整数 tick。
 * **自动形态补充**：启用采掘工具时，无对应高效工具且不要求正确工具的方块同样按上述公式计时，不改变战利品掉落。
 
 ## 可用模块
 
-算力、速度与距离模块各最多安装 2 枚，其他适用模块各限 1 枚。通过 <ItemLink id="ae2lt:phase_module" /> 绑定至 [相位装备工作站](devices-index.md) 后改为从相位库投影。以下近战模块不要求解锁电磁炮形态。
+算力、速度与距离模块各最多安装 2 枚，其他适用模块各限 1 枚。通过 <ItemLink id="ae2lt:module_phase" /> 绑定至 [相位装备工作站](devices-index.md) 后改为从相位库投影。以下近战模块不要求解锁电磁炮形态。
 
 | 模块 | 作用 |
 |------|------|
@@ -83,7 +83,7 @@ item_ids:
 <OptionalSection modId="apotheosis">
 ### 神话强化模块（Apotheosis）
 
-安装 Apotheosis 后，天工、苍穹织雷四件护甲与独立电磁炮均可实装或从相位库投影 <ItemLink id="ae2lt:mythic_module" />：
+安装 Apotheosis 后，天工、苍穹织雷四件护甲与独立电磁炮均可实装或从相位库投影 <ItemLink id="ae2lt:module_mythic_enhancement" />：
 
 * **苍穹升阶**：任意等级的神话模块都可在工作站「管理」中消耗 64 枚苍穹神髓永久升阶，保留原配置并直接达到 100% 常规强度。苍穹有 8 个属性位与 8 个能力位（含效果词缀），词缀常规强度可分 10 档调节。
 * **孔位与宝石**：神话 4 孔，苍穹 8 孔。按种类和品质计算，神话可存普通 4 颗、唯一 1 颗，苍穹可存普通 8 颗、唯一 2 颗。同种唯一宝石跨品质共用镶嵌上限：神话限 1 颗，苍穹按当前装备效果判断。属性、附魔、减伤、耐久、法师克星与掉落转换可装 2 颗，其他效果限 1 颗。减伤按剩余伤害逐颗计算。

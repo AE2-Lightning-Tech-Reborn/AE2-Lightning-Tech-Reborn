@@ -71,17 +71,17 @@ final class OrderDemand {
                 bodies.put(gear.item(), gear);
                 links.computeIfAbsent(gear.item(), ignored -> new Links()).add(gear, preset);
                 if (!context.equipment.containsKey(gear)) missingGear.put(gear.item(), 1);
-                require(ModItems.PHASE_MODULE.get(), bodies.size(), gear, preset);
+                require(ModItems.MODULE_PHASE.get(), bodies.size(), gear, preset);
                 require(ModItems.ULTIMATE_OVERLOAD_CORE.get(), bodies.size(), gear, preset);
                 if (needsForm(preset, gear, tool)) {
                     var unlock = PhaseResolver.requirement(tool.form());
                     if (unlock != null) require(unlock, 1, gear, preset);
                 }
-                if (gear == Gear.TOOL && tool.a() == 0) require(ModItems.CONSTANT_MINING_MODULE.get(), 1, gear, preset);
+                if (gear == Gear.TOOL && tool.a() == 0) require(ModItems.MODULE_CONSTANT_MINING.get(), 1, gear, preset);
                 var books = context.linked(gear) ? context.books(gear) : context.books;
                 for (var id : tool.enabled()) {
                     if (id.startsWith("!")) continue;
-                    require(ModItems.ENCHANTMENT_MODULE.get(), 1, gear, preset);
+                    require(ModItems.MODULE_ENCHANTMENT.get(), 1, gear, preset);
                     int minimum = tool.minimum().getOrDefault(id, 1);
                     var spell = PhaseEnchantments.lookup(id);
                     if (spell == null || books.getOrDefault(spell, 0) < minimum) {
@@ -90,10 +90,10 @@ final class OrderDemand {
                     }
                 }
                 if (setup.options().keySet().stream().anyMatch(id -> id.startsWith("gem/") || id.startsWith("affix/"))) {
-                    if (ModItems.MYTHIC_MODULE == null) {
+                    if (ModItems.MODULE_MYTHIC_ENHANCEMENT == null) {
                         manual(Items.BARRIER, Component.literal("Apotheosis"), "incompatible", gear, preset);
                     } else {
-                        var mythic = ModItems.MYTHIC_MODULE.get();
+                        var mythic = ModItems.MODULE_MYTHIC_ENHANCEMENT.get();
                         require(mythic, 1, gear, preset);
                         var stock = ModuleInventory.expanded(context.bank.originals);
                         for (var gem : MythicIntegration.missingGems(gear, tool, setup.options(), stock))

@@ -22,6 +22,7 @@ import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleOptionUi;
 import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.Form;
 import com.moakiee.ae2lt.tiangong.TiangongItem;
 
@@ -119,13 +120,13 @@ public record DeviceStatusModel(
         boolean hasStructuralCore = RailgunStructuralCore.hasCore(railgun);
         List<ModuleInfo> modules = new ArrayList<>();
         if (RailgunModuleStorage.canCharge(railgun)) {
-            modules.add(new ModuleInfo("item.ae2lt.railgun_module_charge", 1, true));
+            modules.add(new ModuleInfo(ModItems.MODULE_CHARGE.get().getDescriptionId(), 1, true));
         }
-        if (entries.getCount(RailgunModuleType.COMPENSATION) > 0) {
-            modules.add(new ModuleInfo("item.ae2lt.module_compensation", 1, true));
+        if (entries.getCount(RailgunModuleType.LIGHTNING_COMPENSATION) > 0) {
+            modules.add(new ModuleInfo(ModItems.MODULE_LIGHTNING_COMPENSATION.get().getDescriptionId(), 1, true));
         }
-        int range = entries.getCount(RailgunModuleType.RANGE);
-        if (range > 0) modules.add(new ModuleInfo("item.ae2lt.railgun_module_range", range, true));
+        int range = entries.getCount(RailgunModuleType.DISTANCE);
+        if (range > 0) modules.add(new ModuleInfo(ModItems.MODULE_DISTANCE.get().getDescriptionId(), range, true));
         if (entries.computeCount() > 0) {
             modules.add(new ModuleInfo(
                     "ae2lt.device_hub.module.railgun.compute",

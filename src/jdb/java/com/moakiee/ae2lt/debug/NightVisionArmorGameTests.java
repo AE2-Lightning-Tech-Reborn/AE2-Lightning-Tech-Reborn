@@ -6,7 +6,7 @@ import com.mojang.authlib.GameProfile;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -125,7 +125,7 @@ public final class NightVisionArmorGameTests {
     @GameTest(template = "workstation_test", templateNamespace = "ae2lt")
     public static void disablingModuleStillRemovesNightVision(GameTestHelper helper) {
         var fixture = equip(helper);
-        CelestweaveArmorState.setSubmoduleEnabled(fixture.helmet(), NightVisionSubmodule.INSTANCE, false);
+        CelestweaveArmorState.setSubmoduleEnabled(fixture.helmet(), VisualEnhancementSubmodule.INSTANCE, false);
         tick(fixture, fixture.helmet());
         assertInactive(helper, fixture, "disabled night vision remained active");
         finish(helper, fixture);
@@ -147,9 +147,9 @@ public final class NightVisionArmorGameTests {
         CelestweaveArmorState.setSlot(helmet, registries, CelestweaveArmorState.SLOT_CORE,
                 new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         helper.assertTrue(CelestweaveArmorState.installOneModule(helmet, registries,
-                new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "energy module rejected");
+                new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "energy module rejected");
         helper.assertTrue(CelestweaveArmorState.installOneModule(helmet, registries,
-                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.get())), "night vision module rejected");
+                new ItemStack(ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT.get())), "night vision module rejected");
         ArmorEnergyBuffer.write(helmet, registries, 20_000_000_000L);
         player.setItemSlot(EquipmentSlot.HEAD, helmet);
         var fixture = new Fixture(player, helmet);
@@ -165,12 +165,12 @@ public final class NightVisionArmorGameTests {
 
     private static void assertActive(GameTestHelper helper, Fixture fixture, String message) {
         helper.assertTrue(fixture.player().hasEffect(MobEffects.NIGHT_VISION)
-                && CelestweaveArmorState.isSubmoduleRuntimeActive(fixture.helmet(), "night_vision"), message);
+                && CelestweaveArmorState.isSubmoduleRuntimeActive(fixture.helmet(), VisualEnhancementSubmodule.INSTANCE.id()), message);
     }
 
     private static void assertInactive(GameTestHelper helper, Fixture fixture, String message) {
         helper.assertTrue(!fixture.player().hasEffect(MobEffects.NIGHT_VISION)
-                && !CelestweaveArmorState.isSubmoduleRuntimeActive(fixture.helmet(), "night_vision"), message);
+                && !CelestweaveArmorState.isSubmoduleRuntimeActive(fixture.helmet(), VisualEnhancementSubmodule.INSTANCE.id()), message);
     }
 
     private static void finish(GameTestHelper helper, Fixture fixture) {

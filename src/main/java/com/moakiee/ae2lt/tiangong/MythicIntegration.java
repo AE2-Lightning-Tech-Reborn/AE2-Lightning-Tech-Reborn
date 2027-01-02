@@ -68,7 +68,7 @@ public final class MythicIntegration {
     private MythicIntegration() {}
 
     static boolean accepts(ItemStack stack) {
-        return ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE.get()) || isGem(stack);
+        return ModItems.MODULE_MYTHIC_ENHANCEMENT != null && stack.is(ModItems.MODULE_MYTHIC_ENHANCEMENT.get()) || isGem(stack);
     }
 
     static boolean isGem(ItemStack stack) {
@@ -119,8 +119,8 @@ public final class MythicIntegration {
     }
 
     private static ItemStack module(List<ItemStack> stock) {
-        if (ModItems.MYTHIC_MODULE == null) return ItemStack.EMPTY;
-        for (var stack : stock) if (stack.is(ModItems.MYTHIC_MODULE.get())) return stack;
+        if (ModItems.MODULE_MYTHIC_ENHANCEMENT == null) return ItemStack.EMPTY;
+        for (var stack : stock) if (stack.is(ModItems.MODULE_MYTHIC_ENHANCEMENT.get())) return stack;
         return ItemStack.EMPTY;
     }
 
@@ -264,7 +264,7 @@ public final class MythicIntegration {
     }
 
     static int socketCount(ItemStack module) {
-        if (module.isEmpty() || ModItems.MYTHIC_MODULE == null || !module.is(ModItems.MYTHIC_MODULE.get())) return 0;
+        if (module.isEmpty() || ModItems.MODULE_MYTHIC_ENHANCEMENT == null || !module.is(ModItems.MODULE_MYTHIC_ENHANCEMENT.get())) return 0;
         return quality(module).equals(FIRMAMENT) ? FIRMAMENT_SLOTS : SLOTS;
     }
 
@@ -292,7 +292,7 @@ public final class MythicIntegration {
     public record ModuleInfo(boolean firmament, int strengthPercent, int sockets, int maxSockets, int gems, int capacity) {}
 
     public static ModuleInfo moduleInfo(ItemStack module) {
-        if (module.isEmpty() || ModItems.MYTHIC_MODULE == null || !module.is(ModItems.MYTHIC_MODULE.get())) {
+        if (module.isEmpty() || ModItems.MODULE_MYTHIC_ENHANCEMENT == null || !module.is(ModItems.MODULE_MYTHIC_ENHANCEMENT.get())) {
             return new ModuleInfo(false, 0, 0, SLOTS, 0, PhaseStorage.CAPACITY);
         }
         int level = Mth.clamp(ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0), 0, 4);
@@ -302,14 +302,14 @@ public final class MythicIntegration {
     }
 
     static Component moduleStatsLine(ItemStack module) {
-        if (module.isEmpty() || ModItems.MYTHIC_MODULE == null || !module.is(ModItems.MYTHIC_MODULE.get())) return Component.empty();
+        if (module.isEmpty() || ModItems.MODULE_MYTHIC_ENHANCEMENT == null || !module.is(ModItems.MODULE_MYTHIC_ENHANCEMENT.get())) return Component.empty();
         var info = moduleInfo(module);
         var stats = tr("tip.mythic_stats", info.strengthPercent(), info.sockets(), info.maxSockets(), info.gems(), info.capacity());
         return info.firmament() ? stats.copy().append(" · ").append(tr("firmament")) : stats;
     }
 
     public static List<Component> moduleTips(ItemStack module) {
-        if (!quality(module).equals(FIRMAMENT)) return List.of(tr("tip.mythic_module"));
+        if (!quality(module).equals(FIRMAMENT)) return List.of(tr("tip.module_mythic_enhancement"));
         return List.of(tr("tip.firmament_module"), tr("tip.firmament_storage"), tr("tip.firmament_unique"));
     }
 
@@ -333,7 +333,7 @@ public final class MythicIntegration {
         var form = formFor(gear, tool);
         var module = module(stock);
         if (module.isEmpty()) {
-            if (ModItems.MYTHIC_MODULE != null) missing.add(ModItems.MYTHIC_MODULE.get().getDescription());
+            if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) missing.add(ModItems.MODULE_MYTHIC_ENHANCEMENT.get().getDescription());
             return Map.of();
         }
         int level = ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0);

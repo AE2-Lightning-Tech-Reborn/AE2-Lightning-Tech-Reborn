@@ -26,11 +26,11 @@ final class CelestweaveAdvancedModuleRecipeContractTest {
 
     @Test
     void tierThreeIsAHighVoltageCapacityUpgrade() throws Exception {
-        var recipe = readRecipe("energy_module_t3.json");
+        var recipe = readRecipe("module_energy_t3.json");
         assertEquals(3, recipe.getAsJsonArray("inputs").size());
-        assertEquals(Map.of("ae2lt:overload_module_base", 1, "ae2lt:energy_module_t2", 4,
+        assertEquals(Map.of("ae2lt:module_base", 1, "ae2lt:module_energy_t2", 4,
                 "ae2lt:overload_processor", 256), readInputs(recipe));
-        assertEquals("ae2lt:energy_module_t3", recipe.getAsJsonObject("result").get("id").getAsString());
+        assertEquals("ae2lt:module_energy_t3", recipe.getAsJsonObject("result").get("id").getAsString());
         assertEquals(1, recipe.getAsJsonObject("result").get("count").getAsInt());
         assertEquals(32_000_000, recipe.get("totalEnergy").getAsInt());
         assertEquals(128, recipe.get("lightningCost").getAsInt());
@@ -69,12 +69,12 @@ final class CelestweaveAdvancedModuleRecipeContractTest {
         assertEquals(5_000_000, purifyNoMek.get("totalEnergy").getAsInt());
         assertEquals(20, purifyNoMek.get("lightningCost").getAsInt());
 
-        var charge = readRecipe("railgun_module_charge.json");
-        assertEquals("ae2lt:railgun_module_charge", charge.getAsJsonObject("result").get("id").getAsString());
-        assertEquals(1, readInputs("railgun_form_module.json").get("ae2lt:railgun_module_charge"));
-        assertEquals("ae2lt:module_compensation", readRecipe("module_compensation.json").getAsJsonObject("result").get("id").getAsString());
-        assertEquals(16, readInputs("module_water_breathing.json").get("minecraft:golden_apple"));
-        assertEquals(64, readInputs("railgun_module_range.json").get("minecraft:chorus_fruit"));
+        var charge = readRecipe("module_charge.json");
+        assertEquals("ae2lt:module_charge", charge.getAsJsonObject("result").get("id").getAsString());
+        assertEquals(1, readInputs("module_railgun_form.json").get("ae2lt:module_charge"));
+        assertEquals("ae2lt:module_lightning_compensation", readRecipe("module_lightning_compensation.json").getAsJsonObject("result").get("id").getAsString());
+        assertEquals(16, readInputs("module_life_support.json").get("minecraft:golden_apple"));
+        assertEquals(64, readInputs("module_distance.json").get("minecraft:chorus_fruit"));
     }
 
     private static JsonObject readRecipe(String name) throws Exception {

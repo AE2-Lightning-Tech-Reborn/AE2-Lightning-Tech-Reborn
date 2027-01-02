@@ -1,0 +1,49 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:module_base"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:heart_of_the_sea"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:pufferfish"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:sponge"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:golden_apple"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:glistering_melon_slice"
+      },
+      "count": 64
+    }
+  ],
+  "result": {
+    "id": "ae2lt:module_life_support",
+    "count": 1
+  },
+  "totalEnergy": 6000000,
+  "lightningCost": 24,
+  "lightningTier": "high_voltage"
+}

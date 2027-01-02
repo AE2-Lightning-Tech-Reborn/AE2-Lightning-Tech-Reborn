@@ -29,13 +29,13 @@ class OverloadCoreModuleTest {
         assertTrue(RailgunModuleRules.capabilitiesFor(RailgunModuleType.CHARGE).isEmpty());
 
         for (var kind : DeviceKind.values()) {
-            assertEquals(1, RailgunModuleRules.installLimit(RailgunModuleType.COMPENSATION, kind));
+            assertEquals(1, RailgunModuleRules.installLimit(RailgunModuleType.LIGHTNING_COMPENSATION, kind));
             assertTrue(RailgunModuleRules.accepts(
-                    RailgunModuleType.COMPENSATION,
+                    RailgunModuleType.LIGHTNING_COMPENSATION,
                     kind,
                     kind.moduleSlot(DeviceSlotType.COMPENSATION)));
         }
-        assertEquals(1, RailgunModuleRules.maxInstallAmount(RailgunModuleType.COMPENSATION));
+        assertEquals(1, RailgunModuleRules.maxInstallAmount(RailgunModuleType.LIGHTNING_COMPENSATION));
     }
 
     @Test
@@ -43,6 +43,6 @@ class OverloadCoreModuleTest {
         assertEquals(
                 16,
                 LightningCompensationPolicy.bestRatio(
-                        RailgunModuleRules.capabilitiesFor(RailgunModuleType.COMPENSATION)));
+                        RailgunModuleRules.capabilitiesFor(RailgunModuleType.LIGHTNING_COMPENSATION)));
     }
 }

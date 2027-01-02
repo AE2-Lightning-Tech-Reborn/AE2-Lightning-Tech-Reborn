@@ -34,12 +34,12 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     }
 
     static boolean pausedInForm(ItemStack module, Form form) {
-        return form != Form.RAILGUN && (module.is(ModItems.RAILGUN_MODULE_RANGE.get())
-                || module.is(ModItems.MODULE_COMPENSATION.get()) || module.is(ModItems.RAILGUN_MODULE_EHV_BEAM.get()));
+        return form != Form.RAILGUN && (module.is(ModItems.MODULE_DISTANCE.get())
+                || module.is(ModItems.MODULE_LIGHTNING_COMPENSATION.get()) || module.is(ModItems.MODULE_EHV_BEAM.get()));
     }
 
     static boolean activeInForm(ItemStack module, Form form) {
-        if (form == Form.RAILGUN && module.is(ModItems.RAILGUN_MODULE_EHV_BEAM.get())) return true;
+        if (form == Form.RAILGUN && module.is(ModItems.MODULE_EHV_BEAM.get())) return true;
         return isSharedModule(module) && !pausedInForm(module, form);
     }
 
@@ -78,7 +78,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
                 || ModDataComponents.PHASE_OWNER.has(device)) return false;
         int limit = maxInstallAmount(candidate);
         if (limit == 0) return false;
-        if (candidate.is(ModItems.ENCHANTMENT_MODULE.get())) return ModuleInventory.canInstall(device, candidate);
+        if (candidate.is(ModItems.MODULE_ENCHANTMENT.get())) return ModuleInventory.canInstall(device, candidate);
         var entries = physical(device);
         if (candidate.getItem() instanceof ArmorEnergyModuleItem)
             return entries.entries().stream().noneMatch(entry -> entry.getItem() instanceof ArmorEnergyModuleItem);
@@ -95,7 +95,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     @Override
     public boolean installOne(ItemStack device, ItemStack candidate) {
         if (!canInstallOne(device, candidate)) return false;
-        if (candidate.is(ModItems.ENCHANTMENT_MODULE.get())) return ModuleInventory.install(device, candidate);
+        if (candidate.is(ModItems.MODULE_ENCHANTMENT.get())) return ModuleInventory.install(device, candidate);
         if (ModuleInventory.mythic(candidate)) MythicIntegration.seal(device);
         var entries = new ArrayList<>(physical(device).copies());
         entries.add(candidate.copyWithCount(1));
@@ -107,7 +107,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     @Override
     public ItemStack uninstallOne(ItemStack device, String typeId) {
         if (typeId == null || typeId.isBlank()) return ItemStack.EMPTY;
-        if (typeId.equals(TiangongModuleEntries.id(ModItems.ENCHANTMENT_MODULE.get().getDefaultInstance())))
+        if (typeId.equals(TiangongModuleEntries.id(ModItems.MODULE_ENCHANTMENT.get().getDefaultInstance())))
             return ModuleInventory.remove(device, typeId);
         var entries = new ArrayList<>(physical(device).copies());
         for (int index = 0; index < entries.size(); index++) {
@@ -127,7 +127,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     @Override
     public ItemStack uninstallAll(ItemStack device, String typeId) {
         if (typeId == null || typeId.isBlank()) return ItemStack.EMPTY;
-        if (typeId.equals(TiangongModuleEntries.id(ModItems.ENCHANTMENT_MODULE.get().getDefaultInstance())))
+        if (typeId.equals(TiangongModuleEntries.id(ModItems.MODULE_ENCHANTMENT.get().getDefaultInstance())))
             return uninstallOne(device, typeId);
         var entries = new ArrayList<>(physical(device).copies());
         for (int index = 0; index < entries.size(); index++) {
@@ -158,10 +158,10 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     }
 
     public int maxInstallAmount(ItemStack stack) {
-        if (stack.is(ModItems.ENCHANTMENT_MODULE.get())
-                || stack.is(ModItems.CONSTANT_MINING_MODULE.get())
-                || stack.is(ModItems.TRIDENT_FORM_MODULE.get())
-                || stack.is(ModItems.RAILGUN_FORM_MODULE.get())
+        if (stack.is(ModItems.MODULE_ENCHANTMENT.get())
+                || stack.is(ModItems.MODULE_CONSTANT_MINING.get())
+                || stack.is(ModItems.MODULE_TRIDENT_FORM.get())
+                || stack.is(ModItems.MODULE_RAILGUN_FORM.get())
                 || ModuleInventory.mythic(stack)) return 1;
         return sharedLimit(stack);
     }

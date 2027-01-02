@@ -58,11 +58,11 @@ public final class RailgunCombatGameTests {
         var stack = new ItemStack(ModItems.ELECTROMAGNETIC_RAILGUN.get());
         RailgunStructuralCore.setCore(stack, new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         var storage = RailgunModuleStorage.INSTANCE;
-        check(storage.installOne(stack, new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "install energy");
-        check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_CHARGE.get())), "install charge");
-        if (overload) check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.get())), "install overload");
-        if (multi) check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "install multidimensional");
-        if (beam) check(storage.installOne(stack, new ItemStack(ModItems.RAILGUN_MODULE_EHV_BEAM.get())), "beam coexists with execution");
+        check(storage.installOne(stack, new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "install energy");
+        check(storage.installOne(stack, new ItemStack(ModItems.MODULE_CHARGE.get())), "install charge");
+        if (overload) check(storage.installOne(stack, new ItemStack(ModItems.MODULE_OVERLOAD_EXECUTION.get())), "install overload");
+        if (multi) check(storage.installOne(stack, new ItemStack(ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "install multidimensional");
+        if (beam) check(storage.installOne(stack, new ItemStack(ModItems.MODULE_EHV_BEAM.get())), "beam coexists with execution");
         ModDataComponents.RAILGUN_SETTINGS.set(stack, RailgunSettings.DEFAULT
                 .withExecutionMode(RailgunExecutionMode.PERCENTAGE).withEhvBeam(beam).withChainDamage(false).withSound(false));
         RailgunEnergyBuffer.write(stack, 200_000_000L);
@@ -99,9 +99,9 @@ public final class RailgunCombatGameTests {
         var g = gun(p, true, false, false);
         var workbench = com.moakiee.ae2lt.blockentity.workbench.RailgunWorkbenchAdapter.INSTANCE;
         var removed = workbench.uninstallOne(g, helper.getLevel().registryAccess(), "overload_execution");
-        check(removed.is(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.get()), "remove overload module");
+        check(removed.is(ModItems.MODULE_OVERLOAD_EXECUTION.get()), "remove overload module");
         check(workbench.installOne(g, helper.getLevel().registryAccess(),
-                new ItemStack(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "install multidimensional module");
+                new ItemStack(ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "install multidimensional module");
         check(ModDataComponents.RAILGUN_SETTINGS.get(g).executionMode() == RailgunExecutionMode.PERCENTAGE,
                 "fixture must retain the saved percentage setting across the module swap");
         var victim = target(helper, helper.absolutePos(new BlockPos(3, 2, 4)));
@@ -157,8 +157,8 @@ public final class RailgunCombatGameTests {
         hit(helper, p, g, victim, RailgunChargeTier.HV, 10, false, true, 1);
         close(victim.getHealth(), victim.getMaxHealth() - 20, "beam has no percentage");
         check(RailgunEnergyBuffer.read(g) == fe, "excluded paths pay no surcharge");
-        check(!RailgunModuleStorage.INSTANCE.canInstallOne(g, new ItemStack(ModItems.RAILGUN_MODULE_EHV_BEAM.get())), "one beam module maximum");
-        check(!RailgunModuleStorage.INSTANCE.canInstallOne(g, new ItemStack(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "original execution module conflict retained");
+        check(!RailgunModuleStorage.INSTANCE.canInstallOne(g, new ItemStack(ModItems.MODULE_EHV_BEAM.get())), "one beam module maximum");
+        check(!RailgunModuleStorage.INSTANCE.canInstallOne(g, new ItemStack(ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION.get())), "original execution module conflict retained");
         var settings = ModDataComponents.RAILGUN_SETTINGS.get(g);
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -194,11 +194,11 @@ public final class RailgunCombatGameTests {
         check(g.getOrCreateTag().contains("OverloadExecutionTargets"), "normal-to-forced preserves existing tracking");
         var workbench = com.moakiee.ae2lt.blockentity.workbench.RailgunWorkbenchAdapter.INSTANCE;
         var detached = workbench.uninstallOne(g, helper.getLevel().registryAccess(), "ehv_beam");
-        check(detached.is(ModItems.RAILGUN_MODULE_EHV_BEAM.get()), "workbench removes EHV module");
+        check(detached.is(ModItems.MODULE_EHV_BEAM.get()), "workbench removes EHV module");
         check(workbench.moduleInputValidator(g, helper.getLevel().registryAccess()).test(detached), "workbench accepts EHV module");
         check(workbench.installOne(g, helper.getLevel().registryAccess(), detached), "workbench reinstalls EHV module");
         check(helper.getLevel().getRecipeManager().byKey(new net.minecraft.resources.ResourceLocation(
-                "ae2lt", "lightning_assembly/railgun_module_ehv_beam")).isPresent(), "EHV module recipe loads");
+                "ae2lt", "lightning_assembly/module_ehv_beam")).isPresent(), "EHV module recipe loads");
         var multi = gun(p, false, true, true);
         var multiStatus = DeviceStatusModel.fromRailgunStack(multi, p);
         check(multiStatus.executionMode() == RailgunExecutionMode.NORMAL, "stale percentage setting cannot weaken multidimensional");

@@ -161,11 +161,11 @@ final class ProgressionRecipeContractTest {
         var recipes = byOutput();
         for (String name : List.of("large_overload_core_t4", "tianshu_multidimensional_main_core",
                 "matter_warping_matrix_multidimensional_main_core", "module_multidimensional_protection",
-                "railgun_module_multidimensional_execution", "infinite_storage_cell")) {
+                "module_multidimensional_execution", "infinite_storage_cell")) {
             assertTrue(recipes.getOrDefault("ae2lt:" + name, List.of()).isEmpty(), name);
         }
-        for (String name : List.of("tiangong", "magnet_module", "trident_form_module",
-                "enchantment_module", "large_overload_core_t2", "energy_module_t3")) {
+        for (String name : List.of("tiangong", "module_magnet", "module_trident_form",
+                "module_enchantment", "large_overload_core_t2", "module_energy_t3")) {
             var routes = recipes.get("ae2lt:" + name);
             assertEquals(1, routes.size(), name);
             assertEquals("ae2lt:lightning_assembly", routes.get(0).get("type").getAsString(), name);
@@ -211,7 +211,7 @@ final class ProgressionRecipeContractTest {
                 "matter_warping_matrix_overload_main_core", 12,
                 "large_overload_core_t3", 16,
                 "module_overload_protection", 4,
-                "railgun_module_overload_execution", 4
+                "module_overload_execution", 4
         );
         for (var entry : expectedEndgameProg.entrySet()) {
             String name = entry.getKey();
@@ -233,8 +233,8 @@ final class ProgressionRecipeContractTest {
                 "large_overload_casing", "large_overload_frame", "large_overload_controller", "large_overload_core_t1",
                 "large_overload_pattern_hatch", "large_overload_expanded_pattern_hatch", "large_overload_crystal_hatch",
                 "large_overload_process_core_hatch", "large_overload_energy_hatch", "phase_device_workbench",
-                "phase_module", "module_phase_shield", "module_phase_flight", "module_phase_lock",
-                "railgun_module_ehv_beam", "energy_module_t2", "railgun_form_module", "constant_mining_module",
+                "module_phase", "module_phase_shield", "module_phase_flight", "module_phase_lock",
+                "module_ehv_beam", "module_energy_t2", "module_railgun_form", "module_constant_mining",
                 "firmament_marrow");
 
         for (String name : targets) {

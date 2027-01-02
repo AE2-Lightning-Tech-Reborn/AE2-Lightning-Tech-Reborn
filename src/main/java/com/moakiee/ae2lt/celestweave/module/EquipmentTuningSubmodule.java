@@ -3,20 +3,32 @@ package com.moakiee.ae2lt.celestweave.module;
 import java.util.Arrays;
 import java.util.List;
 
+import net.minecraft.Util;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.registries.RegistryObject;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.registry.ModItems;
 
 public final class EquipmentTuningSubmodule extends AbstractCelestweaveArmorSubmodule {
-    public static final EquipmentTuningSubmodule SPEED = new EquipmentTuningSubmodule("acceleration");
-    public static final EquipmentTuningSubmodule DISTANCE = new EquipmentTuningSubmodule("range");
-    public static final EquipmentTuningSubmodule COMPENSATION = new EquipmentTuningSubmodule("compensation");
+    public static final EquipmentTuningSubmodule SPEED = new EquipmentTuningSubmodule("speed", ModItems.MODULE_SPEED);
+    public static final EquipmentTuningSubmodule DISTANCE = new EquipmentTuningSubmodule("distance", ModItems.MODULE_DISTANCE);
+    public static final EquipmentTuningSubmodule COMPENSATION = new EquipmentTuningSubmodule(
+            "lightning_compensation", ModItems.MODULE_LIGHTNING_COMPENSATION);
     private final String id;
+    private final RegistryObject<? extends Item> item;
 
-    private EquipmentTuningSubmodule(String id) { this.id = id; }
+    private EquipmentTuningSubmodule(String id, RegistryObject<? extends Item> item) {
+        this.id = id;
+        this.item = item;
+    }
+
     @Override public String id() { return id; }
-    @Override public String nameKey() { return this == COMPENSATION ? "item.ae2lt.module_compensation" : "item.ae2lt.railgun_module_" + id; }
+    @Override public String nameKey() {
+        return item.isPresent() ? item.get().getDescriptionId() : Util.makeDescriptionId("item", item.getId());
+    }
     @Override public String descriptionKey() { return "ae2lt.equipment." + id; }
     @Override public boolean defaultEnabled() { return true; }
     @Override public int getMaxInstallAmount() { return 1; }

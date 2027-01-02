@@ -58,7 +58,7 @@ public final class PhaseActions {
         if (ownerId != null) {
             var modules = ModuleInventory.contents(stack);
             if (ModDataComponents.MODULE_CONTENTS.has(stack) && (modules.size() != 1
-                    || !modules.get(0).is(ModItems.PHASE_MODULE.get()) || modules.get(0).getCount() != 1))
+                    || !modules.get(0).is(ModItems.MODULE_PHASE.get()) || modules.get(0).getCount() != 1))
                 return new OrderData.Candidate(source, core, false, "incompatible");
             boolean local = owner.equals(ownerId);
             return new OrderData.Candidate(source, core, local, local ? "" : "foreign");

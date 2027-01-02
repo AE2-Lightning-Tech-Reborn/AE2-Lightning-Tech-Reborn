@@ -90,9 +90,9 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     public void collectSubmodules(ArmorPart part, ItemStack stack, Consumer<CelestweaveArmorSubmodule> output) {
         if (!accepts(part.deviceKind(), part.moduleSlot())) return;
         switch (type) {
-            case COMPENSATION -> output.accept(EquipmentTuningSubmodule.COMPENSATION);
-            case ACCELERATION -> output.accept(EquipmentTuningSubmodule.SPEED);
-            case RANGE -> {
+            case LIGHTNING_COMPENSATION -> output.accept(EquipmentTuningSubmodule.COMPENSATION);
+            case SPEED -> output.accept(EquipmentTuningSubmodule.SPEED);
+            case DISTANCE -> {
                 switch (part) {
                     case CHEST -> output.accept(ReachSubmodule.INSTANCE);
                     case LEGS -> output.accept(EquipmentTuningSubmodule.DISTANCE);
@@ -121,13 +121,15 @@ public class RailgunModuleItem extends Item implements ArmorFunctions {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
-        if (type == RailgunModuleType.COMPUTE || type == RailgunModuleType.ACCELERATION) {
-            tooltip.add(Component.translatable("ae2lt.phase.melee." + type.getSerializedName()));
+        if (type == RailgunModuleType.COMPUTE) {
+            tooltip.add(Component.translatable("ae2lt.phase.melee.compute"));
+        } else if (type == RailgunModuleType.SPEED) {
+            tooltip.add(Component.translatable("ae2lt.phase.melee.speed_tooltip"));
         } else if (type == RailgunModuleType.OVERLOAD_EXECUTION || type == RailgunModuleType.MULTIDIMENSIONAL_EXECUTION) {
             tooltip.add(Component.translatable("ae2lt.phase.melee.execution",
                     type == RailgunModuleType.OVERLOAD_EXECUTION ? MeleeSettings.OVERLOAD_BASE_DAMAGE : "∞"));
         }
-        if (type == RailgunModuleType.CHARGE || type == RailgunModuleType.COMPENSATION || type == RailgunModuleType.RANGE) {
+        if (type == RailgunModuleType.CHARGE || type == RailgunModuleType.LIGHTNING_COMPENSATION || type == RailgunModuleType.DISTANCE) {
             tooltip.add(Component.translatable("ae2lt.railgun." + type.getSerializedName() + ".tooltip"));
         } else if (type == RailgunModuleType.MAGNET) {
             tooltip.add(Component.translatable("ae2lt.phase.magnet_hint"));

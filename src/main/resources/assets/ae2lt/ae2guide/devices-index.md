@@ -27,7 +27,7 @@ The **Overload Device Workbench** and **Phase Device Workbench** are the assembl
 ## Workbench Tiers
 
 * **Overload Device Workbench**: Provides the **Assembly** view for installing/uninstalling physical modules, managing internal module storage (Enchantment / Mythic modules), and upgrading modules. It can uninstall a Phase Module, but cannot install one or manage a phase bank.
-* **Phase Device Workbench**: Upgraded workbench retaining all assembly features while adding **Phase Bank** and **Missing Parts** tabs to install <ItemLink id="ae2lt:phase_module" />, share stored originals across linked gear, and request missing craftable modules from the ME network.
+* **Phase Device Workbench**: Upgraded workbench retaining all assembly features while adding **Phase Bank** and **Missing Parts** tabs to install <ItemLink id="ae2lt:module_phase" />, share stored originals across linked gear, and request missing craftable modules from the ME network.
 
 ## Assembly
 
@@ -38,7 +38,7 @@ The **Overload Device Workbench** and **Phase Device Workbench** are the assembl
 
 ## Phase Bank & Projection
 
-* **Linking & Exclusivity**: <ItemLink id="ae2lt:phase_module" /> can only be installed in a Phase Device Workbench (keeps the Ultimate Overload Core, mutually exclusive with other physical modules). Linked gear projects modules from the bank without copying or consuming originals.
+* **Linking & Exclusivity**: <ItemLink id="ae2lt:module_phase" /> can only be installed in a Phase Device Workbench (keeps the Ultimate Overload Core, mutually exclusive with other physical modules). Linked gear projects modules from the bank without copying or consuming originals.
 * **Bank Scope**: When the workbench's ME network has an Overloaded Frequency, the phase bank is shared by that frequency (members can use it; owners and admins manage originals). Otherwise, the bank belongs to that workbench (persisting when broken and replaced).
 * **Storage & Projection Rules**: Each bank holds up to 128 slots, capping each module type at the single-piece installation limit. Stackable modules automatically project up to the lower of the gear limit and bank stock; mutually exclusive upgrade groups automatically project the highest available tier.
 * **Missing Parts Ordering**: The **Missing Parts** tab calculates shortages for selected phases and submits ME crafting jobs for checked craftable modules (crafting only; finished items must still be installed or stored).

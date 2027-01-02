@@ -4,7 +4,7 @@
   "inputs": [
     {
       "ingredient": {
-        "item": "ae2lt:overload_module_base"
+        "item": "ae2lt:module_base"
       },
       "count": 1
     },

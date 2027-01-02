@@ -12,15 +12,17 @@
 
 ## 2. 模块注册与配方
 
-以下 ID 均省略 `ae2lt:`。改名 5 种、移除 8 种、新增 2 种，净减少 6 种物品。显示名称和功能可以变化，沿用物品保留注册 ID。
+以下 ID 均省略 `ae2lt:`。模块整合阶段改名 5 种、移除 8 种、新增 2 种（净减少 6 种物品）；随后统一全部 29 种装备模块与制作材料「模块基底」的注册 ID 为 `module_<用途>`（能量模块保留 `_t1`/`_t2`/`_t3` 后缀，安装 Apotheosis 时才注册 `module_mythic_enhancement`），不保留旧 ID 别名或旧存档迁移。
+
+### 整合变动（移除、新增与职能调整）
 
 | 处理 | 物品 ID | 新名称或功能去向 |
 | --- | --- | --- |
-| 改名 | `railgun_module_acceleration` | 过载加速 → 速度 |
-| 改名 | `railgun_module_range` | 过载射程 → 距离 |
-| 改名 | `railgun_module_compute` | 过载算力 → 算力 |
-| 改名 | `module_night_vision` | 夜视 → 视觉增强 |
-| 改名 | `module_water_breathing` | 水下呼吸 → 生命维持 |
+| 改名 | `module_speed` | 过载加速 → 速度 |
+| 改名 | `module_distance` | 过载射程 → 距离 |
+| 改名 | `module_compute` | 过载算力 → 算力 |
+| 改名 | `module_visual_enhancement` | 夜视 → 视觉增强 |
+| 改名 | `module_life_support` | 水下呼吸 → 生命维持 |
 | 移除 | `railgun_module_core` | 蓄力与闪电代偿分开提供 |
 | 移除 | `module_saturation` | 生命维持 |
 | 移除 | `module_radiation_protection` | 净化 |
@@ -29,8 +31,23 @@
 | 移除 | `module_reach_extension` | 胸甲距离 |
 | 移除 | `module_movement_assist` | 护腿速度与距离 |
 | 移除 | `module_dash` | 靴子距离 |
-| 新增 | `railgun_module_charge` | 蓄力模块 |
-| 新增 | `module_compensation` | 闪电代偿模块 |
+| 新增 | `module_charge` | 蓄力模块 |
+| 新增 | `module_lightning_compensation` | 闪电代偿模块 |
+
+### 统一注册 ID 与功能键（21 项调整，9 项沿用）
+
+护甲已有 `module_matrix_shield`、`module_phase_shield`、`module_overload_protection`、`module_multidimensional_protection`、`module_purification`、`module_phase_lock`、`module_creative_flight`、`module_phase_flight`、`module_dig_affinity` 共 9 项沿用原 ID，其余 21 项统一如下：
+
+| 类别 | 旧 ID | 统一后 ID | 说明 |
+| --- | --- | --- | --- |
+| 材料 | `overload_module_base` | `module_base` | 名称简化为「模块基底」，由 `firmament_conversion/module_base.json` 产出 |
+| 头盔 | `module_night_vision`、`module_water_breathing` | `module_visual_enhancement`、`module_life_support` | 功能键同步为 `visual_enhancement`、`life_support`，保留子选项名 |
+| 跨装备 | `railgun_module_acceleration`、`railgun_module_range`、`module_compensation` | `module_speed`、`module_distance`、`module_lightning_compensation` | 功能与类型键同步为 `speed`、`distance`、`lightning_compensation` |
+| 能量 | `energy_module_t1` / `t2` / `t3` | `module_energy_t1` / `t2` / `t3` | 沿用逐级合成与 `module_energy` 贴图 |
+| 手持共用 | `railgun_module_compute`、`magnet_module`、`railgun_module_overload_execution`、`railgun_module_multidimensional_execution` | `module_compute`、`module_magnet`、`module_overload_execution`、`module_multidimensional_execution` | 去掉设备前缀，多维处决继续复用过载处决贴图 |
+| 电磁炮 | `railgun_module_charge`、`railgun_module_ehv_beam` | `module_charge`、`module_ehv_beam` | 仅可实装到独立电磁炮，极高压光束可经相位库投影至天工炮形态 |
+| 天工与形态 | `constant_mining_module`、`trident_form_module`、`railgun_form_module` | `module_constant_mining`、`module_trident_form`、`module_railgun_form` | 形态模块保留对应形态前缀 |
+| 相位与强化 | `phase_module`、`enchantment_module`、`mythic_module` | `module_phase`、`module_enchantment`、`module_mythic_enhancement` | 仅同步物品注册 ID 与资源名，不改变数据组件键 |
 
 蓄力和闪电代偿分别在闪电装配室合成，电磁炮形态使用蓄力模块作为原料。净化和矩阵护盾各有两份配方，按 Mekanism 加载状态选择其中一份。安装 Mekanism 后才加载享辐进度，图标使用净化模块，触发条件为实际通过辐射回血。
 

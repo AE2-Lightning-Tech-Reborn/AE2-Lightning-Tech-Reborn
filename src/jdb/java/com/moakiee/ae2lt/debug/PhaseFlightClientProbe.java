@@ -169,7 +169,7 @@ public final class PhaseFlightClientProbe {
     private static void equip(ServerPlayer p,EquipmentSlot slot,ItemStack armor,ItemStack module) {
         var registry=p.level().registryAccess();
         CelestweaveArmorState.setSlot(armor,registry,CelestweaveArmorState.SLOT_CORE,new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
-        check(CelestweaveArmorState.installOneModule(armor,registry,new ItemStack(ModItems.ENERGY_MODULE_T3.get())),"Energy module install failed");
+        check(CelestweaveArmorState.installOneModule(armor,registry,new ItemStack(ModItems.MODULE_ENERGY_T3.get())),"Energy module install failed");
         check(CelestweaveArmorState.installOneModule(armor,registry,module),"Flight/lock module install failed");
         CelestweaveArmorState.setSubmoduleEnabled(armor,PhaseFlightSubmodule.INSTANCE,true);
         ArmorEnergyBuffer.write(armor,registry,100_000_000);

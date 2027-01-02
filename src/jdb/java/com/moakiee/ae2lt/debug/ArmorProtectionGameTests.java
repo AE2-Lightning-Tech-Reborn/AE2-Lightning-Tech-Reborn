@@ -51,7 +51,7 @@ public final class ArmorProtectionGameTests {
         CelestweaveArmorState.setSlot(armor, h.getLevel().registryAccess(), CelestweaveArmorState.SLOT_CORE,
                 new ItemStack(ModItems.ULTIMATE_OVERLOAD_CORE.get()));
         require(CelestweaveArmorState.installOneModule(armor, h.getLevel().registryAccess(),
-                new ItemStack(ModItems.ENERGY_MODULE_T3.get())), "energy module rejected");
+                new ItemStack(ModItems.MODULE_ENERGY_T3.get())), "energy module rejected");
         require(CelestweaveArmorState.installOneModule(armor, h.getLevel().registryAccess(),
                 new ItemStack(module)), "shield module rejected");
         ArmorEnergyBuffer.write(armor, h.getLevel().registryAccess(), CAP);

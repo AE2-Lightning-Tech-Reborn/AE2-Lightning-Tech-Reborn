@@ -12,7 +12,7 @@ final class HandheldModules {
     static final String MAGNET = "@magnet";
     static final String EXECUTION = "@execution";
     static final String COMPUTE = "@compute";
-    static final String ACCELERATION = "@acceleration";
+    static final String SPEED = "@speed";
     static final String BEAM = "@ehv_beam";
     static final String DESTINATION = "magnet/destination";
     static final String MODE = "execution/mode";
@@ -40,8 +40,8 @@ final class HandheldModules {
         return switch (key) {
             case MAGNET -> magnet(setup, enabled, destination(setup));
             case EXECUTION -> execution(setup, enabled, execution(setup));
-            case COMPUTE, ACCELERATION -> setup.tool(setup.tool().withMelee(
-                    setup.tool().melee().toggle(key.equals(ACCELERATION), enabled)));
+            case COMPUTE, SPEED -> setup.tool(setup.tool().withMelee(
+                    setup.tool().melee().toggle(key.equals(SPEED), enabled)));
             case BEAM -> new Setup(setup.tool(), setup.modules(), setup.options(), setup.gun().withEhvBeam(enabled));
             default -> throw new IllegalArgumentException(key);
         };

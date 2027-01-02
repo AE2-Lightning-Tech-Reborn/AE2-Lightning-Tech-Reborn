@@ -325,18 +325,18 @@ public class AE2LightningTech {
                         // 苍穹织雷装备、能量模块
                         acceptCreative(output, ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
                         acceptCreative(output, ModBlocks.PHASE_DEVICE_WORKBENCH);
-                        acceptCreative(output, ModItems.OVERLOAD_MODULE_BASE);
+                        acceptCreative(output, ModItems.MODULE_BASE);
                         acceptCreative(output, ModItems.CELESTWEAVE_OCULUS);
                         acceptCreative(output, ModItems.CELESTWEAVE_CORE);
                         acceptCreative(output, ModItems.CELESTWEAVE_CONDUIT);
                         acceptCreative(output, ModItems.CELESTWEAVE_STRIDE);
-                        acceptCreative(output, ModItems.ENERGY_MODULE_T1);
-                        acceptCreative(output, ModItems.ENERGY_MODULE_T2);
-                        acceptCreative(output, ModItems.ENERGY_MODULE_T3);
+                        acceptCreative(output, ModItems.MODULE_ENERGY_T1);
+                        acceptCreative(output, ModItems.MODULE_ENERGY_T2);
+                        acceptCreative(output, ModItems.MODULE_ENERGY_T3);
 
                         // 苍穹织雷头部模块
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION);
-                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_WATER_BREATHING);
+                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_VISUAL_ENHANCEMENT);
+                        acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_LIFE_SUPPORT);
 
                         // 苍穹织雷胸部模块
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD);
@@ -355,23 +355,23 @@ public class AE2LightningTech {
 
                         // 电磁炮与模块
                         acceptCreative(output, ModItems.TIANGONG);
-                        acceptCreative(output, ModItems.PHASE_MODULE);
-                        acceptCreative(output, ModItems.ENCHANTMENT_MODULE);
-                        if (ModItems.MYTHIC_MODULE != null) acceptCreative(output, ModItems.MYTHIC_MODULE);
+                        acceptCreative(output, ModItems.MODULE_PHASE);
+                        acceptCreative(output, ModItems.MODULE_ENCHANTMENT);
+                        if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null) acceptCreative(output, ModItems.MODULE_MYTHIC_ENHANCEMENT);
                         if (ModItems.FIRMAMENT_MARROW != null) acceptCreative(output, ModItems.FIRMAMENT_MARROW);
-                        acceptCreative(output, ModItems.CONSTANT_MINING_MODULE);
-                        acceptCreative(output, ModItems.MAGNET_MODULE);
-                        acceptCreative(output, ModItems.TRIDENT_FORM_MODULE);
-                        acceptCreative(output, ModItems.RAILGUN_FORM_MODULE);
+                        acceptCreative(output, ModItems.MODULE_CONSTANT_MINING);
+                        acceptCreative(output, ModItems.MODULE_MAGNET);
+                        acceptCreative(output, ModItems.MODULE_TRIDENT_FORM);
+                        acceptCreative(output, ModItems.MODULE_RAILGUN_FORM);
                         acceptCreative(output, ModItems.ELECTROMAGNETIC_RAILGUN);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_CHARGE);
-                        acceptCreative(output, ModItems.MODULE_COMPENSATION);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_COMPUTE);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_ACCELERATION);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_RANGE);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION);
-                        acceptCreative(output, ModItems.RAILGUN_MODULE_EHV_BEAM);
+                        acceptCreative(output, ModItems.MODULE_CHARGE);
+                        acceptCreative(output, ModItems.MODULE_LIGHTNING_COMPENSATION);
+                        acceptCreative(output, ModItems.MODULE_COMPUTE);
+                        acceptCreative(output, ModItems.MODULE_SPEED);
+                        acceptCreative(output, ModItems.MODULE_DISTANCE);
+                        acceptCreative(output, ModItems.MODULE_OVERLOAD_EXECUTION);
+                        acceptCreative(output, ModItems.MODULE_MULTIDIMENSIONAL_EXECUTION);
+                        acceptCreative(output, ModItems.MODULE_EHV_BEAM);
 
                         // Fumo 收藏品（猪咪系列留在独立物品栏）
                         output.accept(ModFumos.MOAKIEE_FUMO_ITEM.get());

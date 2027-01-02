@@ -28,7 +28,7 @@ public final class MiningTime {
             if (settings.a() < ToolSettings.BASE_A && !ModDataComponents.PHASE_ENCHANTMENTS.has(stack)) {
                 boolean local = !ModDataComponents.PHASE_OWNER.has(stack);
                 boolean constant = local && ModDataComponents.TIANGONG_MODULES.getOrDefault(stack, TiangongModuleEntries.EMPTY)
-                        .entries().stream().anyMatch(item -> item.is(ModItems.CONSTANT_MINING_MODULE.get()));
+                        .entries().stream().anyMatch(item -> item.is(ModItems.MODULE_CONSTANT_MINING.get()));
                 var levels = local ? PhaseEnchantments.resolve(Gear.TOOL, settings, Map.of(),
                         PhaseEnchantments.effective(stack)) : Map.<net.minecraft.world.item.enchantment.Enchantment, Integer>of();
                 settings = settings.forMining(PhaseResolver.minimumA(levels, constant));

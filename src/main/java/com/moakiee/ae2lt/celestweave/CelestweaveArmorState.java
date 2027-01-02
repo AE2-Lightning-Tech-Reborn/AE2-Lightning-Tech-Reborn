@@ -23,8 +23,8 @@ import com.moakiee.ae2lt.network.CelestweaveSubmoduleActivePacket;
 import com.moakiee.ae2lt.network.FlightInertiaSyncPacket;
 import com.moakiee.ae2lt.network.PhaseLockProtectionSyncPacket;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
-import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
-import com.moakiee.ae2lt.celestweave.module.WaterBreathingSubmodule;
+import com.moakiee.ae2lt.celestweave.module.VisualEnhancementSubmodule;
+import com.moakiee.ae2lt.celestweave.module.LifeSupportSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightMode;
 import com.moakiee.ae2lt.celestweave.module.PhaseLockSubmodule;
@@ -359,7 +359,7 @@ public final class CelestweaveArmorState {
                             serverPlayer,
                             new CelestweaveSubmoduleActivePacket(armorId, submodule.id(), active));
                 }
-                if (NightVisionSubmodule.INSTANCE.id().equals(submodule.id()) && (changed || forceClientSync)) {
+                if (VisualEnhancementSubmodule.INSTANCE.id().equals(submodule.id()) && (changed || forceClientSync)) {
                     syncNightVisionSettingsToClient(serverPlayer, armor);
                 }
                 if (PhaseLockSubmodule.INSTANCE.id().equals(submodule.id()) && (changed || forceClientSync)) {
@@ -436,10 +436,10 @@ public final class CelestweaveArmorState {
         UUID id = ensureArmorId(armor);
         var installed = installedSubmoduleIds(installedSubmodules);
         if (player != null && !player.level().isClientSide() && armorPart(armor) == ArmorPart.HEAD) {
-            for (var effect : List.of(NightVisionSubmodule.INSTANCE, WaterBreathingSubmodule.INSTANCE)) {
+            for (var effect : List.of(VisualEnhancementSubmodule.INSTANCE, LifeSupportSubmodule.INSTANCE)) {
                 if (!installed.contains(effect.id()) && isSubmoduleRuntimeActive(armor, effect.id())) {
                     effect.onDeactivated(player, Dist.DEDICATED_SERVER, armor);
-                    if (effect == NightVisionSubmodule.INSTANCE && player instanceof ServerPlayer server) {
+                    if (effect == VisualEnhancementSubmodule.INSTANCE && player instanceof ServerPlayer server) {
                         syncNightVisionSettingsToClient(server, armor);
                     }
                 }
@@ -512,7 +512,7 @@ public final class CelestweaveArmorState {
 
     // The active-state cache drives client prediction for both creative and phase flight.
     public static void markClientActive(UUID armorId, String submoduleId, boolean active) {
-        if (armorId != null && NightVisionSubmodule.INSTANCE.id().equals(submoduleId)) {
+        if (armorId != null && VisualEnhancementSubmodule.INSTANCE.id().equals(submoduleId)) {
             if (active) {
                 CLIENT_FOG_REMOVAL_ACTIVE.add(armorId);
             } else {
@@ -682,10 +682,10 @@ public final class CelestweaveArmorState {
     public static void syncNightVisionSettingsToClient(ServerPlayer player, ItemStack armor) {
         NetworkInit.sendToPlayer(player, new CelestweaveSubmoduleActivePacket(
                 ensureArmorId(armor),
-                NightVisionSubmodule.INSTANCE.id(),
-                NightVisionSubmodule.INSTANCE.isInstalled(armor, player.level().registryAccess())
-                        && isSubmoduleRuntimeActive(armor, NightVisionSubmodule.INSTANCE.id())
-                        && NightVisionSubmodule.isFogRemovalEnabled(armor)));
+                VisualEnhancementSubmodule.INSTANCE.id(),
+                VisualEnhancementSubmodule.INSTANCE.isInstalled(armor, player.level().registryAccess())
+                        && isSubmoduleRuntimeActive(armor, VisualEnhancementSubmodule.INSTANCE.id())
+                        && VisualEnhancementSubmodule.isFogRemovalEnabled(armor)));
     }
 
     public static boolean getClientFlightInertia() {
