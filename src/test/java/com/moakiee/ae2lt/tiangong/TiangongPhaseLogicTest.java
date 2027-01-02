@@ -382,8 +382,8 @@ final class TiangongPhaseLogicTest {
         String coreMixins = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
         assertFalse(coreMixins.contains("MythicWorkbenchSlotMixin"),
                 "Fragile anonymous-class MythicWorkbenchSlotMixin must be removed");
-        for (String forbidden : List.of("FirmamentAffixMixin", "MythicSmithingMixin", "MythicSalvagingMixin",
-                "MythicLootCategoryMixin", "MythicGemCacheMixin", "MythicLootWeaponMixin",
+        for (String forbidden : List.of("FirmamentAffixMixin", "FirmamentRarityMixin", "MythicSmithingMixin",
+                "MythicSalvagingMixin", "MythicLootCategoryMixin", "MythicGemCacheMixin", "MythicLootWeaponMixin",
                 "MythicEnchantLootMixin", "MythicTelepathicMixin")) {
             assertFalse(coreMixins.contains(forbidden),
                     "Optional Apotheosis mixin " + forbidden + " must be isolated into ae2lt.apotheosis.mixins.json");
@@ -394,6 +394,7 @@ final class TiangongPhaseLogicTest {
         assertTrue(apothMixins.contains("ApotheosisMixinPlugin"));
         var expectedApoth = List.of(
                 "FirmamentAffixMixin",
+                "FirmamentRarityMixin",
                 "MythicSmithingMixin",
                 "MythicSalvagingMixin",
                 "MythicLootCategoryMixin",
@@ -412,9 +413,11 @@ final class TiangongPhaseLogicTest {
             assertFalse(src.contains("$1"), name + " must not target fragile anonymous $1 subclass");
         }
 
-        // Verify build.gradle registers ae2lt.apotheosis.mixins.json in MixinConfigs
+        // Verify build.gradle and dev MANIFEST.MF register ae2lt.apotheosis.mixins.json in MixinConfigs
         String buildGradle = Files.readString(Path.of("build.gradle"));
         assertTrue(buildGradle.contains("ae2lt.apotheosis.mixins.json"));
+        String manifest = Files.readString(Path.of("src/main/resources/META-INF/MANIFEST.MF"));
+        assertTrue(manifest.contains("ae2lt.apotheosis.mixins.json"));
     }
 
     @Test

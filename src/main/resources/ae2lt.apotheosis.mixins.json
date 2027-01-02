@@ -16,7 +16,8 @@
     "MythicAugmentingMenuMixin",
     "MythicReforgingMenuMixin",
     "MythicReforgingResultSlotMixin",
-    "FirmamentAffixMixin"
+    "FirmamentAffixMixin",
+    "FirmamentRarityMixin"
   ],
   "injectors": {
     "defaultRequire": 0

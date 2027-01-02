@@ -9,12 +9,17 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+
+import net.minecraft.resources.ResourceLocation;
 
 final class FirmamentTest {
     @Test
@@ -73,7 +78,7 @@ final class FirmamentTest {
     @Test
     void moduleOnlyRarityHasEightSocketsAndSixteenAffixSlots() throws IOException {
         var data = resource("rarities/firmament.json");
-        assertEquals(6, data.get("ordinal").getAsInt());
+        assertEquals(FirmamentRarities.DEFAULT_ORDINAL, data.get("ordinal").getAsInt());
         assertEquals(0, data.get("weight").getAsInt());
         assertEquals(0, data.get("quality").getAsInt());
         var counts = new HashMap<String, Integer>();
@@ -82,6 +87,57 @@ final class FirmamentTest {
             counts.merge(rule.get("type").getAsString(), 1, Integer::sum);
         }
         assertEquals(Map.of("stat", 8, "ability", 8, "socket", 8), counts);
+    }
+
+    @Test
+    void firmamentRarityOrdinalStaysAboveAddonRaritiesAndPreservesEmptyOverrides() {
+        var defaultEntries = new LinkedHashMap<ResourceLocation, JsonElement>();
+        defaultEntries.put(new ResourceLocation("apotheosis", "ancient"), ordinalJson(5));
+        defaultEntries.put(new ResourceLocation("apotheotic_additions", "artifact"), ordinalJson(6));
+        defaultEntries.put(new ResourceLocation("beyond_reforging", "unwritten"), ordinalJson(27));
+        defaultEntries.put(FirmamentRarities.ID, ordinalJson(FirmamentRarities.DEFAULT_ORDINAL));
+        assertSame(defaultEntries, FirmamentRarities.ensureOrdinalAboveOthers(defaultEntries));
+
+        var collidingFirmament = ordinalJson(6);
+        var collidingEntries = new LinkedHashMap<>(defaultEntries);
+        collidingEntries.put(FirmamentRarities.ID, collidingFirmament);
+        var lifted = FirmamentRarities.ensureOrdinalAboveOthers(collidingEntries);
+        assertEquals(FirmamentRarities.DEFAULT_ORDINAL,
+                lifted.get(FirmamentRarities.ID).getAsJsonObject().get("ordinal").getAsInt());
+        assertEquals(6, collidingFirmament.get("ordinal").getAsInt());
+
+        var highAddonEntries = new LinkedHashMap<>(defaultEntries);
+        highAddonEntries.put(new ResourceLocation("custom", "extreme"), ordinalJson(900));
+        var liftedPastHigh = FirmamentRarities.ensureOrdinalAboveOthers(highAddonEntries);
+        assertEquals(901, liftedPastHigh.get(FirmamentRarities.ID).getAsJsonObject().get("ordinal").getAsInt());
+
+        var maxIntEntries = new LinkedHashMap<>(defaultEntries);
+        maxIntEntries.put(new ResourceLocation("custom", "ceiling"), ordinalJson(Integer.MAX_VALUE));
+        var clamped = FirmamentRarities.ensureOrdinalAboveOthers(maxIntEntries);
+        assertEquals(Integer.MAX_VALUE, clamped.get(FirmamentRarities.ID).getAsJsonObject().get("ordinal").getAsInt());
+
+        var disabledEntries = new LinkedHashMap<>(defaultEntries);
+        disabledEntries.put(FirmamentRarities.ID, new JsonObject());
+        assertSame(disabledEntries, FirmamentRarities.ensureOrdinalAboveOthers(disabledEntries));
+    }
+
+    @Test
+    void firmamentRarityIsExcludedFromOrderedLadderWithoutMutatingOrder() {
+        var common = new ResourceLocation("apotheosis", "common");
+        var artifact = new ResourceLocation("apotheotic_additions", "artifact");
+        var unwritten = new ResourceLocation("beyond_reforging", "unwritten");
+        var withFirmament = List.of(common, artifact, unwritten, FirmamentRarities.ID);
+        assertEquals(List.of(common, artifact, unwritten),
+                FirmamentRarities.excludeFromOrdered(withFirmament, id -> id));
+
+        var withoutFirmament = List.of(common, artifact, unwritten);
+        assertSame(withoutFirmament, FirmamentRarities.excludeFromOrdered(withoutFirmament, id -> id));
+    }
+
+    private static JsonObject ordinalJson(int ordinal) {
+        var obj = new JsonObject();
+        obj.addProperty("ordinal", ordinal);
+        return obj;
     }
 
     @Test
