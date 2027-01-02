@@ -43,6 +43,11 @@ public class WirelessFrequency {
     private FrequencySecurityLevel security;
     private String password;
     private final Map<UUID, FrequencyMember> members = new HashMap<>();
+    private int accessVersion;
+
+    public int getAccessVersion() {
+        return accessVersion;
+    }
 
     public WirelessFrequency() {
         this(-1, "", 0xFFFFFF, new UUID(0, 0), FrequencySecurityLevel.PUBLIC, "");
@@ -152,6 +157,7 @@ public class WirelessFrequency {
     public boolean setSecurity(@Nonnull FrequencySecurityLevel security) {
         if (this.security != security) {
             this.security = security;
+            accessVersion++;
             return true;
         }
         return false;
@@ -224,6 +230,7 @@ public class WirelessFrequency {
         UUID uuid = player.getUUID();
         if (members.containsKey(uuid)) return false;
         members.put(uuid, FrequencyMember.create(player, FrequencyAccessLevel.USER));
+        accessVersion++;
         return true;
     }
 
@@ -254,9 +261,14 @@ public class WirelessFrequency {
                     Player target = server.getPlayerList().getPlayer(targetUUID);
                     if (target == null) return RESPONSE_INVALID_USER;
                     members.put(targetUUID, FrequencyMember.create(target, FrequencyAccessLevel.USER));
+                    accessVersion++;
                     return RESPONSE_SUCCESS;
                 }
-                return current.setAccessLevel(FrequencyAccessLevel.USER) ? RESPONSE_SUCCESS : RESPONSE_INVALID_USER;
+                if (current.setAccessLevel(FrequencyAccessLevel.USER)) {
+                    accessVersion++;
+                    return RESPONSE_SUCCESS;
+                }
+                return RESPONSE_INVALID_USER;
             }
             case MEMBERSHIP_SET_ADMIN -> {
                 // Permission = canActOnLevel(max(current, ADMIN)).
@@ -273,9 +285,14 @@ public class WirelessFrequency {
                     Player target = server.getPlayerList().getPlayer(targetUUID);
                     if (target == null) return RESPONSE_INVALID_USER;
                     members.put(targetUUID, FrequencyMember.create(target, FrequencyAccessLevel.ADMIN));
+                    accessVersion++;
                     return RESPONSE_SUCCESS;
                 }
-                return current.setAccessLevel(FrequencyAccessLevel.ADMIN) ? RESPONSE_SUCCESS : RESPONSE_INVALID_USER;
+                if (current.setAccessLevel(FrequencyAccessLevel.ADMIN)) {
+                    accessVersion++;
+                    return RESPONSE_SUCCESS;
+                }
+                return RESPONSE_INVALID_USER;
             }
             case MEMBERSHIP_CANCEL -> {
                 if (current == null) return RESPONSE_INVALID_USER;
@@ -289,6 +306,7 @@ public class WirelessFrequency {
                     if (!actorAccess.canActOnLevel(targetLevel)) return RESPONSE_NO_PERMISSION;
                 }
                 members.remove(targetUUID);
+                accessVersion++;
                 return RESPONSE_SUCCESS;
             }
             case MEMBERSHIP_TRANSFER_OWNERSHIP -> {
@@ -309,6 +327,7 @@ public class WirelessFrequency {
                     if (target == null) return RESPONSE_INVALID_USER;
                     members.put(targetUUID, FrequencyMember.create(target, FrequencyAccessLevel.OWNER));
                 }
+                accessVersion++;
                 return RESPONSE_SUCCESS;
             }
         }
@@ -397,6 +416,7 @@ public class WirelessFrequency {
                 members.put(m.getPlayerUUID(), m);
             }
         }
+        accessVersion++;
     }
 
     @Override

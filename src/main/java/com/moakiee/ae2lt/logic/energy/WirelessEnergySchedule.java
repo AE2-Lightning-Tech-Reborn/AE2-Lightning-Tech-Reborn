@@ -9,7 +9,7 @@ import java.util.function.ToLongFunction;
 final class WirelessEnergySchedule<T> {
     static final int MAX_DELAY = 20;
     private static final int SLOTS = 32, MASK = SLOTS - 1;
-    private final ArrayDeque<T> ready = new ArrayDeque<>();
+    private ArrayDeque<T> ready = new ArrayDeque<>();
     private final ArrayDeque<T>[] wheel;
     private final ToLongFunction<T> due;
     private long tick;
@@ -38,9 +38,27 @@ final class WirelessEnergySchedule<T> {
     void advance(long now) {
         // All delays fit in the wheel. A long pause needs only one full rotation.
         long steps = Math.min(SLOTS, Math.max(0, now - tick));
+        if (steps == 1 && ready.isEmpty()) {
+            int idx = (int) (tick + 1) & MASK;
+            var slot = wheel[idx];
+            if (!slot.isEmpty()) {
+                wheel[idx] = ready;
+                ready = slot;
+            }
+            tick = now;
+            return;
+        }
         for (int i = 1; i <= steps; i++) {
-            var slot = wheel[(int) (tick + i) & MASK];
-            while (!slot.isEmpty()) ready.addLast(slot.removeFirst());
+            int idx = (int) (tick + i) & MASK;
+            var slot = wheel[idx];
+            if (slot.isEmpty()) continue;
+            if (ready.isEmpty()) {
+                wheel[idx] = ready;
+                ready = slot;
+            } else {
+                ready.addAll(slot);
+                slot.clear();
+            }
         }
         tick = now;
     }
