@@ -1,4 +1,4 @@
-"""Run the 17-scenario wireless FE all-paths GameTest benchmark suite in a single JVM and recycle temp world."""
+"""Run the wireless FE all-paths GameTest benchmark suite in a single JVM and recycle temp world."""
 import argparse
 import ctypes
 import csv

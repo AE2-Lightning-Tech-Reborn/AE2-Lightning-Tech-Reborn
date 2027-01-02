@@ -282,13 +282,19 @@
 
 ---
 
+### 补充回归 · OVERLOAD 断供与恢复
+
+在上述 17 个场景之外，新增 `supply_overload_no_fe_64`。一台供电仪连接 64 台持续请求 FE 的机器，电芯和 ME 网络均为空。只有实际交付才会发放或续期票据。确认目标有需求、尝试补电后仍取不到 FE 时，供电仪结束本轮遍历。若本轮没有交付，则撤销活跃票据，由 AE2 将重试间隔逐步延长至 20 tick。
+
+预热 120 tick、采样 300 tick，ME 提取尝试从 19,200 次降至 15 次。采样结束后让首台机器模拟接收但实际拒收，向网络补入其余 63 台机器一轮所需的 FE。测试检查后续机器恢复供电、双倍扣费守恒，以及再次断供后票据清零。
+
 ## 七、复现命令
 
 ```powershell
 # 1. 离线单元测试与调度压测
 .\gradlew.bat test --tests "com.moakiee.ae2lt.logic.energy.*" --tests "com.moakiee.ae2lt.logic.management.*"
 
-# 2. 17 场景全路径真实服务端压测
+# 2. 18 场景全路径真实服务端压测
 python scripts/run-wireless-fe-all-paths-benchmark.py --scenarios all --warmup 120 --samples 300 --label custom
 
 # 3. 无线 FE 功能与边界回归 GameTest

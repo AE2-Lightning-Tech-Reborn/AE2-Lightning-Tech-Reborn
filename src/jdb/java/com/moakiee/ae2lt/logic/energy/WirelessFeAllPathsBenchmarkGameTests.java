@@ -314,6 +314,12 @@ public final class WirelessFeAllPathsBenchmarkGameTests {
         runPowerSupplyScenario(h, "supply_overload_saturated_64", 1, 64, true, true, false);
     }
 
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", batch = "fe_bench_18", timeoutTicks = 4000)
+    public static void bench18SupplyOverloadNoFe64(GameTestHelper h) {
+        if (!shouldRun("supply_overload_no_fe_64")) { h.succeed(); return; }
+        runPowerSupplyScenario(h, "supply_overload_no_fe_64", 1, 64, true, false, true);
+    }
+
     // ---- 2. Overloaded Interface with Induction Card scenarios ----
 
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", batch = "fe_bench_08", timeoutTicks = 4000)
@@ -432,9 +438,41 @@ public final class WirelessFeAllPathsBenchmarkGameTests {
             h.assertTrue(first.getMainNode().isActive(), "supply grid inactive");
             var grid = first.getMainNode().getGrid();
             long initialFe = emptyNetwork ? 0L : 2_000_000_000_000L;
-            mountCountingStorage(grid, initialFe, r);
+            var storage = mountCountingStorage(grid, initialFe, r);
             active = r;
-            h.runAfterDelay(warmup + samples + 2, () -> finish(h, level, r, supplyList, null, null, null, initialFe, overload ? 2 : 1));
+            h.runAfterDelay(warmup + samples + 2, () -> {
+                if (overload && emptyNetwork) {
+                    verifyOverloadRecovery(h, level, r, supplyList, storage);
+                } else {
+                    finish(h, level, r, supplyList, null, null, null, initialFe, overload ? 2 : 1);
+                }
+            });
+        });
+    }
+
+    private static void verifyOverloadRecovery(GameTestHelper h, ServerLevel level, Run r,
+            List<OverloadedPowerSupplyBlockEntity> supplies, CountingStorage storage) {
+        var logic = supplies.getFirst().getSupplyLogic();
+        h.assertTrue(r.totalDelivered == 0 && logic.getActiveTicketCount() == 0,
+                "empty supply retained active tickets: " + logic.getActiveTicketCount());
+        h.assertTrue(logic.getLastStatus() == OverloadedPowerSupplyLogic.Status.NO_NETWORK_FE,
+                "empty supply reported " + logic.getLastStatus());
+        h.assertTrue(r.windowMeExt <= 1 + (r.samples + 9) / 10,
+                "empty supply polled ME too often: " + r.windowMeExt);
+        // Refill after the measurement window. A rejecting first target must not
+        // prevent the other machines from waking on the next supply retry.
+        r.machines.getFirst().actualLimit = 0;
+        // Exactly one full tick for the other 63 targets at double cost.
+        long restored = 63L * 64 * 100_000 * 2;
+        storage.fe = restored;
+        h.runAfterDelay(25, () -> {
+            h.assertTrue(r.machines.getFirst().received == 0
+                    && r.machines.getLast().received > 0, "failed to resume after FE refill");
+            h.assertTrue(r.totalDelivered * 2 == restored, "incomplete delivery after FE refill");
+            h.assertTrue(logic.getActiveTicketCount() == 0
+                    && logic.getLastStatus() == OverloadedPowerSupplyLogic.Status.NO_NETWORK_FE,
+                    "active tickets survived a second outage");
+            finish(h, level, r, supplies, null, null, null, restored, 2);
         });
     }
 

@@ -132,11 +132,19 @@ public final class AppFluxBridge {
         return LOADED ? AppFluxAccess.sendToTargetRepeatedOptimistic(target, buffer, source, maxFe, maxCalls) : 0L;
     }
 
+    /** Reused by a supply to distinguish a failed refill from a receiver declining FE. */
+    static final class DirectSendFeedback {
+        long maxAccepted;
+        boolean sourceEmpty;
+    }
+
     static long sendToTargetRepeatedOptimisticUnmeasured(@Nullable TargetAccess target, BufferedMEStorage buffer,
                                                          IActionSource source, long maxFe, int maxCalls,
-                                                         long initialCallHint, @Nullable long[] observedCallCapOut) {
+                                                         long initialCallHint, DirectSendFeedback feedback) {
+        feedback.maxAccepted = 0L;
+        feedback.sourceEmpty = false;
         return LOADED ? AppFluxAccess.sendToTargetRepeatedOptimistic(
-                target, buffer, source, maxFe, maxCalls, initialCallHint, observedCallCapOut) : 0L;
+                target, buffer, source, maxFe, maxCalls, initialCallHint, feedback) : 0L;
     }
 
     public static boolean hasEnergyCapability(ServerLevel level, BlockPos pos,
