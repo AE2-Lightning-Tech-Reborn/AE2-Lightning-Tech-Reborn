@@ -35,3 +35,4 @@
 | [过载 ME 接口](scheduling/interface/README.md) | [收发、补货与供电](scheduling/interface/acceptance.md) | [接口基准](scheduling/interface/benchmarks.md) |
 | [过载样板供应器](scheduling/provider/README.md) | [吞吐、延迟与公平性](scheduling/provider/acceptance.md) | [供应器基准](scheduling/provider/benchmarks.md) |
 | [天枢 CPU](scheduling/tianshu/README.md) | [任务调度与批量探测](scheduling/tianshu/acceptance-and-stress.md) | [天枢基准](scheduling/tianshu/benchmarks.md) |
+| [无线 FE 供电调度](scheduling/wireless-fe/README.md) | 过载供电仪、接口/样板供应器感应卡与高级无线控制器 | [架构评估与压测记录](scheduling/wireless-fe/README.md) |

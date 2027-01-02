@@ -1,0 +1,124 @@
+# 无线 FE 调度架构分析与优化记录
+
+[← 文档总览](../../README_zh_CN.md)
+
+本专题记录 **过载供电仪（Overloaded Power Supply）**、**过载 ME 接口感应卡（Overloaded ME Interface + Induction Card）**、**过载样板供应器感应卡（Overloaded Pattern Provider + Induction Card）** 与 **高级无线过载控制器无线 FE（Advanced Wireless Overloaded Controller / `WirelessEnergyEndpoints`）** 的调度路径审计、统一/差异策略评估、压测模型、分批优化与实测对比。
+
+测试环境：Minecraft 1.21.1、NeoForge 21.1.220、Java 21。
+
+---
+
+## 一、四类设备的实际调度路径核查
+
+四类设备并非完全走同一套调度器，而是**共享最底层的批派发函数（`WirelessEnergyDistributor.dispatchNormalBatch` / `simulateNormalDemand`）**，在上层驱动、缓存、遥测与退避策略上分为两套半实现：
+
+| 设备与模式 | 驱动入口 | 目标能力缓存 | 调度器与退避（优化前） | ME 批次策略 |
+| --- | --- | --- | --- | --- |
+| **过载供电仪 — NORMAL** | `IGridTickable`（每 tick 固定返回 `URGENT`） | `WirelessEnergyDistributor.BlockEnergyTargetCache`（AppFlux `EnergyCapCache` + NeoForge 失效监听，支持 FE / Mekanism / GrandPower / FluxNetworks） | 单 BE 独立 32 槽 `IntWheelSlot`；成功减半/减 1（需 24 tick 爬坡回 1t），失败线性 `+1`（需 19 次 / 190t 休眠），**缺电时写死下一 tick 不退避** | 单 BE 每 tick 一次 `beginMemoryBatch` → `dispatchNormalBatch` → `endBatch` → `endTick`（有电芯时每 tick 无条件 `persist`） |
+| **过载供电仪 — OVERLOAD** | `IGridTickable`（有票据返回 `URGENT`，否则 `SLOWER`） | 复用 `WirelessEnergyDistributor` 缓存 | 哨兵每 5t 扫一遍空闲目标 + 20t 票据 + 64 次乐观连发；每 tick 预解析全部目标，哨兵和刚满目标直接乐观抽 Cell 再退回 | `BufferedMEStorage` 直接抽 Cell + 20t lookahead 补货 → `endTick` |
+| **过载接口 — 无线感应卡** | `BlockEntity.serverTick` | 与过载供电仪 NORMAL **完全共用 `WirelessEnergyDistributor`** | 同过载供电仪 NORMAL | 同过载供电仪 NORMAL |
+| **过载接口 — 普通模式定向感应卡** | `BlockEntity.serverTick` → `tickNormalEnergy` | `DirectedEnergyCache`（AppFlux `EnergyCapCache` + 失效监听） | **无任何退避**，每 tick 无条件 `simulateReceive` | 直接 `WirelessEnergyAPI.sendToTarget`，无 `EnergyEscrow` 托管 |
+| **过载接口 — 普通模式全向感应卡** | AppFlux 原生 `EnergyTicker`（由 `EnergyTickerMixin` 过滤） | AppFlux `EnergyCapCache` | AppFlux 原生 1..20 自适应冷却 | AppFlux 原生单次发送 |
+| **过载样板供应器 — 无线感应卡** | `IGridTickable`（`shouldTickWirelessEnergyNow()` 恒 `true`，**把整个样板供应器锁死在每 1t `URGENT` 唤醒**） | 与过载供电仪 NORMAL **完全共用 `WirelessEnergyDistributor`** | 同过载供电仪 NORMAL | 同过载供电仪 NORMAL |
+| **高级无线过载控制器 — 无线 FE** | `ServerTickEvent.Post` 统一驱动全局单例 `WirelessEnergyEndpoints` | 每端点 `BlockCapabilityCache<IEnergyStorage, Direction>` + `ICapabilityInvalidationListener` | 全局 `WirelessEnergySchedule`（32 槽 `ArrayDeque` + `ready` FIFO 队列）+ 2.0ms 软时间预算；成功/等待立即回 `1t`，空闲线性 `+1` 至 `20t` | 固定 `BATCH_SIZE = 32` 切批，每批按频率执行 `maintenanceReserveFe` + ME `SIMULATE` + `MODULATE` + `endBatch` |
+
+---
+
+## 二、供电策略全方位评估：哪些统一，哪些保留差异
+
+结合玩家真实使用场景、规模上限、吞吐诉求与安全边界，结论是：**底层策略与安全契约高度统一，上层按场景保留合理差异**，不强行合并成单一黑盒。
+
+### 1. 应该统一的部分
+
+1. **自适应退避与即时唤醒策略（`WirelessEnergyBackoff`）**
+   - 过载供电仪 NORMAL、过载接口（无线与定向）、过载样板供应器（无线）、高级无线过载控制器统一使用“活跃/等待立即归 1t + 空闲/满电/缺电温和指数退避（`1→2→3→4→6→9→13→20`）+ 能力失效即时唤醒”。
+   - 兼顾短周期机器（前 4 tick 逐 tick 探测），同时把满电收敛从 19 次 / 190t 压缩到 8 次 / 57t，消除冷启动 24t 爬坡欠供、消除缺电满载空转、缓解高并发混合负载下满电目标挤占时间预算。
+2. **零分配遥测热路径（`PowerTelemetry` 缓存句柄）**
+   - 把 `WirelessEnergyEndpoints` 已验证的 `(sourceMeters, key, meter)` 缓存机制推广到 `WirelessEnergyDistributor`、过载供电仪 OVERLOAD 与过载接口定向模式，淘汰热路径上的 `DeviceLocation.of(node)`、注册表查询、字符串拼接与 `WeakHashMap` 查找。
+3. **FE 守恒与按需持久化（`EnergyEscrow` + `BufferedMEStorage`）**
+   - 过载接口普通模式定向供电接入 `EnergyEscrow` 托管，消除外部接收器部分接收或异常时的丢电风险。
+   - `BufferedMEStorage` 引入 `cellDirty` 脏标记，空闲/满电 tick 零 `FluxCellInventory.persist()`、零区块标脏。
+4. **批派发内核零分配复用**
+   - `WirelessEnergyDistributor` 与 `WirelessEnergyEndpoints` 复用 `NormalBatch` 实例，消除每批/每 tick 匿名内部类分配。
+
+### 2. 应该保留的场景差异
+
+| 维度 | 局部 BE 调度（供电仪 / 接口 / 样板供应器） | 过载供电仪 OVERLOAD 模式 | 全局配电网（高级无线过载控制器） |
+| --- | --- | --- | --- |
+| **定位与规模** | 单台 1–64 目标，同维有限距，产线附带或局部集中供电 | 专攻 Mekanism/大过载等超高耗能单机（2× 耗电换 64× 单 tick 连发） | 全服最高 8,192 跨维端点，多玩家多频率批量配电 |
+| **调度结构** | 局部 32 槽 `IntWheelSlot`（原始 `int[]`）+ 随空载降频的 `IGridTickable`，零装箱且不被全服其他玩家抢占预算 | 独立票据 + 轻量哨兵探测 + 基于历史吞吐的自适应预提 + 快速退票 | 全局 `WirelessEnergyWorkBudget` 软预算 + FIFO 防饿死队列 + `FAULTED` 异常隔离 + `reserveFe`/`maintenanceReserveFe` 保护主网不断电 |
+| **能量能力接口** | 保留 `AppFluxAccess`（支持 Mekanism / GrandPower / FluxNetworks `long` 接口与 FE） | 同左，发挥超 `int` 极限吞吐优势 | 保留原生 `BlockCapabilityCache<IEnergyStorage>`，维持既有自动准入与 `Integer.MAX_VALUE` 边界契约 |
+
+---
+
+## 三、优化前基线压测数据（Batch 0）
+
+### 3.1 离线调度微基准（`WirelessFeSchedulingStressTest`）
+
+| 压测项 | 指标 | 基线值 |
+| --- | --- | --- |
+| `FE_STRESS_SCHEDULE_8192_ACTIVE` | 8192 活跃端点推进+重排均值 | `87.25 µs/tick`（`10.65 ns/entry`） |
+| `FE_STRESS_SCHEDULE_MIXED` | 4096 端点（512 活跃 + 3584 满电，预算 1024/t，600t） | `minActiveVisits = 519/600`（活跃丢 13.5% 吞吐），`idleVisits = 139,792`，`27.59 µs/tick` |
+| `FE_STRESS_ESCROW` | 200,000 次提取/托管/结算 | `8.87 ms`，`dirtyCalls = 600,001` |
+
+### 3.2 17 场景真实 Minecraft GameTestServer 全路径基线（`warmup=120, samples=300`；唤醒场景 `warmup=220`）
+
+所有 17 个场景均通过严格 FE 守恒断言：
+
+| Scenario | Mean(ms) | P95(ms) | P99(ms) | Post(ms) | Alloc(KB/t) | FE/t | Sims/t | Recv/t | ME(sim/ext/ins) | Wake30(FE) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| `controller_active_1024` | 0.8577 | 1.0739 | 1.1688 | 0.6168 | 323.25 | 102,400,000 | 1024.00 | 1024.00 | 9600/9600/0 | — |
+| `controller_active_512` | 0.5095 | 0.6151 | 0.8669 | 0.2845 | 182.21 | 51,200,000 | 512.00 | 512.00 | 4800/4800/0 | — |
+| `controller_mixed_1024` | 0.5732 | 1.0434 | 1.1826 | 0.2895 | 108.34 | 25,600,000 | 296.96 | 256.00 | 2432/2432/0 | — |
+| `controller_saturated_1024` | 0.2940 | 0.4258 | 0.5336 | 0.0254 | 32.33 | 0 | 53.76 | 0.00 | 0/0/0 | — |
+| `interface_directed_active_64` | 0.3182 | 0.3953 | 0.4791 | 0.0035 | 119.50 | 6,400,000 | 64.00 | 64.00 | 0/19200/0 | — |
+| `interface_directed_saturated_64` | 0.2493 | 0.3141 | 0.4305 | 0.0044 | 46.04 | 0 | 64.00 | 0.00 | 0/0/0 | — |
+| `interface_wireless_active_256` | 0.7499 | 1.2812 | 2.0321 | 0.0229 | 129.57 | 25,600,000 | 256.00 | 256.00 | 0/1200/0 | — |
+| `interface_wireless_saturated_256` | 0.3924 | 0.5879 | 0.7063 | 0.0423 | 26.15 | 0 | 13.04 | 0.00 | 0/0/0 | — |
+| `provider_wireless_active_256` | 0.3579 | 0.4348 | 0.5617 | 0.0041 | 142.98 | 25,600,000 | 256.00 | 256.00 | 0/1200/0 | — |
+| `provider_wireless_saturated_256` | 0.2968 | 0.3548 | 0.5488 | 0.0080 | 39.69 | 0 | 12.85 | 0.00 | 0/0/0 | — |
+| `supply_normal_active_256` | 0.3301 | 0.3839 | 0.4921 | 0.0064 | 144.92 | 25,600,000 | 256.00 | 256.00 | 0/60/0 | — |
+| `supply_normal_no_fe_256` | 0.2565 | 0.3308 | 0.4948 | 0.0094 | 31.79 | 0 | 256.00 | 0.00 | 0/1200/0 | — |
+| `supply_normal_saturated_256` | 0.2272 | 0.2871 | 0.4812 | 0.0087 | 43.28 | 0 | 12.91 | 0.00 | 0/0/0 | — |
+| `supply_normal_wakeup_64` | 0.2243 | 0.2916 | 0.4121 | 0.0083 | 56.05 | 5,808,000 | 58.08 | 58.08 | 0/22/0 | 33,200,000 |
+| `supply_overload_active_64` | 1.2225 | 1.3602 | 1.4608 | 0.0127 | 1115.37 | 409,600,000 | 0.05 | 4096.00 | 0/16/0 | — |
+| `supply_overload_mixed_64` | 0.3474 | 0.4583 | 0.7790 | 0.0125 | 100.14 | 25,600,000 | 0.05 | 268.00 | 0/16/0 | — |
+| `supply_overload_saturated_64` | 0.2819 | 0.4365 | 0.5774 | 0.0117 | 36.15 | 0 | 0.65 | 0.00 | 0/0/0 | — |
+
+基线暴露的关键量化问题：
+- `controller_active_1024` 每 tick 做 **32 次 ME SIMULATE + 32 次 ME EXTRACT**（300t 共 9,600/9,600 次），PostTick 占 0.6168 ms、分配 323.25 KB/t。
+- `supply_normal_wakeup_64` 休眠唤醒后前 30 tick 仅交付 **33.2M FE**（24t 龟速爬坡严重欠供）。
+- `supply_normal_no_fe_256` 断电时每 tick **256.00 次满载空转**、300t 触发 1,200 次无效 ME 提取。
+- `interface_directed_saturated_64` 满电时每 tick **64.00 次无退避轮询**；活跃态分配高达 119.50 KB/t（~1.87 KB/次）。
+- `supply_normal_saturated_256` 带 Flux Cell 满电分配 **43.28 KB/t**（高于无电芯接口的 26.15 KB/t，源自每 tick 无条件 `persistCellStorage()`）。
+- `supply_overload_mixed_64` 60 台满电机器每 tick 被哨兵白白执行 **12.00 次 `receiveEnergy`**（`268 - 256 = 12`），伴随乐观抽 Cell 与退回。
+
+---
+
+## 四、分批优化记录与实测对照
+
+> 后续每批优化落地并压测后依次追加。
+
+---
+
+## 五、复现命令
+
+```powershell
+# 1. 离线单元测试与调度压测
+.\gradlew.bat test --tests "com.moakiee.ae2lt.logic.energy.*" --tests "com.moakiee.ae2lt.logic.management.*"
+
+# 2. 17 场景全路径真实服务端压测
+python scripts/run-wireless-fe-all-paths-benchmark.py --scenarios all --warmup 120 --samples 300 --label custom
+
+# 3. 无线 FE 功能与边界回归 GameTest
+.\gradlew.bat -I scripts/wireless-energy-test.init.gradle runGameTestServer --offline --no-configuration-cache
+
+# 4. 过载接口供电与缓存回归 GameTest
+.\gradlew.bat -Pae2ltInterfaceSchedulingGameTestsOnly=true runInterfaceIoGameTestServer --offline --no-configuration-cache
+
+# 5. 过载样板供应器供电回归 GameTest
+.\gradlew.bat -I scripts/provider-energy-output-test.init.gradle runGameTestServer --offline --no-configuration-cache
+
+# 6. 高级无线过载控制器独立 JVM 多规模压测
+python scripts/run-wireless-energy-benchmark.py --scenarios active256 active1024 active8192 saturated8192 --repeats 1 --warmup 200 --samples 400
+```
