@@ -43,7 +43,7 @@ public final class MagnetDrops {
         }
         if (tool.is(ModItems.TIANGONG)) {
             return tool.getOrDefault(ModDataComponents.TIANGONG_MODULES, TiangongModuleEntries.EMPTY)
-                    .entries().stream().anyMatch(entry -> entry.is(ModItems.MAGNET_MODULE));
+                    .entries().stream().anyMatch(entry -> entry.is(ModItems.MODULE_MAGNET));
         }
         return RailgunModuleStorage.entryData(tool).getCount(RailgunModuleType.MAGNET) > 0;
     }

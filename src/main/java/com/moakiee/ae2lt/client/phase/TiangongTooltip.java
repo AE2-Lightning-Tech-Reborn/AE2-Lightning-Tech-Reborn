@@ -91,32 +91,32 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                     line -> keyStartsWith(line, "ae2lt.tiangong.form."),
                     line -> isKey(line, "ae2lt.tiangong.install_core") || isKey(line, "ae2lt.tiangong.reset"),
                     buildTiangong(stack, details, advancedTooltips()));
-        } else if (stack.is(ModItems.ENCHANTMENT_MODULE)) {
+        } else if (stack.is(ModItems.MODULE_ENCHANTMENT)) {
             replaceRange(lines,
                     line -> isKey(line, "ae2lt.phase.workbench.books"),
-                    line -> isKey(line, "ae2lt.phase.tip.enchantment_module"),
+                    line -> isKey(line, "ae2lt.phase.tip.module_enchantment"),
                     buildEnchantmentModule(stack, details));
         } else if (ModuleInventory.mythic(stack)) {
             replaceRange(lines,
                     line -> isKey(line, "ae2lt.phase.tip.mythic_stats"),
-                    line -> isKey(line, "ae2lt.phase.tip.mythic_module") || isKey(line, "ae2lt.phase.tip.firmament_unique"),
+                    line -> isKey(line, "ae2lt.phase.tip.module_mythic_enhancement") || isKey(line, "ae2lt.phase.tip.firmament_unique"),
                     buildMythicModule(stack));
-        } else if (stack.is(ModItems.PHASE_MODULE)) {
-            replaceSingle(lines, "ae2lt.phase.tip.phase_module",
-                    buildSimpleLine(ItemStack.EMPTY, true, PHASE, Component.translatable("ae2lt.phase.tip.phase_module")));
-        } else if (stack.is(ModItems.CONSTANT_MINING_MODULE)) {
+        } else if (stack.is(ModItems.MODULE_PHASE)) {
+            replaceSingle(lines, "ae2lt.phase.tip.module_phase",
+                    buildSimpleLine(ItemStack.EMPTY, true, PHASE, Component.translatable("ae2lt.phase.tip.module_phase")));
+        } else if (stack.is(ModItems.MODULE_CONSTANT_MINING)) {
             replaceSingle(lines, "ae2lt.phase.tip.constant_mining",
                     buildSimpleLine(Items.NETHERITE_PICKAXE.getDefaultInstance(), false, PHASE,
                             Component.translatable("ae2lt.phase.tip.constant_mining")));
-        } else if (stack.is(ModItems.TRIDENT_FORM_MODULE)) {
+        } else if (stack.is(ModItems.MODULE_TRIDENT_FORM)) {
             replaceSingle(lines, "ae2lt.phase.tip.trident_form",
                     buildSimpleLine(Form.TRIDENT.item().getDefaultInstance(), false, PHASE,
                             Component.translatable("ae2lt.phase.tip.trident_form")));
-        } else if (stack.is(ModItems.MACE_FORM_MODULE)) {
+        } else if (stack.is(ModItems.MODULE_MACE_FORM)) {
             replaceSingle(lines, "ae2lt.phase.tip.mace_form",
                     buildSimpleLine(Form.MACE.item().getDefaultInstance(), false, PHASE,
                             Component.translatable("ae2lt.phase.tip.mace_form")));
-        } else if (stack.is(ModItems.RAILGUN_FORM_MODULE)) {
+        } else if (stack.is(ModItems.MODULE_RAILGUN_FORM)) {
             replaceSingle(lines, "ae2lt.phase.tip.railgun_form",
                     buildSimpleLine(Form.RAILGUN.item().getDefaultInstance(), false, PHASE,
                             Component.translatable("ae2lt.phase.tip.railgun_form")));
@@ -480,7 +480,7 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
         }
 
         rows.add(DividerRow.INSTANCE);
-        rows.add(new NoteRow(Component.translatable("ae2lt.phase.tip.enchantment_module"), MUTED, false));
+        rows.add(new NoteRow(Component.translatable("ae2lt.phase.tip.module_enchantment"), MUTED, false));
         return new TiangongTooltip(rows, 134);
     }
 

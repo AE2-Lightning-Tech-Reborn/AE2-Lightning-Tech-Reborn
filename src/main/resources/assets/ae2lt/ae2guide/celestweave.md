@@ -9,11 +9,11 @@ item_ids:
   - ae2lt:celestweave_core
   - ae2lt:celestweave_conduit
   - ae2lt:celestweave_stride
-  - ae2lt:module_night_vision
-  - ae2lt:module_water_breathing
-  - ae2lt:railgun_module_acceleration
-  - ae2lt:railgun_module_range
-  - ae2lt:module_compensation
+  - ae2lt:module_visual_enhancement
+  - ae2lt:module_life_support
+  - ae2lt:module_speed
+  - ae2lt:module_distance
+  - ae2lt:module_lightning_compensation
   - ae2lt:module_matrix_shield
   - ae2lt:module_phase_shield
   - ae2lt:module_overload_protection

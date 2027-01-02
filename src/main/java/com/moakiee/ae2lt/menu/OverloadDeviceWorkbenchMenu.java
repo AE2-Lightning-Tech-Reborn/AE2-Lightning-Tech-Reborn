@@ -348,7 +348,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     }
 
     public boolean installingPhase() {
-        return inputSlot.getItem().is(ModItems.PHASE_MODULE);
+        return inputSlot.getItem().is(ModItems.MODULE_PHASE);
     }
 
     public boolean isCoreSlot(Slot slot) {
@@ -441,7 +441,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     private void uninstall(RowRequest request) {
         var stack = installedRow(request);
         if (stack.isEmpty()) return;
-        if (stack.is(ModItems.PHASE_MODULE)) {
+        if (stack.is(ModItems.MODULE_PHASE)) {
             if (!hasRoom(stack) || !(getPlayer() instanceof ServerPlayer player)) return;
             var detached = host.uninstallPhaseModule(player, observedDevice);
             if (!detached.isEmpty()) giveToPlayer(detached);
@@ -758,7 +758,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         public void set(ItemStack stack) {
             resetInput();
             inputDevice = host.getInstalledDevice();
-            if (stack.is(ModItems.PHASE_MODULE) && getPlayer() instanceof ServerPlayer player) {
+            if (stack.is(ModItems.MODULE_PHASE) && getPlayer() instanceof ServerPlayer player) {
                 phaseTarget = inputDevice.copy();
                 inputBank = PhaseSession.moduleBank(player, host);
                 lastPhaseTick = player.level().getGameTime();
@@ -770,7 +770,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         public boolean mayPlace(ItemStack stack) {
             if (!isActive()) return false;
             if (!host.canInstallOneModule(registryAccess(), stack)) return false;
-            if (!stack.is(ModItems.PHASE_MODULE)) return true;
+            if (!stack.is(ModItems.MODULE_PHASE)) return true;
             if (hasItem()) return false;
             return isClientSide() || canEdit() && getPlayer() instanceof ServerPlayer player
                     && PhaseSession.moduleBank(player, host) != null;
@@ -778,7 +778,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
         @Override
         public int getMaxStackSize(ItemStack stack) {
-            return stack.is(ModItems.PHASE_MODULE) ? 1 : super.getMaxStackSize(stack);
+            return stack.is(ModItems.MODULE_PHASE) ? 1 : super.getMaxStackSize(stack);
         }
 
         @Override

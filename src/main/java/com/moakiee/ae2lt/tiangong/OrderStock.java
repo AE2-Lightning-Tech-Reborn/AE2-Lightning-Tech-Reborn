@@ -75,7 +75,7 @@ final class OrderStock {
             body.issue = chosen.issue();
             if (!body.issue.isEmpty()) body.installed = 0;
             supplies.get(ModItems.ULTIMATE_OVERLOAD_CORE.get()).accessory(chosen, chosen.core());
-            supplies.get(ModItems.PHASE_MODULE.get()).accessory(chosen, chosen.phase());
+            supplies.get(ModItems.MODULE_PHASE.get()).accessory(chosen, chosen.phase());
         }
         if (grid == null) supplies.values().forEach(supply -> supply.network = -1);
     }

@@ -34,7 +34,7 @@ final class PhaseImpact {
             var item = gear == Gear.TOOL && !tool.hasUnsupportedForm() ? PhaseResolver.requirement(tool.form()) : null;
             if (item != null && originals.stream().noneMatch(s -> s.is(item))) count++;
             if (gear == Gear.TOOL && tool.a() == 0
-                    && originals.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) count++;
+                    && originals.stream().noneMatch(s -> s.is(ModItems.MODULE_CONSTANT_MINING))) count++;
             for (var entry : setup.modules().entrySet()) {
                 var key = Identifier.tryParse(entry.getKey());
                 var requiredItem = key == null ? null : BuiltInRegistries.ITEM.getValue(key);
@@ -46,9 +46,9 @@ final class PhaseImpact {
             for (var id : tool.enabled()) {
                 if (!id.startsWith("!") && levels.getOrDefault(id, 0) < tool.minimum().getOrDefault(id, 1)) count++;
             }
-            if (ModItems.MYTHIC_MODULE != null && setup.options().keySet().stream()
+            if (ModItems.MODULE_MYTHIC_ENHANCEMENT != null && setup.options().keySet().stream()
                     .anyMatch(k -> k.startsWith("affix/") || k.startsWith("gem/"))) {
-                if (originals.stream().noneMatch(s -> s.is(ModItems.MYTHIC_MODULE))) count++;
+                if (originals.stream().noneMatch(s -> s.is(ModItems.MODULE_MYTHIC_ENHANCEMENT))) count++;
                 count += MythicIntegration.missingSlots(gear, setup.tool(), setup.options(), originals);
             }
             return count;

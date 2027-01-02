@@ -6,17 +6,17 @@ navigation:
   position: 10
 item_ids:
   - ae2lt:electromagnetic_railgun
-  - ae2lt:railgun_module_charge
-  - ae2lt:module_compensation
-  - ae2lt:railgun_module_compute
-  - ae2lt:railgun_module_acceleration
-  - ae2lt:railgun_module_ehv_beam
-  - ae2lt:railgun_module_range
-  - ae2lt:railgun_module_overload_execution
-  - ae2lt:railgun_module_multidimensional_execution
-  - ae2lt:energy_module_t1
-  - ae2lt:energy_module_t2
-  - ae2lt:energy_module_t3
+  - ae2lt:module_charge
+  - ae2lt:module_lightning_compensation
+  - ae2lt:module_compute
+  - ae2lt:module_speed
+  - ae2lt:module_ehv_beam
+  - ae2lt:module_distance
+  - ae2lt:module_overload_execution
+  - ae2lt:module_multidimensional_execution
+  - ae2lt:module_energy_t1
+  - ae2lt:module_energy_t2
+  - ae2lt:module_energy_t3
 ---
 
 # 电磁炮
@@ -82,7 +82,7 @@ item_ids:
 <OptionalSection modId="apotheosis">
 ### 神话强化（Apotheosis）
 
-安装 Apotheosis 后，电磁炮与天工的电磁炮形态均可使用 <ItemLink id="ae2lt:mythic_module" />（映射到近战类别）：
+安装 Apotheosis 后，电磁炮与天工的电磁炮形态均可使用 <ItemLink id="ae2lt:module_mythic_enhancement" />（映射到近战类别）：
 
 * 支持适配近战类别的通用宝石，以及已接入射线命中路径的词缀：**攻击伤害属性（暴力 / 凶残）**、**斩杀**与**隔空拾取**（隔空拾取需手持于主手）。
 * 电磁炮禁止放入神化重铸台、强化台、回收台及铁匠台神化加工配方；完整强化与符石规则见 [天工](tiangong.md)。
@@ -90,7 +90,7 @@ item_ids:
 
 ## 与天工电磁炮形态的关系
 
-[天工](tiangong.md) 安装 <ItemLink id="ae2lt:railgun_form_module" /> 后可切换至电磁炮形态，复用上述光束、蓄力、后坐力与充能规则：
+[天工](tiangong.md) 安装 <ItemLink id="ae2lt:module_railgun_form" /> 后可切换至电磁炮形态，复用上述光束、蓄力、后坐力与充能规则：
 
 * 天工电磁炮形态内置三档蓄力，仍需安装极限过载核心并绑定 ME 网络。
 * 能量缓存、网络绑定与射击开关独立保存在天工本体。
