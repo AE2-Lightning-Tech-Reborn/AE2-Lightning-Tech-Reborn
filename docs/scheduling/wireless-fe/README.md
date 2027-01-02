@@ -178,6 +178,31 @@
 
 - **验证**：`logic.energy.*` + `logic.management.*` 单元测试通过；17 场景压测全员守恒；**149/149 无线 FE 功能与边界 GameTest 一次全通过**。
 
+### Batch 5：防惊群相位打散、局部 BE 定时器合并、ME 缺电整机退避与热点去冗余
+
+- **改动要点**：
+  - `WirelessEnergyBackoff.alignedPhaseSteps(tick, targetPhase)` 统一两个对立场景的 20-tick 相位对齐原语：
+    - `WirelessEnergyDistributor` 传入每 BE 错峰相位 `coalescePhase`，让同 BE 内进入 20t 深度休眠的满电目标聚簇到单槽，使满电过载供电仪与过载样板供应器真正进入 `IGridTickable.SLOWER` 降频休眠，同时跨 BE 错峰不共振；
+    - `WirelessEnergyEndpoints` 传入每端点坐标哈希相位 `spreadSeed`，让大集群批量绑定的满电端点 100% 均匀平摊到全部 20 个相位，消除惊群共振。
+  - `WirelessEnergyDistributor` 新增分发器级 ME 缺电退避窗口（`networkEmptyDelay` / `networkEmptyUntilGameTime`），ME 断电时跳过整机模拟与 ME 提取，同时暴露给 `ticksUntilNextDue()` 让 `IGridTickable` 同步降频。
+  - `WirelessEnergyEndpoints` 将 `contexts` 改为 fastutil `Int2ObjectOpenHashMap` 消除装箱，引入同批频率/权限/区块快查缓存，改为按有效 `pendingCount` 计批（避免满电跳过端点将活跃批切碎），并在 `WirelessFrequency` / `WirelessFrequencyManager` 引入权限状态版本号，配合 `FullChunkStatus.FULL` 消除 `resolvePending()` 中的重复区块与权限哈希查找。
+- **关键实测对比（`baseline-v1` → `batch5`）**：
+
+| Scenario | 指标 | 基线 | Batch 5 | 变化 |
+| --- | --- | ---: | ---: | ---: |
+| 离线 8192 活跃时间轮 | 均值 / 单条目耗时 | 87.25 µs/t · 10.65 ns | **60.30 µs/t · 7.36 ns** | **-30.9%** |
+| 离线 4096 混合防惊群 | 活跃最低命中 / 活跃总交付 | 519/600 · 265,740 | **583/600 · 298,496** | **+64t (+12.3% 活跃吞吐)** |
+| `supply_normal_no_fe_256` | ME 提取 / 无效 `Sims/t` / Mean | 1,200 / 256.00 / 0.2565ms | **60 / 12.80 / 0.2142ms** | **-95.0% / -95.0% / -16.5%** |
+| `supply_normal_wakeup_64` | 唤醒前 30t 吞吐 (`Wake30`) | 33,200,000 FE | **153,600,000 FE** | **+362.7% (4.63×)** |
+| `supply_normal_saturated_256` | `Sims/t` / Alloc | 12.91 / 43.28 KB/t | **10.67 / 35.98 KB/t** | **-17.4% / -16.9%**（真降频） |
+| `supply_normal_active_256` | Alloc(KB/t) | 144.92 | **107.53** | **-25.8%** |
+| `controller_active_1024` | Mean / Post / Alloc / ME | 0.8577ms / 0.6168ms / 323.25 KB / 9600 | **0.7734ms / 0.5267ms / 307.90 KB / 1200** | **-9.8% / -14.6% / -4.7% / -87.5%** |
+| `controller_active_512` | Mean / P99 / Post / ME | 0.5095ms / 0.8669ms / 0.2845ms / 4800 | **0.4666ms / 0.6329ms / 0.2521ms / 600** | **-8.4% / -27.0% / -11.4% / -87.5%** |
+| `controller_mixed_1024` | Mean / Post / Alloc / ME | 0.5732ms / 0.2895ms / 108.34 KB / 2432 | **0.4888ms / 0.2249ms / 95.89 KB / 300** | **-14.7% / -22.3% / -11.5% / -87.7%** |
+| `controller_saturated_1024` | Alloc(KB/t) | 32.33 | **27.32** | **-15.5%** |
+
+- **验证**：79/79 单元测试通过；17 场景压测全员守恒；**149/149 无线 FE 功能与边界 GameTest 全通过**。
+
 ---
 
 ## 五、复现命令

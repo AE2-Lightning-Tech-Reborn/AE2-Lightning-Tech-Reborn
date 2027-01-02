@@ -105,6 +105,11 @@ public final class WirelessFrequencyManager extends SavedData {
     private final FrequencySuperadminMode frequencySuperadminMode = new FrequencySuperadminMode();
 
     private int uniqueId = 0;
+    private int accessStateVersion;
+
+    public int getAccessStateVersion() {
+        return accessStateVersion;
+    }
 
     @Nullable
     private static WirelessFrequencyManager instance;
@@ -161,6 +166,7 @@ public final class WirelessFrequencyManager extends SavedData {
 
     public void setFrequencySuperadminMode(UUID playerId, boolean enabled) {
         frequencySuperadminMode.setEnabled(playerId, enabled);
+        accessStateVersion++;
     }
 
     public boolean isFrequencySuperadminModeEnabled(UUID playerId) {
@@ -207,6 +213,7 @@ public final class WirelessFrequencyManager extends SavedData {
 
         var freq = new WirelessFrequency(uniqueId, name, color, creator, security, password);
         frequencies.put(freq.getId(), freq);
+        accessStateVersion++;
         setDirty();
         return freq;
     }
@@ -227,6 +234,7 @@ public final class WirelessFrequencyManager extends SavedData {
     public boolean deleteFrequency(int id, MinecraftServer server) {
         WirelessFrequency removed = frequencies.remove(id);
         if (removed != null) {
+            accessStateVersion++;
             // The frequency is already invalid at this point. Purge all
             // frequency-card links before clearing the transmitter so the link
             // registry can destroy and untrack its own virtual entrances while
@@ -463,6 +471,7 @@ public final class WirelessFrequencyManager extends SavedData {
                 frequencies.put(freq.getId(), freq);
             }
         }
+        accessStateVersion++;
 
         var pinList = root.getList("playerPins", Tag.TAG_COMPOUND);
         for (int i = 0; i < pinList.size(); i++) {

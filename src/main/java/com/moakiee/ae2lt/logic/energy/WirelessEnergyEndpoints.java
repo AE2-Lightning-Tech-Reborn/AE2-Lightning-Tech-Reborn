@@ -8,8 +8,8 @@ import appeng.api.networking.security.IActionSource;
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.logic.management.PowerTelemetry;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,8 +27,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -66,6 +68,7 @@ public final class WirelessEnergyEndpoints extends SavedData {
         final Location location;
         final Direction face;
         final UUID actor;
+        final int spreadSeed;
         String block;
         boolean registered = true;
         String source = "manual";
@@ -87,6 +90,12 @@ public final class WirelessEnergyEndpoints extends SavedData {
         Endpoint(UUID id, int frequency, Location location, Direction face, UUID actor, String block) {
             this.id = id; this.frequency = frequency; this.location = location; this.face = face;
             this.actor = actor; this.block = block;
+            long packed = location.pos().asLong();
+            int h = (int) (packed ^ (packed >>> 32));
+            h ^= (h >>> 16);
+            h *= 0x7feb352d;
+            h ^= (h >>> 15);
+            this.spreadSeed = h;
         }
         PowerTelemetry.Key telemetry() {
             var t = telemetryKey;
@@ -117,11 +126,16 @@ public final class WirelessEnergyEndpoints extends SavedData {
         IEnergyStorage target;
         long demand;
         long revision;
+        int managerAccessVersion;
+        int frequencyAccessVersion;
         void prepare(Endpoint endpoint, com.moakiee.ae2lt.grid.WirelessFrequency frequency, ServerLevel level,
-                     LevelChunk chunk, BlockEntity blockEntity, IEnergyStorage target, long demand) {
+                     LevelChunk chunk, BlockEntity blockEntity, IEnergyStorage target, long demand,
+                     int managerAccessVersion, int frequencyAccessVersion) {
             this.endpoint = endpoint; this.frequency = frequency; this.level = level;
             this.chunk = chunk; this.blockEntity = blockEntity; this.target = target; this.demand = demand;
             this.revision = endpoint.revision;
+            this.managerAccessVersion = managerAccessVersion;
+            this.frequencyAccessVersion = frequencyAccessVersion;
         }
         void clear() {
             endpoint = null; frequency = null; level = null; chunk = null; blockEntity = null; target = null;
@@ -228,10 +242,21 @@ public final class WirelessEnergyEndpoints extends SavedData {
     {
         for (int i = 0; i < pendingScratch.length; i++) pendingScratch[i] = new Pending();
     }
-    private final Map<Integer, DispatchContext> contexts = new HashMap<>();
+    private final Int2ObjectOpenHashMap<DispatchContext> contexts = new Int2ObjectOpenHashMap<>();
     private final ArrayList<DispatchContext> batches = new ArrayList<>();
+    // Short-lived per-batch lookup caches cleared before/after any external delivery callback.
     private @Nullable ResourceKey<Level> tickLastDim;
     private @Nullable ServerLevel tickLastLevel;
+    private @Nullable ServerLevel batchLastChunkLevel;
+    private long batchLastChunkKey = Long.MIN_VALUE;
+    private @Nullable LevelChunk batchLastChunk;
+    private int batchLastFreqId = Integer.MIN_VALUE;
+    private int batchLastAccessStateVer = Integer.MIN_VALUE;
+    private @Nullable com.moakiee.ae2lt.grid.WirelessFrequency batchLastFreq;
+    private @Nullable DispatchContext batchLastCtx;
+    private @Nullable UUID batchLastActor;
+    private int batchLastFreqAccessVer = Integer.MIN_VALUE;
+    private boolean batchLastCanUse;
     private static WirelessEnergyEndpoints instance;
     private static MinecraftServer owner;
 
@@ -579,18 +604,20 @@ public final class WirelessEnergyEndpoints extends SavedData {
             var visited = visitScratch;
             visited.clear();
             while (remaining > 0 && (visited.isEmpty() || work.hasTime())) {
-                int batchLimit = Math.min(Math.min(adaptiveBatchSize, remaining), MAX_BATCH_SIZE - pendingCount);
+                int pendingTarget = Math.min(adaptiveBatchSize, MAX_BATCH_SIZE - pendingCount);
+                int maxScans = Math.min(remaining, Math.max(pendingTarget, MAX_BATCH_SIZE * 2));
                 long batchStart = work.elapsedNanos();
-                int planned = 0;
+                int scanned = 0;
+                int beforePending = pendingCount;
                 boolean planCutShort = false;
-                for (int i = 0; i < batchLimit; i++) {
-                    if (i > 0 && !work.hasTime()) {
+                while (scanned < maxScans && pendingCount - beforePending < pendingTarget) {
+                    if (scanned > 0 && !work.hasTime()) {
                         planCutShort = true;
                         break;
                     }
                     Endpoint e = schedule.remove();
                     remaining--;
-                    planned++;
+                    scanned++;
                     if (!e.registered || e.state == State.FAULTED) continue;
                     e.lastVisitedTick = now;
                     e.lastDelivered = 0;
@@ -599,9 +626,11 @@ public final class WirelessEnergyEndpoints extends SavedData {
                     try { planVisit(server, manager, e, now); }
                     catch (RuntimeException ex) { fault(e, ex); }
                 }
+                int plannedPending = pendingCount - beforePending;
                 if (dispatchBatches(manager, work, now)) {
                     anyDelivered = true;
                 }
+                clearBatchCaches();
                 boolean dispatchCutShort = !batches.isEmpty() && !work.canDispatch();
                 for (var ctx : batches) {
                     ctx.pending.clear();
@@ -614,8 +643,8 @@ public final class WirelessEnergyEndpoints extends SavedData {
                 // Adapt batch size: ramp up to 256 for fast targets (cutting ME IO 8x),
                 // shrink immediately if slow callbacks or tight time budgets truncate a batch.
                 if (planCutShort || dispatchCutShort) {
-                    adaptiveBatchSize = Math.max(MIN_BATCH_SIZE, Math.max(planned, adaptiveBatchSize >>> 1));
-                } else if (planned == batchLimit && batchLimit == adaptiveBatchSize
+                    adaptiveBatchSize = Math.max(MIN_BATCH_SIZE, Math.max(plannedPending, adaptiveBatchSize >>> 1));
+                } else if (plannedPending == pendingTarget && pendingTarget == adaptiveBatchSize
                         && adaptiveBatchSize < MAX_BATCH_SIZE) {
                     long batchNanos = Math.max(1L, work.elapsedNanos() - batchStart);
                     if (work.remainingNanos() > batchNanos * 2L) {
@@ -641,6 +670,7 @@ public final class WirelessEnergyEndpoints extends SavedData {
             batches.clear();
             visitScratch.clear();
             clearPending();
+            clearBatchCaches();
             tickLastDim = null;
             tickLastLevel = null;
             if (!contexts.isEmpty() && (lastContextPruneTick == Long.MIN_VALUE
@@ -652,6 +682,19 @@ public final class WirelessEnergyEndpoints extends SavedData {
         }
     }
 
+    private void clearBatchCaches() {
+        batchLastChunkLevel = null;
+        batchLastChunkKey = Long.MIN_VALUE;
+        batchLastChunk = null;
+        batchLastFreqId = Integer.MIN_VALUE;
+        batchLastAccessStateVer = Integer.MIN_VALUE;
+        batchLastFreq = null;
+        batchLastCtx = null;
+        batchLastActor = null;
+        batchLastFreqAccessVer = Integer.MIN_VALUE;
+        batchLastCanUse = false;
+    }
+
     private void clearPending() {
         for (int i = 0; i < pendingCount; i++) pendingScratch[i].clear();
         pendingCount = 0;
@@ -659,9 +702,14 @@ public final class WirelessEnergyEndpoints extends SavedData {
 
     private void requeue(Endpoint e, long now) {
         if (!e.registered || e.state == State.FAULTED) return;
-        e.scheduleDelay = WirelessEnergyBackoff.nextDelay(
-                e.scheduleDelay, e.state == State.ACTIVE || e.state == State.WAITING);
-        e.nextVisitTick = now + e.scheduleDelay;
+        int prevDelay = e.scheduleDelay;
+        int nextDelay = WirelessEnergyBackoff.nextDelay(
+                prevDelay, e.state == State.ACTIVE || e.state == State.WAITING);
+        e.scheduleDelay = nextDelay;
+        int steps = nextDelay == WirelessEnergyBackoff.MAX_DELAY && prevDelay < WirelessEnergyBackoff.MAX_DELAY
+                ? WirelessEnergyBackoff.alignedPhaseSteps(now, e.spreadSeed)
+                : nextDelay;
+        e.nextVisitTick = now + steps;
         schedule.schedule(e);
     }
 
@@ -713,17 +761,55 @@ public final class WirelessEnergyEndpoints extends SavedData {
     }
 
     private void planVisit(MinecraftServer server, @Nullable WirelessFrequencyManager manager, Endpoint e, long now) {
-        var f = manager == null ? null : manager.getFrequency(e.frequency);
-        if (f == null) { remove(e.location); return; }
-        if (!f.getPlayerAccess(e.actor).canUse()) { e.state = State.NO_PERMISSION; return; }
+        if (manager == null) { remove(e.location); return; }
+        int managerVer = manager.getAccessStateVersion();
+        com.moakiee.ae2lt.grid.WirelessFrequency f;
+        DispatchContext ctx;
+        if (e.frequency == batchLastFreqId && managerVer == batchLastAccessStateVer && batchLastFreq != null) {
+            f = batchLastFreq;
+            ctx = batchLastCtx != null && batchLastCtx.valid() ? batchLastCtx : contextFor(server, e.frequency, now);
+            batchLastCtx = ctx;
+        } else {
+            f = manager.getFrequency(e.frequency);
+            if (f == null) { remove(e.location); return; }
+            ctx = contextFor(server, e.frequency, now);
+            batchLastFreqId = e.frequency;
+            batchLastAccessStateVer = managerVer;
+            batchLastFreq = f;
+            batchLastCtx = ctx;
+            batchLastActor = null;
+        }
+        int freqAccessVer = f.getAccessVersion();
+        boolean canUse;
+        if (e.actor.equals(batchLastActor) && freqAccessVer == batchLastFreqAccessVer
+                && managerVer == batchLastAccessStateVer) {
+            canUse = batchLastCanUse;
+        } else {
+            canUse = f.getPlayerAccess(e.actor).canUse();
+            batchLastActor = e.actor;
+            batchLastFreqAccessVer = freqAccessVer;
+            batchLastCanUse = canUse;
+        }
+        if (!canUse) { e.state = State.NO_PERMISSION; return; }
         var level = resolveTickLevel(server, e.location.dimension());
         if (level == null) { e.state = State.UNLOADED; return; }
         var pos = e.location.pos();
-        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (chunk == null) { e.state = State.UNLOADED; return; }
+        int cx = pos.getX() >> 4;
+        int cz = pos.getZ() >> 4;
+        long chunkKey = ChunkPos.asLong(cx, cz);
+        LevelChunk chunk;
+        if (level == batchLastChunkLevel && chunkKey == batchLastChunkKey
+                && batchLastChunk != null && batchLastChunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)) {
+            chunk = batchLastChunk;
+        } else {
+            chunk = level.getChunkSource().getChunkNow(cx, cz);
+            if (chunk == null) { e.state = State.UNLOADED; return; }
+            batchLastChunkLevel = level;
+            batchLastChunkKey = chunkKey;
+            batchLastChunk = chunk;
+        }
         var be = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
         if (be == null || be.isRemoved()) { e.state = State.BLOCKED; return; }
-        var ctx = contextFor(server, e.frequency, now);
         if (ctx == null) {
             // Drop the meter handle so a dead controller's meter table is not pinned.
             e.state = State.NO_CONTROLLER;
@@ -748,7 +834,8 @@ public final class WirelessEnergyEndpoints extends SavedData {
         if (e.telemetryKey == null) e.telemetry();
         if (ctx.pending.isEmpty()) batches.add(ctx);
         var pending = pendingScratch[pendingCount++];
-        pending.prepare(e, f, level, chunk, be, target, demand);
+        pending.prepare(e, f, level, chunk, be, target, demand,
+                manager.getAccessStateVersion(), f.getAccessVersion());
         ctx.pending.add(pending);
         e.state = State.WAITING;
         ctx.totalDemand = saturatingAdd(ctx.totalDemand, demand);
@@ -798,23 +885,25 @@ public final class WirelessEnergyEndpoints extends SavedData {
     /** The shared NORMAL sender asks the host to validate its prepared target before each receipt. */
     private @Nullable TargetAccess resolvePending(@Nullable WirelessFrequencyManager manager, DispatchContext ctx, Pending p) {
         var e = p.endpoint;
-        // ME callbacks may replace/unload a target or move the controller into a new grid.
+        // ME callbacks may replace/unload a target, revoke access, or move the controller into a new grid.
         if (p.blockEntity.isRemoved() || !e.registered || p.revision != e.revision
                 || ctx.controller.getMainNode().getGrid() != ctx.grid
-                || manager == null || manager.getFrequency(e.frequency) != p.frequency
-                || !p.frequency.getPlayerAccess(e.actor).canUse()
-                || ctx.controller.getFrequencyId() != e.frequency) {
+                || ctx.controller.getFrequencyId() != e.frequency
+                || manager == null
+                || !p.chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)) {
             return null;
         }
-        var pos = e.location.pos();
-        // Single getChunkNow check validates both chunk-loaded status and unchanged chunk/BE identity.
-        var liveChunk = p.level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (liveChunk != p.chunk || liveChunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK) != p.blockEntity) {
+        if (manager.getAccessStateVersion() != p.managerAccessVersion
+                || p.frequency.getAccessVersion() != p.frequencyAccessVersion) {
+            if (manager.getFrequency(e.frequency) != p.frequency
+                    || !p.frequency.getPlayerAccess(e.actor).canUse()) {
+                return null;
+            }
+        }
+        var cache = e.capabilityCache;
+        if (cache == null || cache.level() != p.level || cache.getCapability() != p.target) {
             return null;
         }
-        if (excludedVisit(p.blockEntity, e.face)) return null;
-        var fresh = cachedEnergyTarget(e, p.level);
-        if (fresh != p.target) return null;
         var access = e.access;
         access.target = p.target;
         return access;

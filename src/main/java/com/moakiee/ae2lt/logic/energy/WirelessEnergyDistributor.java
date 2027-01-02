@@ -168,9 +168,12 @@ public final class WirelessEnergyDistributor {
     private int validTargetsVersion;
     private int normalWheelTargetsVersion = -1;
     private boolean normalWheelDirty = true;
+    private final int coalescePhase = (System.identityHashCode(this) & 0x7FFFFFFF) % ENERGY_DELAY_MAX;
     private int normalWheelPointer;
     private int activeSlotMask;
     private long lastWheelGameTime = Long.MIN_VALUE;
+    private int networkEmptyDelay = ENERGY_DELAY_MIN;
+    private long networkEmptyUntilGameTime = Long.MIN_VALUE;
 
     private BlockEnergyTargetCache[] connectionTargetCaches = new BlockEnergyTargetCache[0];
     private long[] normalBatchDemand = new long[0];
@@ -238,6 +241,16 @@ public final class WirelessEnergyDistributor {
         if (lastWheelGameTime == gameTime) {
             return false;
         }
+        if (gameTime < networkEmptyUntilGameTime) {
+            int skippedSteps = lastWheelGameTime == Long.MIN_VALUE || gameTime < lastWheelGameTime
+                    ? 1
+                    : (int) Math.min(ENERGY_WHEEL_SLOTS, gameTime - lastWheelGameTime);
+            lastWheelGameTime = gameTime;
+            if (bufferedStorage != null) {
+                bufferedStorage.advanceHistory(skippedSteps);
+            }
+            return false;
+        }
         int steps = lastWheelGameTime == Long.MIN_VALUE || gameTime < lastWheelGameTime
                 ? 1
                 : (int) Math.min(ENERGY_WHEEL_SLOTS, gameTime - lastWheelGameTime);
@@ -266,7 +279,7 @@ public final class WirelessEnergyDistributor {
 
         boolean didWork;
         try {
-            didWork = runNormalDue(serverLevel, buffer, due);
+            didWork = runNormalDue(serverLevel, buffer, due, gameTime);
         } finally {
             var feKey = AppFluxBridge.FE_KEY;
             if (feKey != null) {
@@ -447,12 +460,20 @@ public final class WirelessEnergyDistributor {
         if (normalWheelDirty || normalWheelTargetsVersion != validTargetsVersion) {
             return ENERGY_DELAY_MIN;
         }
+        int wheelDue;
         int mask = activeSlotMask;
         if (mask == 0) {
-            return ENERGY_DELAY_MAX;
+            wheelDue = ENERGY_DELAY_MAX;
+        } else {
+            int rotated = Integer.rotateRight(mask, (normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK);
+            wheelDue = Integer.numberOfTrailingZeros(rotated) + 1;
         }
-        int rotated = Integer.rotateRight(mask, (normalWheelPointer + 1) & ENERGY_WHEEL_SLOTS_MASK);
-        return Integer.numberOfTrailingZeros(rotated) + 1;
+        if (lastWheelGameTime != Long.MIN_VALUE && networkEmptyUntilGameTime > lastWheelGameTime) {
+            long netWait = networkEmptyUntilGameTime - lastWheelGameTime;
+            int clampedNet = netWait >= ENERGY_DELAY_MAX ? ENERGY_DELAY_MAX : (int) netWait;
+            return Math.max(wheelDue, clampedNet);
+        }
+        return wheelDue;
     }
 
     public WirelessEnergyAPI.Target getValidTarget(int index) {
@@ -605,12 +626,15 @@ public final class WirelessEnergyDistributor {
         TargetAccess[] resolvedTargets;
         BlockEnergyTargetCache[] caches;
         long serverTick;
+        long gameTime;
+        boolean sawNoEnergy;
 
         @Override public int size() { return dueSize; }
         @Override public long demand(int i) { return demands[i]; }
         @Override public TargetAccess target(int i) { return resolvedTargets[i]; }
         @Override public void noEnergy(int i) {
-            adjustAndScheduleNormalEntry(dueData[i], 0L);
+            sawNoEnergy = true;
+            adjustAndScheduleNormalEntry(dueData[i], 0L, gameTime);
             updateIdleFailureStatus(false, false);
         }
         @Override public void transferred(int i, long pushed) {
@@ -620,11 +644,11 @@ public final class WirelessEnergyDistributor {
                 lastTransferAmount += pushed;
                 recordTelemetry(caches[targetIdx], pushed, serverTick);
             }
-            adjustAndScheduleNormalEntry(targetIdx, pushed);
+            adjustAndScheduleNormalEntry(targetIdx, pushed, gameTime);
         }
     }
 
-    private boolean runNormalDue(ServerLevel serverLevel, BufferedMEStorage buffer, IntWheelSlot due) {
+    private boolean runNormalDue(ServerLevel serverLevel, BufferedMEStorage buffer, IntWheelSlot due, long gameTime) {
         int dueSize = due.size;
         int[] dueData = due.data;
         BlockEnergyTargetCache[] caches = connectionTargetCaches;
@@ -653,7 +677,7 @@ public final class WirelessEnergyDistributor {
 
         if (totalDemand <= 0L) {
             for (int i = 0; i < dueSize; i++) {
-                adjustAndScheduleNormalEntry(dueData[i], 0L);
+                adjustAndScheduleNormalEntry(dueData[i], 0L, gameTime);
                 resolvedTargets[i] = null;
             }
             due.size = 0;
@@ -670,6 +694,8 @@ public final class WirelessEnergyDistributor {
         batch.resolvedTargets = resolvedTargets;
         batch.caches = caches;
         batch.serverTick = serverLevel.getServer().getTickCount();
+        batch.gameTime = gameTime;
+        batch.sawNoEnergy = false;
         boolean didWork;
         try {
             didWork = dispatchNormalBatch(buffer, src, totalDemand, batch) > 0;
@@ -681,6 +707,14 @@ public final class WirelessEnergyDistributor {
             batch.resolvedTargets = null;
             batch.caches = null;
             due.size = 0;
+        }
+
+        if (didWork) {
+            networkEmptyDelay = ENERGY_DELAY_MIN;
+            networkEmptyUntilGameTime = Long.MIN_VALUE;
+        } else if (batch.sawNoEnergy) {
+            networkEmptyDelay = WirelessEnergyBackoff.nextDelay(networkEmptyDelay, false);
+            networkEmptyUntilGameTime = gameTime + networkEmptyDelay;
         }
 
         if (!didWork && lastStatus == Status.IDLE) {
@@ -917,6 +951,8 @@ public final class WirelessEnergyDistributor {
         normalWheelTargetsVersion = validTargetsVersion;
         normalWheelDirty = false;
         lastWheelGameTime = gameTime - 1L;
+        networkEmptyDelay = ENERGY_DELAY_MIN;
+        networkEmptyUntilGameTime = Long.MIN_VALUE;
     }
 
     private void resetNormalWheel() {
@@ -930,6 +966,8 @@ public final class WirelessEnergyDistributor {
         normalWheelPointer = 0;
         activeSlotMask = 0;
         lastWheelGameTime = Long.MIN_VALUE;
+        networkEmptyDelay = ENERGY_DELAY_MIN;
+        networkEmptyUntilGameTime = Long.MIN_VALUE;
         normalWheelTargetsVersion = -1;
         normalWheelDirty = true;
     }
@@ -941,11 +979,19 @@ public final class WirelessEnergyDistributor {
         }
     }
 
-    private void adjustAndScheduleNormalEntry(int targetIndex, long pushed) {
+    private void adjustAndScheduleNormalEntry(int targetIndex, long pushed, long gameTime) {
         BlockEnergyTargetCache cache = connectionTargetCaches[targetIndex];
-        int delay = WirelessEnergyBackoff.nextDelay(cache.scheduleDelay, pushed > 0L);
+        int prevDelay = cache.scheduleDelay;
+        int delay = WirelessEnergyBackoff.nextDelay(prevDelay, pushed > 0L);
         cache.scheduleDelay = delay;
-        int slot = (normalWheelPointer + delay) & ENERGY_WHEEL_SLOTS_MASK;
+        int scheduleSteps = delay;
+        if (delay == ENERGY_DELAY_MAX && prevDelay < ENERGY_DELAY_MAX) {
+            // Timer coalescing: align deep-sleeping targets of the same BE onto a
+            // single per-BE staggered phase so idle IGridTickable hosts can genuinely
+            // slow down instead of waking every tick for scattered full machines.
+            scheduleSteps = WirelessEnergyBackoff.alignedPhaseSteps(gameTime, coalescePhase);
+        }
+        int slot = (normalWheelPointer + scheduleSteps) & ENERGY_WHEEL_SLOTS_MASK;
         addToWheelSlot(slot, targetIndex);
     }
 

@@ -29,4 +29,24 @@ public final class WirelessEnergyBackoff {
         int next = delay < 4 ? delay + 1 : delay + ((delay + 1) >> 1);
         return Math.min(MAX_DELAY, next);
     }
+
+    /**
+     * Returns a step count in {@code [1, MAX_DELAY]} that lands {@code currentTick + steps}
+     * exactly on {@code targetPhase (mod MAX_DELAY)}.
+     *
+     * <ul>
+     *   <li>Per-BE schedulers ({@link WirelessEnergyDistributor}) pass a per-BE phase so
+     *       all deep-sleeping targets of one BE coalesce into a single wakeup slot while
+     *       multiple BEs stagger across the 20-tick cycle.</li>
+     *   <li>Global registries ({@link WirelessEnergyEndpoints}) pass a per-endpoint phase
+     *       so thousands of bulk-bound targets disperse uniformly across all 20 phases
+     *       with zero thundering-herd resonance.</li>
+     * </ul>
+     */
+    public static int alignedPhaseSteps(long currentTick, int targetPhase) {
+        int normalizedTarget = Math.floorMod(targetPhase, MAX_DELAY);
+        int currentPhase = Math.floorMod(currentTick, MAX_DELAY);
+        int delta = normalizedTarget - currentPhase;
+        return delta <= 0 ? delta + MAX_DELAY : delta;
+    }
 }

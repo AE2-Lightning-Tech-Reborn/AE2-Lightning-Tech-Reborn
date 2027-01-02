@@ -108,8 +108,13 @@ class WirelessFeSchedulingStressTest {
                 } else {
                     idleVisits++;
                 }
-                e.delay = WirelessEnergyBackoff.nextDelay(e.delay, active);
-                e.due = tick + e.delay;
+                int prevDelay = e.delay;
+                int nextDelay = WirelessEnergyBackoff.nextDelay(prevDelay, active);
+                e.delay = nextDelay;
+                int steps = nextDelay == WirelessEnergyBackoff.MAX_DELAY && prevDelay < WirelessEnergyBackoff.MAX_DELAY
+                        ? WirelessEnergyBackoff.alignedPhaseSteps(tick, e.id * 0x9e3779b9)
+                        : nextDelay;
+                e.due = tick + steps;
                 visited.add(e);
             }
             // Occasional churn simulates machines being placed/broken.
@@ -126,8 +131,8 @@ class WirelessFeSchedulingStressTest {
         long elapsedNanos = System.nanoTime() - startNanos;
 
         int minActiveVisits = entries.stream().filter(e -> e.id < activeCount).mapToInt(e -> e.visits).min().orElse(0);
-        assertTrue(minActiveVisits > 0,
-                "active endpoints must not starve under mixed load: minActiveVisits=" + minActiveVisits);
+        assertTrue(minActiveVisits >= 575,
+                "anti-resonance spread backoff should keep active endpoints near full throughput: minActiveVisits=" + minActiveVisits);
 
         System.out.printf(
                 "FE_STRESS_SCHEDULE_MIXED total=%d active=%d minActiveVisits=%d/%d activeVisits=%d idleVisits=%d meanTickUs=%.2f%n",
@@ -171,5 +176,28 @@ class WirelessFeSchedulingStressTest {
         }
         assertEquals(WirelessEnergyBackoff.MIN_DELAY, WirelessEnergyBackoff.nextDelay(20, true));
         assertEquals(WirelessEnergyBackoff.MIN_DELAY, WirelessEnergyBackoff.nextDelay(9, true));
+
+        // Verify phase-aligned transition hits all 20 phases uniformly and stays within [1, 20].
+        boolean[] phases = new boolean[WirelessEnergyBackoff.MAX_DELAY];
+        for (int seed = 0; seed < 200; seed++) {
+            long tick = 100L;
+            int d = WirelessEnergyBackoff.MIN_DELAY;
+            int guard = 0;
+            while (d < WirelessEnergyBackoff.MAX_DELAY) {
+                int next = WirelessEnergyBackoff.nextDelay(d, false);
+                int steps = next == WirelessEnergyBackoff.MAX_DELAY
+                        ? WirelessEnergyBackoff.alignedPhaseSteps(tick, seed)
+                        : next;
+                assertTrue(steps >= 1 && steps <= WirelessEnergyBackoff.MAX_DELAY,
+                        "step must stay within [1, 20]: " + steps);
+                tick += steps;
+                d = next;
+                assertTrue(++guard <= 10, "backoff took too many steps");
+            }
+            phases[Math.floorMod(tick, WirelessEnergyBackoff.MAX_DELAY)] = true;
+        }
+        for (int p = 0; p < phases.length; p++) {
+            assertTrue(phases[p], "missing phase " + p + " in phase-aligned backoff");
+        }
     }
 }
